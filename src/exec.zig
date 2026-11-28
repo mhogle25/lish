@@ -1028,6 +1028,8 @@ fn resolveSite(registry: *const Registry, name: *const Thunk) Resolution {
 
 // Tests
 
+const test_scope_names = [_][]const u8{ "a", "b", "c", "d", "e", "f", "g", "h", "i", "j" };
+
 test "Macro.writeSignature renders params, marking deferred with ~" {
     const params = [_]MacroParameter{
         .{ .id = "lo", .param_type = .value },
@@ -1095,8 +1097,6 @@ test "scope: setting an existing name replaces a closure with a value" {
 
     try std.testing.expectEqual(@as(i64, 2), scope.get("x").?.value.?.int);
 }
-
-const test_scope_names = [_][]const u8{ "a", "b", "c", "d", "e", "f", "g", "h", "i", "j" };
 
 test "scope: stays inline up to the inline capacity" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
