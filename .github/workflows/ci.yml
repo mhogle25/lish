@@ -20,6 +20,9 @@ jobs:
         run: |
           zig build gen
           git diff --exit-code generated/
+      # Code is zig fmt output; fail on anything it would reformat.
+      - name: formatted with zig fmt
+        run: zig fmt --check src test tools build.zig
       # Keep every tracked text file ASCII-only: no smart quotes, em-dashes,
       # arrows, box-drawing, or emoji. Everything should be typeable on a US
       # keyboard. (-I skips binary files.)
