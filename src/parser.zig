@@ -232,6 +232,11 @@ pub const Parser = struct {
         return .{ .start = self.token.start - quotes, .end = self.token.end + quotes };
     }
 
+    fn unterminatedStringErr(self: *Parser) Allocator.Error!*AstNode {
+        const opening_quote: ast.Position = .{ .start = self.token.start - 1, .end = self.token.end };
+        return ast.makeSyntaxErr(self.allocator, opening_quote, "Missing closing quotation mark");
+    }
+
     fn textLiteral(self: *Parser, converter: *const fn (u8) ?u8) Allocator.Error!*AstNode {
         if (self.token.hasInvalidEscapes()) {
             return ast.makeSyntaxErr(
@@ -487,7 +492,7 @@ pub const Parser = struct {
 
     fn nextElement(self: *Parser, nested_count: *usize) Allocator.Error!Element {
         return switch (self.token.type) {
-            .unterminated_string         => .{ .node = try self.syntaxErr("Missing closing quotation mark") },
+            .unterminated_string         => .{ .node = try self.unterminatedStringErr() },
             .too_long_term               => .{ .node = try self.syntaxErr("The term was too long") },
             .too_long_string_literal     => .{ .node = try self.syntaxErr("The string literal was too long") },
             .deferred_macro_param_symbol => .{ .node = try self.syntaxErr("Invalid use of a deferred modifier") },
@@ -565,6 +570,24 @@ pub const Parser = struct {
 
 fn singleTermResult(node: *AstNode) SingleTermResult {
     return .{ .node = node };
+}
+
+test "an unclosed string's error starts at its opening quote, with or without text after it" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const cases = [_]struct { source: []const u8, start: u32, end: u32 }{
+        .{ .source = "say \"abc", .start = 4, .end = 8 },
+        .{ .source = "say \"", .start = 4, .end = 5 },
+        .{ .source = "say 'abc", .start = 4, .end = 8 },
+    };
+    for (cases) |case| {
+        const root = try parse(arena.allocator(), case.source);
+        const unclosed = root.body.expression.args[0];
+        try std.testing.expectEqualStrings("Missing closing quotation mark", unclosed.body.err.message);
+        try std.testing.expectEqual(case.start, unclosed.position.start);
+        try std.testing.expectEqual(case.end, unclosed.position.end);
+    }
 }
 
 test "parse simple identifier" {

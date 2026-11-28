@@ -172,6 +172,18 @@ const SCRIPT_RUNS = [_]ScriptRun{
     },
     .{
         .exit_code       = 2,
+        .file_name       = "unclosed_string.lish",
+        .text            = "say \"abc",
+        .stderr_contains = ":1:5: Missing closing quotation mark\n  say \"abc\n      ^^^^\n",
+    },
+    .{
+        .exit_code       = 2,
+        .file_name       = "unclosed_quote_last.lish",
+        .text            = "say \"",
+        .stderr_contains = ":1:5: Missing closing quotation mark\n  say \"\n      ^\n",
+    },
+    .{
+        .exit_code       = 2,
         .file_name       = "macros.lishmacro",
         .text            = "double x | * :x 2 ;",
         .stderr_contains = "is a macro module, not a runnable script\n",

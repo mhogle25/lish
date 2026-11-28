@@ -267,21 +267,6 @@ pub const Lexer = struct {
     }
 
     fn makeStringLiteralToken(self: *Lexer, quote: u8) Token {
-        if (self.idx + 1 >= self.source.len) {
-            const start = self.idx;
-            const token: Token = .{
-                .type = .unterminated_string,
-                .lexeme = self.source[start..],
-                .start = @intCast(start),
-                .end = @intCast(self.source.len),
-                .line = @intCast(self.line),
-                .column = @intCast(self.column),
-            };
-            self.idx = self.source.len;
-            self.column += 1;
-            return token;
-        }
-
         self.idx += 1;
         const start = self.idx;
         const starting_line = self.line;
@@ -500,6 +485,9 @@ test "lex unterminated string" {
     var lex = Lexer{ .source = "\"hello" };
     const t = lex.nextToken();
     try std.testing.expectEqual(TokenType.unterminated_string, t.type);
+    try std.testing.expectEqualStrings("hello", t.lexeme);
+    try std.testing.expectEqual(@as(u32, 1), t.start);
+    try std.testing.expectEqual(@as(?u8, '"'), t.quote);
 }
 
 test "lex a quote at the very end, then end of input" {
@@ -508,8 +496,9 @@ test "lex a quote at the very end, then end of input" {
 
     const quote = lex.nextToken();
     try std.testing.expectEqual(TokenType.unterminated_string, quote.type);
-    try std.testing.expectEqualStrings("\"", quote.lexeme);
-    try std.testing.expectEqual(@as(u32, 4), quote.start);
+    try std.testing.expectEqualStrings("", quote.lexeme);
+    try std.testing.expectEqual(@as(u32, 5), quote.start);
+    try std.testing.expectEqual(@as(?u8, '"'), quote.quote);
 
     try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
     try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
