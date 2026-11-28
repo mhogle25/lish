@@ -164,3 +164,77 @@ pub fn serializeMacros(
     }
     try writer.writeAll("]\n");
 }
+
+const process = @import("process.zig");
+
+fn noopOp(args: exec.Args) exec.ExecError!?val.Value {
+    _ = args;
+    return null;
+}
+
+test "introspect: serializeOperations writes every op as JSON, sorted by name, with all its fields" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var registry = Registry.init(allocator);
+    try registry.group(allocator, "demo").register("zip-it", Operation.fromFn(noopOp, .{
+        .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "items", .type = .number, .arity = .variadic } }, .returns = .none, .binding_pairs = true },
+        .description = "Says \"hi\" \\ and\nmore.",
+    }));
+    try registry.registerOperation(allocator, "alpha", Operation.fromFn(noopOp, .{
+        .signature = .{ .params = comptime &.{}, .returns = comptime LishType.oneOf(&.{.int}, &.{"auto"}) },
+        .description = "First by name.",
+    }));
+
+    var output: std.Io.Writer.Allocating = .init(allocator);
+    try serializeOperations(&output.writer, &registry, allocator);
+    const ops = (try std.json.parseFromSliceLeaky(std.json.Value, allocator, output.written(), .{})).array.items;
+    try std.testing.expectEqual(@as(usize, 2), ops.len);
+
+    const alpha = ops[0].object;
+    try std.testing.expectEqualStrings("alpha", alpha.get("name").?.string);
+    try std.testing.expect(alpha.get("category") == null);
+    try std.testing.expect(alpha.get("binding_pairs") == null);
+    try std.testing.expectEqualStrings("First by name.", alpha.get("description").?.string);
+    const returns = alpha.get("returns").?.object.get("one_of").?.array.items;
+    try std.testing.expectEqualStrings("int", returns[0].string);
+    try std.testing.expectEqualStrings("auto", returns[1].object.get("literal").?.string);
+    try std.testing.expectEqual(@as(usize, 0), alpha.get("params").?.array.items.len);
+
+    const zip = ops[1].object;
+    try std.testing.expectEqualStrings("zip-it", zip.get("name").?.string);
+    try std.testing.expectEqualStrings("demo", zip.get("category").?.string);
+    try std.testing.expectEqualStrings("Says \"hi\" \\ and\nmore.", zip.get("description").?.string);
+    try std.testing.expect(zip.get("binding_pairs").?.bool);
+    try std.testing.expectEqualStrings("none", zip.get("returns").?.string);
+    try std.testing.expect(std.mem.startsWith(u8, zip.get("signature").?.string, "zip-it"));
+    const items = zip.get("params").?.array.items[1].object;
+    try std.testing.expectEqualStrings("items", items.get("name").?.string);
+    try std.testing.expectEqualStrings("number", items.get("type").?.string);
+    try std.testing.expectEqualStrings("value", items.get("role").?.string);
+    try std.testing.expectEqualStrings("variadic", items.get("arity").?.string);
+}
+
+test "introspect: serializeMacros writes every macro's derived signature and docstring, sorted by name" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var registry = Registry.init(allocator);
+    _ = try process.loadMacroModule(&registry, "run-it ~body | proc :body ;\n## Doubles a number.\ndouble x | * :x 2 ;");
+
+    var output: std.Io.Writer.Allocating = .init(allocator);
+    try serializeMacros(&output.writer, &registry, allocator);
+    const macros = (try std.json.parseFromSliceLeaky(std.json.Value, allocator, output.written(), .{})).array.items;
+    try std.testing.expectEqual(@as(usize, 2), macros.len);
+
+    const double = macros[0].object;
+    try std.testing.expectEqualStrings("double", double.get("name").?.string);
+    try std.testing.expectEqualStrings("Doubles a number.", double.get("description").?.string);
+    try std.testing.expectEqualStrings("double x", double.get("signature").?.string);
+    const run_it = macros[1].object;
+    try std.testing.expectEqualStrings("run-it", run_it.get("name").?.string);
+    try std.testing.expectEqualStrings("", run_it.get("description").?.string);
+    try std.testing.expectEqualStrings("run-it ~body", run_it.get("signature").?.string);
+}

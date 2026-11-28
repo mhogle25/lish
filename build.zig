@@ -190,6 +190,16 @@ const SCRIPT_RUNS = [_]ScriptRun{
     },
 };
 
+const DumpRun = struct {
+    argument: []const u8,
+    stdout_contains: []const u8,
+};
+
+const DUMP_RUNS = [_]DumpRun{
+    .{ .argument = "--dump-ops", .stdout_contains = "{ \"name\": \"+\", \"category\": \"arithmetic\"" },
+    .{ .argument = "--dump-macros", .stdout_contains = "{ \"name\": \"clamp\", \"signature\": \"clamp v lo hi\"" },
+};
+
 const CommandLineRun = struct {
     exit_code: u8,
     arguments: []const []const u8,
@@ -344,6 +354,15 @@ fn addProgramRuns(b: *std.Build, test_step: *std.Build.Step, exe: *std.Build.Ste
         run.expectExitCode(0);
         run.expectStdOutEqual(macro_run.stdout);
         run.expectStdErrMatch(macro_run.stderr_contains);
+        test_step.dependOn(&run.step);
+    }
+
+    for (DUMP_RUNS) |dump| {
+        const run = programRun(b, exe, dump.argument);
+        run.addArg(dump.argument);
+        run.expectExitCode(0);
+        run.expectStdOutMatch(dump.stdout_contains);
+        run.expectStdErrEqual("");
         test_step.dependOn(&run.step);
     }
 
