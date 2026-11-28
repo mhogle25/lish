@@ -41,6 +41,17 @@ const SingleTermResult = struct {
     closing_match_depth: i32 = NO_PENDING_CLOSURE,
 };
 
+const Element = union(enum) {
+    node: *AstNode,
+    single_term: SingleTermResult,
+    closing_bracket,
+};
+
+fn nestDeeper(nested_count: *usize) usize {
+    nested_count.* += 1;
+    return nested_count.*;
+}
+
 pub fn parse(allocator: Allocator, source: []const u8) Allocator.Error!*AstNode {
     var expression_parser = Parser.init(allocator, &.{});
     return expression_parser.get(source);
@@ -124,9 +135,9 @@ pub const Parser = struct {
         if (nested_count > tok.MAX_EXPRESSION_NESTING)
             return self.expressionNestingErr();
 
-        const pieces = try self.handleTopLevel(nested_count);
+        const elements = try self.handleTopLevel(nested_count);
 
-        if (pieces.len == 0) {
+        if (elements.len == 0) {
             return ast.makeExpression(
                 self.allocator,
                 .{ .start = self.token.start, .end = self.token.end },
@@ -138,8 +149,8 @@ pub const Parser = struct {
             );
         }
 
-        const span: ast.Position = .{ .start = pieces[0].position.start, .end = pieces[pieces.len - 1].position.end };
-        return ast.makeExpression(self.allocator, span, pieces[0], pieces[1..], null, null, .{ .meta_type = .top_level });
+        const span: ast.Position = .{ .start = elements[0].position.start, .end = elements[elements.len - 1].position.end };
+        return ast.makeExpression(self.allocator, span, elements[0], elements[1..], null, null, .{ .meta_type = .top_level });
     }
 
     fn expression(self: *Parser, nested_count: usize) Allocator.Error!*AstNode {
@@ -271,67 +282,33 @@ pub const Parser = struct {
     }
 
     fn handleTopLevel(self: *Parser, nested_count_start: usize) Allocator.Error![]const *const AstNode {
-        var pieces = std.ArrayList(*const AstNode).empty;
+        var elements = std.ArrayList(*const AstNode).empty;
         var nested_count = nested_count_start;
 
         while (!self.isEof()) {
-            if (pieces.items.len > tok.MAX_PARAMETER_COUNT) {
-                try pieces.append(self.allocator, try self.syntaxErr("Parameter count threshold reached"));
+            if (elements.items.len > tok.MAX_PARAMETER_COUNT) {
+                try elements.append(self.allocator, try self.syntaxErr("Parameter count threshold reached"));
                 break;
             }
 
-            const node: *AstNode = switch (self.token.type) {
-                .unterminated_string => try self.syntaxErr("Missing closing quotation mark"),
-                .too_long_term => try self.syntaxErr("The term was too long"),
-                .too_long_string_literal => try self.syntaxErr("The string literal was too long"),
-                .deferred_macro_param_symbol => try self.syntaxErr("Invalid use of a deferred modifier"),
-                .macro_separator => try self.syntaxErr("Invalid use of a macro separator"),
-                .macro_break => try self.syntaxErr("Invalid use of a macro terminator"),
-                .identifier => try self.identifierLiteral(),
-                .int => try self.intLiteral(),
-                .float => try self.floatLiteral(),
-                .string_literal => try self.stringLiteral(),
-                .call_expression_symbol => blk: {
-                    nested_count += 1;
-                    const term_result = try self.singleTermExpression(nested_count);
-                    break :blk term_result.node;
-                },
-                .call_scope_thunk_symbol => blk: {
-                    nested_count += 1;
-                    const thunk_result = try self.scopeThunk(nested_count);
-                    break :blk thunk_result.node;
-                },
-                .expression_opening_bracket => blk: {
-                    nested_count += 1;
-                    break :blk try self.expression(nested_count);
-                },
-                .list_opening_bracket => blk: {
-                    nested_count += 1;
-                    break :blk try self.listLiteral(nested_count);
-                },
-                .block_opening_bracket => blk: {
-                    nested_count += 1;
-                    break :blk try self.block(nested_count);
-                },
-                .expression_closing_bracket,
-                .list_closing_bracket,
-                .block_closing_bracket,
-                => try self.syntaxErrFmt("Unexpected {s} at top-level", self.token.type.label()),
-                else => try self.logicalErr("An unknown token was encountered within the expression"),
+            const node: *const AstNode = switch (try self.nextElement(&nested_count)) {
+                .node            => |element| element,
+                .single_term     => |term| term.node,
+                .closing_bracket => try self.syntaxErrFmt("Unexpected {s} at top-level", self.token.type.label()),
             };
 
-            try pieces.append(self.allocator, node);
+            try elements.append(self.allocator, node);
             self.token = self.lexer.nextToken();
         }
 
-        return pieces.toOwnedSlice(self.allocator);
+        return elements.toOwnedSlice(self.allocator);
     }
 
     const ClosureBuilder = struct {
         opening:   Token,
         closing:   TokenType,
         end:       u32,
-        pieces:    std.ArrayList(*const AstNode) = .empty,
+        elements:  std.ArrayList(*const AstNode) = .empty,
         open_err:  ?AstBracketError = null,
         close_err: ?AstBracketError = null,
 
@@ -346,12 +323,12 @@ pub const Parser = struct {
             };
         }
 
-        fn add(self: *ClosureBuilder, allocator: Allocator, piece: *const AstNode) Allocator.Error!void {
-            try self.pieces.append(allocator, piece);
+        fn add(self: *ClosureBuilder, allocator: Allocator, element: *const AstNode) Allocator.Error!void {
+            try self.elements.append(allocator, element);
         }
 
         fn count(self: *const ClosureBuilder) usize {
-            return self.pieces.items.len;
+            return self.elements.items.len;
         }
 
         fn position(self: *const ClosureBuilder) ast.Position {
@@ -359,13 +336,13 @@ pub const Parser = struct {
         }
 
         fn toExpression(self: *ClosureBuilder, parser: *Parser) Allocator.Error!*AstNode {
-            const pieces = try self.pieces.toOwnedSlice(parser.allocator);
-            if (pieces.len == 0) {
+            const elements = try self.elements.toOwnedSlice(parser.allocator);
+            if (elements.len == 0) {
                 const missing_id = try parser.syntaxErr("An expression must have an ID");
                 return ast.makeExpression(parser.allocator, self.position(), missing_id, &.{}, self.open_err, self.close_err, .{ .meta_type = .standard });
             }
 
-            return ast.makeExpression(parser.allocator, self.position(), pieces[0], pieces[1..], self.open_err, self.close_err, .{ .meta_type = .standard });
+            return ast.makeExpression(parser.allocator, self.position(), elements[0], elements[1..], self.open_err, self.close_err, .{ .meta_type = .standard });
         }
 
         fn toList(self: *ClosureBuilder, parser: *Parser) Allocator.Error!*AstNode {
@@ -377,7 +354,7 @@ pub const Parser = struct {
         }
 
         fn toLiteral(self: *ClosureBuilder, parser: *Parser, id_name: []const u8, meta_type: AstExpression.MetaType) Allocator.Error!*AstNode {
-            const items = try self.pieces.toOwnedSlice(parser.allocator);
+            const items = try self.elements.toOwnedSlice(parser.allocator);
             const id = try ast.makeValueLiteral(parser.allocator, self.position(), .{ .string = id_name });
             return ast.makeExpression(parser.allocator, self.position(), id, items, self.open_err, self.close_err, .{ .meta_type = meta_type });
         }
@@ -411,67 +388,14 @@ pub const Parser = struct {
                 return self.finishClosure(&builder);
             }
 
-            switch (self.token.type) {
-                .unterminated_string => {
-                    try builder.add(self.allocator, try self.syntaxErr("Missing closing quotation mark"));
-                },
-                .too_long_term => {
-                    try builder.add(self.allocator, try self.syntaxErr("The term was too long"));
-                },
-                .too_long_string_literal => {
-                    try builder.add(self.allocator, try self.syntaxErr("The string literal was too long"));
-                },
-                .deferred_macro_param_symbol => {
-                    try builder.add(self.allocator, try self.syntaxErr("Invalid use of a deferred modifier"));
-                },
-                .macro_separator => {
-                    try builder.add(self.allocator, try self.syntaxErr("Invalid use of a macro separator"));
-                },
-                .macro_break => {
-                    try builder.add(self.allocator, try self.syntaxErr("Invalid use of a macro terminator"));
-                },
-                .identifier => {
-                    try builder.add(self.allocator, try self.identifierLiteral());
-                },
-                .int => {
-                    try builder.add(self.allocator, try self.intLiteral());
-                },
-                .float => {
-                    try builder.add(self.allocator, try self.floatLiteral());
-                },
-                .string_literal => {
-                    try builder.add(self.allocator, try self.stringLiteral());
-                },
-                .call_expression_symbol => {
-                    nested_count += 1;
-                    const term = try self.singleTermExpression(nested_count);
+            switch (try self.nextElement(&nested_count)) {
+                .node => |element| try builder.add(self.allocator, element),
+                .single_term => |term| {
                     try builder.add(self.allocator, term.node);
                     if (try self.tryHandleClosureSingleTermClosing(term, &builder))
                         return self.finishClosure(&builder);
                 },
-                .call_scope_thunk_symbol => {
-                    nested_count += 1;
-                    const term = try self.scopeThunk(nested_count);
-                    try builder.add(self.allocator, term.node);
-                    if (try self.tryHandleClosureSingleTermClosing(term, &builder))
-                        return self.finishClosure(&builder);
-                },
-                .expression_opening_bracket => {
-                    nested_count += 1;
-                    try builder.add(self.allocator, try self.expression(nested_count));
-                },
-                .list_opening_bracket => {
-                    nested_count += 1;
-                    try builder.add(self.allocator, try self.listLiteral(nested_count));
-                },
-                .block_opening_bracket => {
-                    nested_count += 1;
-                    try builder.add(self.allocator, try self.block(nested_count));
-                },
-                .expression_closing_bracket,
-                .list_closing_bracket,
-                .block_closing_bracket,
-                => {
+                .closing_bracket => {
                     const match_depth = self.findMatchingDepth(self.token.type);
 
                     if (match_depth == bracket_depth) {
@@ -492,9 +416,6 @@ pub const Parser = struct {
                         .position = .{ .start = self.token.start, .end = self.token.end },
                     };
                     return self.finishClosure(&builder);
-                },
-                else => {
-                    try builder.add(self.allocator, try self.logicalErr("An unknown token was encountered within the closure"));
                 },
             }
 
@@ -553,51 +474,39 @@ pub const Parser = struct {
 
     fn makeSingleTermNode(self: *Parser, nested_count_start: usize) Allocator.Error!SingleTermResult {
         var nested_count = nested_count_start;
-        return switch (self.token.type) {
-            .unterminated_string => singleTermResult(try self.syntaxErr("Missing closing quotation mark")),
-            .too_long_term => singleTermResult(try self.syntaxErr("The term was too long")),
-            .too_long_string_literal => singleTermResult(try self.syntaxErr("The string literal was too long")),
-            .deferred_macro_param_symbol => singleTermResult(try self.syntaxErr("Invalid use of a deferred modifier")),
-            .macro_separator => singleTermResult(try self.syntaxErr("Invalid use of a macro separator")),
-            .macro_break => singleTermResult(try self.syntaxErr("Invalid use of a macro terminator")),
-            .eof => singleTermResult(try self.syntaxErr("Expected a term but got the end of the input")),
-            .identifier => singleTermResult(try self.identifierLiteral()),
-            .int => singleTermResult(try self.intLiteral()),
-            .float => singleTermResult(try self.floatLiteral()),
-            .string_literal => singleTermResult(try self.stringLiteral()),
-            .call_expression_symbol => blk: {
-                nested_count += 1;
-                break :blk try self.singleTermExpression(nested_count);
-            },
-
-            .call_scope_thunk_symbol => blk: {
-                nested_count += 1;
-                break :blk try self.scopeThunk(nested_count);
-            },
-
-            .expression_opening_bracket => blk: {
-                nested_count += 1;
-                break :blk singleTermResult(try self.expression(nested_count));
-            },
-
-            .list_opening_bracket => blk: {
-                nested_count += 1;
-                break :blk singleTermResult(try self.listLiteral(nested_count));
-            },
-
-            .block_opening_bracket => blk: {
-                nested_count += 1;
-                break :blk singleTermResult(try self.block(nested_count));
-            },
-
-            .expression_closing_bracket,
-            .list_closing_bracket,
-            .block_closing_bracket,
-            => .{
+        return switch (try self.nextElement(&nested_count)) {
+            .node            => |element| singleTermResult(element),
+            .single_term     => |term| term,
+            .closing_bracket => .{
                 .node = try self.syntaxErrFmt("Expected a term but got a {s}", self.token.type.label()),
                 .saw_closing_bracket = true,
                 .closing_match_depth = self.findMatchingDepth(self.token.type),
             },
+        };
+    }
+
+    fn nextElement(self: *Parser, nested_count: *usize) Allocator.Error!Element {
+        return switch (self.token.type) {
+            .unterminated_string         => .{ .node = try self.syntaxErr("Missing closing quotation mark") },
+            .too_long_term               => .{ .node = try self.syntaxErr("The term was too long") },
+            .too_long_string_literal     => .{ .node = try self.syntaxErr("The string literal was too long") },
+            .deferred_macro_param_symbol => .{ .node = try self.syntaxErr("Invalid use of a deferred modifier") },
+            .macro_separator             => .{ .node = try self.syntaxErr("Invalid use of a macro separator") },
+            .macro_break                 => .{ .node = try self.syntaxErr("Invalid use of a macro terminator") },
+            .eof                         => .{ .node = try self.syntaxErr("Expected a term but got the end of the input") },
+            .identifier                  => .{ .node = try self.identifierLiteral() },
+            .int                         => .{ .node = try self.intLiteral() },
+            .float                       => .{ .node = try self.floatLiteral() },
+            .string_literal              => .{ .node = try self.stringLiteral() },
+            .call_expression_symbol      => .{ .single_term = try self.singleTermExpression(nestDeeper(nested_count)) },
+            .call_scope_thunk_symbol     => .{ .single_term = try self.scopeThunk(nestDeeper(nested_count)) },
+            .expression_opening_bracket  => .{ .node = try self.expression(nestDeeper(nested_count)) },
+            .list_opening_bracket        => .{ .node = try self.listLiteral(nestDeeper(nested_count)) },
+            .block_opening_bracket       => .{ .node = try self.block(nestDeeper(nested_count)) },
+            .expression_closing_bracket,
+            .list_closing_bracket,
+            .block_closing_bracket,
+            => .closing_bracket,
         };
     }
 
@@ -638,10 +547,6 @@ pub const Parser = struct {
     fn syntaxErrFmt(self: *Parser, comptime fmt: []const u8, arg: []const u8) Allocator.Error!*AstNode {
         const message = try self.allocator.print(fmt, .{arg});
         return ast.makeSyntaxErr(self.allocator, .{ .start = self.token.start, .end = self.token.end }, message);
-    }
-
-    fn logicalErr(self: *Parser, message: []const u8) Allocator.Error!*AstNode {
-        return ast.makeLogicalErr(self.allocator, .{ .start = self.token.start, .end = self.token.end }, message);
     }
 
     fn logicalErrFmt(self: *Parser, comptime fmt: []const u8, arg: []const u8) Allocator.Error!*AstNode {
