@@ -53,6 +53,11 @@ jobs:
         with:
           repository: mhogle25/lish-lsp
           path: lish-lsp
+      - name: Checkout folio-lsp
+        uses: actions/checkout@v4
+        with:
+          repository: mhogle25/folio-lsp
+          path: folio-lsp
       - name: Checkout tree-sitter-lish
         uses: actions/checkout@v4
         with:
@@ -69,6 +74,10 @@ jobs:
 
       - name: lish-lsp
         working-directory: lish-lsp
+        run: zig build test
+
+      - name: folio-lsp
+        working-directory: folio-lsp
         run: zig build test
 
       - uses: pnpm/action-setup@v4
