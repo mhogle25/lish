@@ -25,7 +25,7 @@ pub fn parse(text: []const u8) !Parsed {
     var found_boundary: ?u32 = null;
 
     var rest = text;
-    while (std.mem.findScalar(u8, rest, '\n')) |nl| { 
+    while (std.mem.findScalar(u8, rest, '\n')) |nl| {
         const line = rest[0..nl];
         rest = rest[nl + 1 ..];
 
@@ -50,7 +50,7 @@ pub fn parse(text: []const u8) !Parsed {
         }
     }
 
-    const terminator        = found_terminator orelse return error.MalformedCase;
+    const terminator = found_terminator orelse return error.MalformedCase;
     const expected_boundary = found_boundary orelse return error.MalformedCase;
 
     var source = rest;
@@ -59,31 +59,31 @@ pub fn parse(text: []const u8) !Parsed {
     }
 
     return .{
-        .terminator        = terminator,
+        .terminator = terminator,
         .expected_boundary = expected_boundary,
-        .source            = source,
+        .source = source,
     };
 }
 
 /// All corpus cases, embedded at compile time. To add a case: drop the
 /// `.case` file in `src/scanner_corpus/` and append an entry here.
 pub const cases = [_]Case{
-    .{ .name = "01_simple_pipe.case",                    .text = @embedFile("scanner_corpus/01_simple_pipe.case") },
-    .{ .name = "02_pipe_in_double_string.case",          .text = @embedFile("scanner_corpus/02_pipe_in_double_string.case") },
-    .{ .name = "03_pipe_in_single_string.case",          .text = @embedFile("scanner_corpus/03_pipe_in_single_string.case") },
-    .{ .name = "04_pipe_in_inline_comment.case",         .text = @embedFile("scanner_corpus/04_pipe_in_inline_comment.case") },
-    .{ .name = "05_pipe_in_eol_comment.case",            .text = @embedFile("scanner_corpus/05_pipe_in_eol_comment.case") },
-    .{ .name = "06_escaped_quote_in_string.case",        .text = @embedFile("scanner_corpus/06_escaped_quote_in_string.case") },
-    .{ .name = "07_brace_in_double_string.case",         .text = @embedFile("scanner_corpus/07_brace_in_double_string.case") },
-    .{ .name = "08_brace_in_inline_comment.case",        .text = @embedFile("scanner_corpus/08_brace_in_inline_comment.case") },
-    .{ .name = "09_open_brace_in_inline_comment.case",   .text = @embedFile("scanner_corpus/09_open_brace_in_inline_comment.case") },
-    .{ .name = "10_nested_braces_in_lish.case",          .text = @embedFile("scanner_corpus/10_nested_braces_in_lish.case") },
+    .{ .name = "01_simple_pipe.case", .text = @embedFile("scanner_corpus/01_simple_pipe.case") },
+    .{ .name = "02_pipe_in_double_string.case", .text = @embedFile("scanner_corpus/02_pipe_in_double_string.case") },
+    .{ .name = "03_pipe_in_single_string.case", .text = @embedFile("scanner_corpus/03_pipe_in_single_string.case") },
+    .{ .name = "04_pipe_in_inline_comment.case", .text = @embedFile("scanner_corpus/04_pipe_in_inline_comment.case") },
+    .{ .name = "05_pipe_in_eol_comment.case", .text = @embedFile("scanner_corpus/05_pipe_in_eol_comment.case") },
+    .{ .name = "06_escaped_quote_in_string.case", .text = @embedFile("scanner_corpus/06_escaped_quote_in_string.case") },
+    .{ .name = "07_brace_in_double_string.case", .text = @embedFile("scanner_corpus/07_brace_in_double_string.case") },
+    .{ .name = "08_brace_in_inline_comment.case", .text = @embedFile("scanner_corpus/08_brace_in_inline_comment.case") },
+    .{ .name = "09_open_brace_in_inline_comment.case", .text = @embedFile("scanner_corpus/09_open_brace_in_inline_comment.case") },
+    .{ .name = "10_nested_braces_in_lish.case", .text = @embedFile("scanner_corpus/10_nested_braces_in_lish.case") },
     .{ .name = "11_empty_string_before_terminator.case", .text = @embedFile("scanner_corpus/11_empty_string_before_terminator.case") },
-    .{ .name = "12_escaped_backslash_in_string.case",    .text = @embedFile("scanner_corpus/12_escaped_backslash_in_string.case") },
-    .{ .name = "13_string_immediately_terminates.case",  .text = @embedFile("scanner_corpus/13_string_immediately_terminates.case") },
-    .{ .name = "14_leading_comment_then_content.case",   .text = @embedFile("scanner_corpus/14_leading_comment_then_content.case") },
-    .{ .name = "15_string_with_pipe_in_middle.case",     .text = @embedFile("scanner_corpus/15_string_with_pipe_in_middle.case") },
-    .{ .name = "16_pipe_operator_not_boundary.case",     .text = @embedFile("scanner_corpus/16_pipe_operator_not_boundary.case") },
+    .{ .name = "12_escaped_backslash_in_string.case", .text = @embedFile("scanner_corpus/12_escaped_backslash_in_string.case") },
+    .{ .name = "13_string_immediately_terminates.case", .text = @embedFile("scanner_corpus/13_string_immediately_terminates.case") },
+    .{ .name = "14_leading_comment_then_content.case", .text = @embedFile("scanner_corpus/14_leading_comment_then_content.case") },
+    .{ .name = "15_string_with_pipe_in_middle.case", .text = @embedFile("scanner_corpus/15_string_with_pipe_in_middle.case") },
+    .{ .name = "16_pipe_operator_not_boundary.case", .text = @embedFile("scanner_corpus/16_pipe_operator_not_boundary.case") },
 };
 
 test "parse: minimal case" {

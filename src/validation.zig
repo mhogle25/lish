@@ -82,10 +82,7 @@ pub fn validateStep(allocator: Allocator, node: *const AstNode, errors: *Validat
             const id_thunk = try validateStep(allocator, id_node, errors, site_counter) orelse return null;
             const thunk = try allocator.create(Thunk);
 
-            thunk.* = .{
-                .position = node.position,
-                .body = .{ .scope_thunk = id_thunk }
-            };
+            thunk.* = .{ .position = node.position, .body = .{ .scope_thunk = id_thunk } };
 
             return thunk;
         },
@@ -95,8 +92,8 @@ pub fn validateStep(allocator: Allocator, node: *const AstNode, errors: *Validat
         .err => |ast_error| {
             try errors.add(allocator, .{
                 .message = ast_error.message,
-                .start   = node.position.start,
-                .end     = node.position.end,
+                .start = node.position.start,
+                .end = node.position.end,
             });
 
             return null;
@@ -153,8 +150,8 @@ fn validateExpression(
 fn addBracketError(allocator: Allocator, errors: *ValidationErrors, bracket_error: AstBracketError) Allocator.Error!void {
     try errors.add(allocator, .{
         .message = bracket_error.message,
-        .start   = bracket_error.position.start,
-        .end     = bracket_error.position.end,
+        .start = bracket_error.position.start,
+        .end = bracket_error.position.end,
     });
 }
 
@@ -282,7 +279,7 @@ test "validate with bracket errors" {
         id_node,
         &.{},
         .{
-            .message  = "Missing closing parenthesis",
+            .message = "Missing closing parenthesis",
             .position = .{ .start = 0, .end = 1 },
         },
         null,
@@ -303,7 +300,7 @@ test "validate with bracket errors" {
 fn parsedErrorMessages(allocator: Allocator, source: []const u8) ![]const []const u8 {
     const root = try parser.parse(allocator, source);
     const errors = switch (try validate(allocator, root)) {
-        .ok  => return &.{},
+        .ok => return &.{},
         .err => |errors| errors,
     };
 
@@ -318,14 +315,14 @@ test "parsed bracket errors name the missing and the unexpected bracket" {
     const alloc = arena.allocator();
 
     const cases = [_]struct { source: []const u8, messages: []const []const u8 }{
-        .{ .source = "(say 1",     .messages = &.{"Missing closing parenthesis"} },
-        .{ .source = "[1 2",       .messages = &.{"Missing closing bracket"} },
-        .{ .source = "{say 1",     .messages = &.{"Missing closing brace"} },
+        .{ .source = "(say 1", .messages = &.{"Missing closing parenthesis"} },
+        .{ .source = "[1 2", .messages = &.{"Missing closing bracket"} },
+        .{ .source = "{say 1", .messages = &.{"Missing closing brace"} },
         .{ .source = "(say [1 2)", .messages = &.{"Missing closing bracket"} },
-        .{ .source = "(say 1]",    .messages = &.{ "Missing closing parenthesis", "Unexpected closing bracket" } },
-        .{ .source = "(say :x]",   .messages = &.{ "Missing closing parenthesis", "Unexpected closing bracket" } },
-        .{ .source = "(say $x]",   .messages = &.{ "Missing closing parenthesis", "Unexpected closing bracket" } },
-        .{ .source = "[1 :x)",     .messages = &.{ "Missing closing bracket", "Unexpected closing parenthesis" } },
+        .{ .source = "(say 1]", .messages = &.{ "Missing closing parenthesis", "Unexpected closing bracket" } },
+        .{ .source = "(say :x]", .messages = &.{ "Missing closing parenthesis", "Unexpected closing bracket" } },
+        .{ .source = "(say $x]", .messages = &.{ "Missing closing parenthesis", "Unexpected closing bracket" } },
+        .{ .source = "[1 :x)", .messages = &.{ "Missing closing bracket", "Unexpected closing parenthesis" } },
     };
 
     for (cases) |case| {
@@ -341,9 +338,9 @@ test "a quote at the very end is one error, not one per argument slot" {
     const alloc = arena.allocator();
 
     const cases = [_]struct { source: []const u8, messages: []const []const u8 }{
-        .{ .source = "\"",                   .messages = &.{"Missing closing quotation mark"} },
-        .{ .source = "abc\"",                .messages = &.{"Missing closing quotation mark"} },
-        .{ .source = "abc \"",               .messages = &.{"Missing closing quotation mark"} },
+        .{ .source = "\"", .messages = &.{"Missing closing quotation mark"} },
+        .{ .source = "abc\"", .messages = &.{"Missing closing quotation mark"} },
+        .{ .source = "abc \"", .messages = &.{"Missing closing quotation mark"} },
         .{ .source = "say (concat \"a\" \"", .messages = &.{ "Missing closing parenthesis", "Missing closing quotation mark" } },
     };
 

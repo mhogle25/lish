@@ -24,8 +24,8 @@ const HELP =
 /// Exit code for a command line lish can't act on.
 const USAGE_EXIT_CODE = 2;
 
-const SYNTAX_EXIT_CODE = @intFromEnum(repl_mod.ExitStatus.syntax_error);
-const RUNTIME_EXIT_CODE = @intFromEnum(repl_mod.ExitStatus.runtime_error);
+const SYNTAX_EXIT_CODE = @backingInt(repl_mod.ExitStatus.syntax_error);
+const RUNTIME_EXIT_CODE = @backingInt(repl_mod.ExitStatus.runtime_error);
 
 const EDITOR_OUTPUT_BUFFER_SIZE = 64 * 1024;
 
@@ -34,12 +34,12 @@ const STDERR_BUFFER_SIZE = 4096;
 const Option = enum { help, macros, init_config, dump_ops, dump_macros };
 
 const OPTIONS = std.StaticStringMap(Option).initComptime(.{
-    .{ "-h",            .help },
-    .{ "--help",        .help },
-    .{ "-m",            .macros },
-    .{ "--macros",      .macros },
+    .{ "-h", .help },
+    .{ "--help", .help },
+    .{ "-m", .macros },
+    .{ "--macros", .macros },
     .{ "--init-config", .init_config },
-    .{ "--dump-ops",    .dump_ops },
+    .{ "--dump-ops", .dump_ops },
     .{ "--dump-macros", .dump_macros },
 });
 
@@ -70,8 +70,8 @@ const UsageMistake = union(enum) {
     pub fn format(self: UsageMistake, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         switch (self) {
             .missing_macro_path => |option| try writer.print("{s} needs a path", .{option}),
-            .unknown_option     => |option| try writer.print("unknown option '{s}'", .{option}),
-            .extra_script       => |path| try writer.print("only one script can be run, so '{s}' is one too many", .{path}),
+            .unknown_option => |option| try writer.print("unknown option '{s}'", .{option}),
+            .extra_script => |path| try writer.print("only one script can be run, so '{s}' is one too many", .{path}),
         }
     }
 };
@@ -118,7 +118,7 @@ fn runCommandLine(init: std.process.Init, stdout: *std.Io.Writer, stderr: *std.I
             return 0;
         },
         .init_config => return writeStarterConfig(init, stdout, stderr),
-        .run         => |run| return runLish(init, stdout, stderr, command_line.macro_paths, run),
+        .run => |run| return runLish(init, stdout, stderr, command_line.macro_paths, run),
     }
 }
 
@@ -145,11 +145,11 @@ fn parseCommandLine(arena: Allocator, arguments: []const [:0]const u8) Allocator
         };
 
         switch (option) {
-            .help        => asked_for_help = true,
+            .help => asked_for_help = true,
             .init_config => init_config = true,
-            .dump_ops    => dump = dump orelse .ops,
+            .dump_ops => dump = dump orelse .ops,
             .dump_macros => dump = dump orelse .macros,
-            .macros      => {
+            .macros => {
                 const path = reader.nextValue() orelse {
                     try mistakes.append(arena, .{ .missing_macro_path = argument });
                     continue;
@@ -163,10 +163,7 @@ fn parseCommandLine(arena: Allocator, arguments: []const [:0]const u8) Allocator
     if (mistakes.items.len > 0) return .{ .mistakes = mistakes.items };
 
     const action: Action =
-        if (dump) |vocabulary| .{ .dump = vocabulary } else
-        if (init_config)        .init_config else
-        if (script) |path|      .{ .run = .{ .script = path } } else
-                                .{ .run = .repl };
+        if (dump) |vocabulary| .{ .dump = vocabulary } else if (init_config) .init_config else if (script) |path| .{ .run = .{ .script = path } } else .{ .run = .repl };
     return .{ .ok = .{ .action = action, .macro_paths = macro_paths.items } };
 }
 
@@ -202,7 +199,7 @@ fn dumpVocabulary(allocator: Allocator, stdout: *std.Io.Writer, vocabulary: Voca
     try lish.random.registerAll(&registry, allocator);
 
     switch (vocabulary) {
-        .ops    => try lish.introspect.serializeOperations(stdout, &registry, allocator),
+        .ops => try lish.introspect.serializeOperations(stdout, &registry, allocator),
         .macros => try lish.introspect.serializeMacros(stdout, &registry, allocator),
     }
 }
@@ -278,7 +275,7 @@ fn runLish(
                 .errors = error_color,
                 .results = useColor(init, std.Io.File.stdout()),
             });
-            return @intFromEnum(status);
+            return @backingInt(status);
         },
     }
 }
@@ -288,9 +285,9 @@ fn loadReplConfig(init: std.process.Init, stderr: *std.Io.Writer, config: *repl_
     defer arena.deinit();
 
     switch (try repl_mod.loadConfig(init.io, init.minimal.environ, config, arena.allocator())) {
-        .absent     => {},
+        .absent => {},
         .unreadable => |unreadable| stderr.print("lish: cannot read config '{s}': {s}\n", .{ unreadable.path, fileProblem(unreadable.reason) }) catch {},
-        .ran        => |ran| repl_mod.writeProblems(stderr, .{ .name = ran.path, .text = ran.text }, ran.result, color),
+        .ran => |ran| repl_mod.writeProblems(stderr, .{ .name = ran.path, .text = ran.text }, ran.result, color),
     }
 }
 
@@ -300,7 +297,7 @@ fn loadMacros(session: *lish.Session, allocator: Allocator, stderr: *std.Io.Writ
 
     for (result.problems) |problem| switch (problem.kind) {
         .unreadable => |reason| stderr.print("lish: cannot read macros '{s}': {s}\n", .{ problem.path, fileProblem(reason) }) catch {},
-        .invalid    => |invalid| for (invalid.errors) |validation_error| {
+        .invalid => |invalid| for (invalid.errors) |validation_error| {
             lish.diagnostics.writeValidationReport(stderr, .{ .name = problem.path, .text = invalid.text }, validation_error, color) catch {};
         },
     };
@@ -319,12 +316,12 @@ fn useColor(init: std.process.Init, file: std.Io.File) bool {
 
 fn fileProblem(err: anyerror) []const u8 {
     return switch (err) {
-        error.FileNotFound  => "no such file",
-        error.AccessDenied  => "permission denied",
-        error.IsDir         => "is a directory",
+        error.FileNotFound => "no such file",
+        error.AccessDenied => "permission denied",
+        error.IsDir => "is a directory",
         error.StreamTooLong => "larger than the 1 MB limit",
-        error.OutOfMemory   => "out of memory",
-        else                => @errorName(err),
+        error.OutOfMemory => "out of memory",
+        else => @errorName(err),
     };
 }
 
@@ -362,7 +359,7 @@ fn runScript(
             return 0;
         },
         .validation_err => return SYNTAX_EXIT_CODE,
-        .runtime_err    => return RUNTIME_EXIT_CODE,
+        .runtime_err => return RUNTIME_EXIT_CODE,
     }
 }
 
@@ -393,11 +390,11 @@ test "command line: -m and --macros collect their paths in order, with no limit"
     defer arena.deinit();
     var twenty: [40][:0]const u8 = undefined;
     for (0..20) |pair| {
-        twenty[pair * 2]     = "-m";
+        twenty[pair * 2] = "-m";
         twenty[pair * 2 + 1] = "folder";
     }
     switch (try parseCommandLine(arena.allocator(), &twenty)) {
-        .ok       => |command_line| try std.testing.expectEqual(@as(usize, 20), command_line.macro_paths.len),
+        .ok => |command_line| try std.testing.expectEqual(@as(usize, 20), command_line.macro_paths.len),
         .mistakes => return error.TestUnexpectedResult,
     }
 }

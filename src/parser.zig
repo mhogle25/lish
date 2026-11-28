@@ -297,8 +297,8 @@ pub const Parser = struct {
             }
 
             const node: *const AstNode = switch (try self.nextElement(&nested_count)) {
-                .node            => |element| element,
-                .single_term     => |term| term.node,
+                .node => |element| element,
+                .single_term => |term| term.node,
                 .closing_bracket => try self.syntaxErrFmt("Unexpected {s} at top-level", self.token.type.label()),
             };
 
@@ -310,11 +310,11 @@ pub const Parser = struct {
     }
 
     const ClosureBuilder = struct {
-        opening:   Token,
-        closing:   TokenType,
-        end:       u32,
-        elements:  std.ArrayList(*const AstNode) = .empty,
-        open_err:  ?AstBracketError = null,
+        opening: Token,
+        closing: TokenType,
+        end: u32,
+        elements: std.ArrayList(*const AstNode) = .empty,
+        open_err: ?AstBracketError = null,
         close_err: ?AstBracketError = null,
 
         fn init(opening: Token, closing: TokenType) ClosureBuilder {
@@ -323,7 +323,7 @@ pub const Parser = struct {
 
         fn markMissingClose(self: *ClosureBuilder, parser: *Parser) Allocator.Error!void {
             self.open_err = .{
-                .message  = try parser.bracketMsg("Missing {s}", self.closing),
+                .message = try parser.bracketMsg("Missing {s}", self.closing),
                 .position = .{ .start = self.opening.start, .end = self.opening.end },
             };
         }
@@ -417,7 +417,7 @@ pub const Parser = struct {
 
                     try builder.markMissingClose(self);
                     builder.close_err = .{
-                        .message  = try self.bracketMsg("Unexpected {s}", self.token.type),
+                        .message = try self.bracketMsg("Unexpected {s}", self.token.type),
                         .position = .{ .start = self.token.start, .end = self.token.end },
                     };
                     return self.finishClosure(&builder);
@@ -466,7 +466,7 @@ pub const Parser = struct {
             try builder.markMissingClose(self);
 
             builder.close_err = .{
-                .message  = try self.bracketMsg("Unexpected {s}", self.token.type),
+                .message = try self.bracketMsg("Unexpected {s}", self.token.type),
                 .position = .{ .start = self.token.start, .end = self.token.end },
             };
 
@@ -480,8 +480,8 @@ pub const Parser = struct {
     fn makeSingleTermNode(self: *Parser, nested_count_start: usize) Allocator.Error!SingleTermResult {
         var nested_count = nested_count_start;
         return switch (try self.nextElement(&nested_count)) {
-            .node            => |element| singleTermResult(element),
-            .single_term     => |term| term,
+            .node => |element| singleTermResult(element),
+            .single_term => |term| term,
             .closing_bracket => .{
                 .node = try self.syntaxErrFmt("Expected a term but got a {s}", self.token.type.label()),
                 .saw_closing_bracket = true,
@@ -492,22 +492,22 @@ pub const Parser = struct {
 
     fn nextElement(self: *Parser, nested_count: *usize) Allocator.Error!Element {
         return switch (self.token.type) {
-            .unterminated_string         => .{ .node = try self.unterminatedStringErr() },
-            .too_long_term               => .{ .node = try self.syntaxErr("The term was too long") },
-            .too_long_string_literal     => .{ .node = try self.syntaxErr("The string literal was too long") },
+            .unterminated_string => .{ .node = try self.unterminatedStringErr() },
+            .too_long_term => .{ .node = try self.syntaxErr("The term was too long") },
+            .too_long_string_literal => .{ .node = try self.syntaxErr("The string literal was too long") },
             .deferred_macro_param_symbol => .{ .node = try self.syntaxErr("Invalid use of a deferred modifier") },
-            .macro_separator             => .{ .node = try self.syntaxErr("Invalid use of a macro separator") },
-            .macro_break                 => .{ .node = try self.syntaxErr("Invalid use of a macro terminator") },
-            .eof                         => .{ .node = try self.syntaxErr("Expected a term but got the end of the input") },
-            .identifier                  => .{ .node = try self.identifierLiteral() },
-            .int                         => .{ .node = try self.intLiteral() },
-            .float                       => .{ .node = try self.floatLiteral() },
-            .string_literal              => .{ .node = try self.stringLiteral() },
-            .call_expression_symbol      => .{ .single_term = try self.singleTermExpression(nestDeeper(nested_count)) },
-            .call_scope_thunk_symbol     => .{ .single_term = try self.scopeThunk(nestDeeper(nested_count)) },
-            .expression_opening_bracket  => .{ .node = try self.expression(nestDeeper(nested_count)) },
-            .list_opening_bracket        => .{ .node = try self.listLiteral(nestDeeper(nested_count)) },
-            .block_opening_bracket       => .{ .node = try self.block(nestDeeper(nested_count)) },
+            .macro_separator => .{ .node = try self.syntaxErr("Invalid use of a macro separator") },
+            .macro_break => .{ .node = try self.syntaxErr("Invalid use of a macro terminator") },
+            .eof => .{ .node = try self.syntaxErr("Expected a term but got the end of the input") },
+            .identifier => .{ .node = try self.identifierLiteral() },
+            .int => .{ .node = try self.intLiteral() },
+            .float => .{ .node = try self.floatLiteral() },
+            .string_literal => .{ .node = try self.stringLiteral() },
+            .call_expression_symbol => .{ .single_term = try self.singleTermExpression(nestDeeper(nested_count)) },
+            .call_scope_thunk_symbol => .{ .single_term = try self.scopeThunk(nestDeeper(nested_count)) },
+            .expression_opening_bracket => .{ .node = try self.expression(nestDeeper(nested_count)) },
+            .list_opening_bracket => .{ .node = try self.listLiteral(nestDeeper(nested_count)) },
+            .block_opening_bracket => .{ .node = try self.block(nestDeeper(nested_count)) },
             .expression_closing_bracket,
             .list_closing_bracket,
             .block_closing_bracket,

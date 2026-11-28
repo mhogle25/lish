@@ -28,34 +28,34 @@ const MacroFileRun = struct {
 
 const MACRO_FILE_RUNS = [_]MacroFileRun{
     .{
-        .name            = "a broken macro file is reported and lish keeps going",
-        .files           = &.{.{ .name = "broken.lishmacro", .text = "double x | * :x 2 ;\nbad x | (+ :x 1 ;\n" }},
-        .input           = "+ 1 2\n",
-        .stdout          = "=> 3\n",
+        .name = "a broken macro file is reported and lish keeps going",
+        .files = &.{.{ .name = "broken.lishmacro", .text = "double x | * :x 2 ;\nbad x | (+ :x 1 ;\n" }},
+        .input = "+ 1 2\n",
+        .stdout = "=> 3\n",
         .stderr_contains = ":2:9: Missing closing parenthesis\n  bad x | (+ :x 1 ;\n          ^\n",
     },
     .{
-        .name            = "a name defined in two files keeps the first",
-        .files           = &.{
+        .name = "a name defined in two files keeps the first",
+        .files = &.{
             .{ .name = "first.lishmacro", .text = "double x | * :x 2 ;\n" },
             .{ .name = "second.lishmacro", .text = "double x | * :x 3 ;\n" },
         },
-        .input           = "double 10\n",
-        .stdout          = "=> 20\n",
+        .input = "double 10\n",
+        .stdout = "=> 20\n",
         .stderr_contains = "second.lishmacro:1:1: 'double' is already defined\n  double x | * :x 3 ;\n  ^^^^^^\n",
     },
     .{
-        .name            = "a stdlib macro's name is already defined",
-        .files           = &.{.{ .name = "clamp.lishmacro", .text = "clamp v lo hi | concat \"mine\" ;\n" }},
-        .input           = "clamp 5 0 1\n",
-        .stdout          = "=> 1\n",
+        .name = "a stdlib macro's name is already defined",
+        .files = &.{.{ .name = "clamp.lishmacro", .text = "clamp v lo hi | concat \"mine\" ;\n" }},
+        .input = "clamp 5 0 1\n",
+        .stdout = "=> 1\n",
         .stderr_contains = "clamp.lishmacro:1:1: 'clamp' is already defined\n",
     },
     .{
-        .name            = "an op's name is refused",
-        .files           = &.{.{ .name = "flat.lishmacro", .text = "flat x | concat \"mine\" ;\n" }},
-        .input           = "+ 1 2\n",
-        .stdout          = "=> 3\n",
+        .name = "an op's name is refused",
+        .files = &.{.{ .name = "flat.lishmacro", .text = "flat x | concat \"mine\" ;\n" }},
+        .input = "+ 1 2\n",
+        .stdout = "=> 3\n",
         .stderr_contains = "flat.lishmacro:1:1: 'flat' is an operation, so this macro could never be called\n",
     },
 };
@@ -72,10 +72,10 @@ const PipedRun = struct {
 const PIPED_RUNS = [_]PipedRun{
     .{
         .exit_code = 0,
-        .name      = "an earlier failure doesn't set the exit code",
-        .input     = "nosuchop 1\n+ 1 2\n",
-        .stdout    = "=> 3\n",
-        .stderr    =
+        .name = "an earlier failure doesn't set the exit code",
+        .input = "nosuchop 1\n+ 1 2\n",
+        .stdout = "=> 3\n",
+        .stderr =
         \\<stdin>:1:1: Unknown operation or macro: 'nosuchop'
         \\  nosuchop 1
         \\  ^^^^^^^^^^
@@ -84,10 +84,10 @@ const PIPED_RUNS = [_]PipedRun{
     },
     .{
         .exit_code = 1,
-        .name      = "the last command's failure is the exit code",
-        .input     = "+ 1 2\nnosuchop 1\n",
-        .stdout    = "=> 3\n",
-        .stderr    =
+        .name = "the last command's failure is the exit code",
+        .input = "+ 1 2\nnosuchop 1\n",
+        .stdout = "=> 3\n",
+        .stderr =
         \\<stdin>:2:1: Unknown operation or macro: 'nosuchop'
         \\  nosuchop 1
         \\  ^^^^^^^^^^
@@ -96,10 +96,10 @@ const PIPED_RUNS = [_]PipedRun{
     },
     .{
         .exit_code = 2,
-        .name      = "a syntax error last exits 2",
-        .input     = "say (+ 1]\n",
-        .stdout    = "",
-        .stderr    =
+        .name = "a syntax error last exits 2",
+        .input = "say (+ 1]\n",
+        .stdout = "",
+        .stderr =
         \\<stdin>:1:5: Missing closing parenthesis
         \\  say (+ 1]
         \\      ^
@@ -111,10 +111,10 @@ const PIPED_RUNS = [_]PipedRun{
     },
     .{
         .exit_code = 1,
-        .name      = "exit keeps the last command's status",
-        .input     = "nosuchop 1\nexit\n",
-        .stdout    = "",
-        .stderr    =
+        .name = "exit keeps the last command's status",
+        .input = "nosuchop 1\nexit\n",
+        .stdout = "",
+        .stderr =
         \\<stdin>:1:1: Unknown operation or macro: 'nosuchop'
         \\  nosuchop 1
         \\  ^^^^^^^^^^
@@ -123,10 +123,10 @@ const PIPED_RUNS = [_]PipedRun{
     },
     .{
         .exit_code = 1,
-        .name      = "lines count from the start of the input",
-        .input     = "say 1\nlist (+ 1\n  (nosuchop))\n",
-        .stdout    = "1\n",
-        .stderr    =
+        .name = "lines count from the start of the input",
+        .input = "say 1\nlist (+ 1\n  (nosuchop))\n",
+        .stdout = "1\n",
+        .stderr =
         \\<stdin>:3:3: Unknown operation or macro: 'nosuchop'
         \\  (nosuchop))
         \\  ^^^^^^^^^^
@@ -135,18 +135,18 @@ const PIPED_RUNS = [_]PipedRun{
     },
     .{
         .exit_code = 0,
-        .name      = "the error op writes plain text",
-        .input     = "error \"oops\"\n",
-        .stdout    = "",
-        .stderr    = "oops\n",
+        .name = "the error op writes plain text",
+        .input = "error \"oops\"\n",
+        .stdout = "",
+        .stderr = "oops\n",
     },
     .{
         .exit_code = 0,
-        .name      = "a missing macro folder is reported and lish keeps going",
+        .name = "a missing macro folder is reported and lish keeps going",
         .arguments = &.{ "-m", "no-such-macros" },
-        .input     = "+ 1 2\n",
-        .stdout    = "=> 3\n",
-        .stderr    = "lish: cannot read macros 'no-such-macros': no such file\n",
+        .input = "+ 1 2\n",
+        .stdout = "=> 3\n",
+        .stderr = "lish: cannot read macros 'no-such-macros': no such file\n",
     },
 };
 
@@ -159,33 +159,33 @@ const ScriptRun = struct {
 
 const SCRIPT_RUNS = [_]ScriptRun{
     .{
-        .exit_code       = 1,
-        .file_name       = "runtime_error.lish",
-        .text            = "nosuchop 1",
+        .exit_code = 1,
+        .file_name = "runtime_error.lish",
+        .text = "nosuchop 1",
         .stderr_contains = ":1:1: Unknown operation or macro: 'nosuchop'\n  nosuchop 1\n  ^^^^^^^^^^\n",
     },
     .{
-        .exit_code       = 2,
-        .file_name       = "syntax_error.lish",
-        .text            = "say (+ 1",
+        .exit_code = 2,
+        .file_name = "syntax_error.lish",
+        .text = "say (+ 1",
         .stderr_contains = ":1:5: Missing closing parenthesis\n  say (+ 1\n      ^\n",
     },
     .{
-        .exit_code       = 2,
-        .file_name       = "unclosed_string.lish",
-        .text            = "say \"abc",
+        .exit_code = 2,
+        .file_name = "unclosed_string.lish",
+        .text = "say \"abc",
         .stderr_contains = ":1:5: Missing closing quotation mark\n  say \"abc\n      ^^^^\n",
     },
     .{
-        .exit_code       = 2,
-        .file_name       = "unclosed_quote_last.lish",
-        .text            = "say \"",
+        .exit_code = 2,
+        .file_name = "unclosed_quote_last.lish",
+        .text = "say \"",
         .stderr_contains = ":1:5: Missing closing quotation mark\n  say \"\n      ^\n",
     },
     .{
-        .exit_code       = 2,
-        .file_name       = "macros.lishmacro",
-        .text            = "double x | * :x 2 ;",
+        .exit_code = 2,
+        .file_name = "macros.lishmacro",
+        .text = "double x | * :x 2 ;",
         .stderr_contains = "is a macro module, not a runnable script\n",
     },
 };
@@ -200,12 +200,12 @@ const COMMAND_LINE_RUNS = [_]CommandLineRun{
     .{
         .exit_code = 2,
         .arguments = &.{"--nope"},
-        .stderr    = "lish: unknown option '--nope'\nTry 'lish --help'.\n",
+        .stderr = "lish: unknown option '--nope'\nTry 'lish --help'.\n",
     },
     .{
         .exit_code = 1,
         .arguments = &.{"no-such-script.lish"},
-        .stderr    = "lish: cannot read 'no-such-script.lish': no such file\n",
+        .stderr = "lish: cannot read 'no-such-script.lish': no such file\n",
     },
 };
 

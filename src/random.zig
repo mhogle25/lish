@@ -178,10 +178,10 @@ test "? and ?<: bounds in the wrong order are an error for ints and floats" {
     var env = try randomTestEnv(arena.allocator());
 
     const cases = [_]struct { source: []const u8, message: []const u8 }{
-        .{ .source = "? 3 1",     .message = "'?' expects x <= y" },
-        .{ .source = "? 2.5 1",   .message = "'?' expects x <= y" },
-        .{ .source = "?< 2 2",    .message = "'?<' expects x < y" },
-        .{ .source = "?< 2 2.0",  .message = "'?<' expects x < y" },
+        .{ .source = "? 3 1", .message = "'?' expects x <= y" },
+        .{ .source = "? 2.5 1", .message = "'?' expects x <= y" },
+        .{ .source = "?< 2 2", .message = "'?<' expects x < y" },
+        .{ .source = "?< 2 2.0", .message = "'?<' expects x < y" },
         .{ .source = "? \"a\" 1", .message = "'?' expects numbers, got string" },
     };
     for (cases) |case| {

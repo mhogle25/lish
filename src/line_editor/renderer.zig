@@ -17,14 +17,14 @@ fn writeContinuation(writer: *std.Io.Writer, prompt_width: usize) std.Io.Writer.
 
 fn ansiFor(category: highlight.Category) []const u8 {
     return switch (category) {
-        .comment    => "\x1b[2m",       // dim
-        .string     => "\x1b[32m",      // green
-        .number     => "\x1b[36m",      // cyan
+        .comment => "\x1b[2m", // dim
+        .string => "\x1b[32m", // green
+        .number => "\x1b[36m", // cyan
         .identifier => "",
-        .scope_ref  => "\x1b[33m",      // yellow
-        .sigil      => "\x1b[35m",      // magenta
-        .bracket    => "\x1b[2m",       // dim
-        .macro_bar  => "\x1b[1;33m",    // bold yellow
+        .scope_ref => "\x1b[33m", // yellow
+        .sigil => "\x1b[35m", // magenta
+        .bracket => "\x1b[2m", // dim
+        .macro_bar => "\x1b[1;33m", // bold yellow
     };
 }
 

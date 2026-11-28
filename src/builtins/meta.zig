@@ -120,8 +120,7 @@ test "known: empty string returns null" {
 test "known: chains with or for fallback" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "apply (or (known \"missing\") \"+\") [10 20]");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "apply (or (known \"missing\") \"+\") [10 20]");
     try std.testing.expectEqual(@as(i64, 30), result.?.int);
 }
 

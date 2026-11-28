@@ -390,7 +390,7 @@ fn flattenInto(maybe_value: ?Value, result: *std.ArrayList(?Value), alloc: Alloc
 
         switch (inner) {
             .list => |items| try stack.append(alloc, .{ .items = items }),
-            else  => try result.append(alloc, inner),
+            else => try result.append(alloc, inner),
         }
     }
 }
@@ -429,7 +429,7 @@ fn sortbyOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try args.env.allocator.dupe(u8, raw_name);
+    const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList();
     try helpers.checkListLength(args.env, list.len);
@@ -459,11 +459,11 @@ fn sortbyOp(args: Args) ExecError!?Value {
 }
 
 const SortWithContext = struct {
-    env:        *exec.Env,
-    scope:      *exec.Scope,
-    a_entry:    *exec.ScopeEntry,
-    b_entry:    *exec.ScopeEntry,
-    body:       *const Thunk,
+    env: *exec.Env,
+    scope: *exec.Scope,
+    a_entry: *exec.ScopeEntry,
+    b_entry: *exec.ScopeEntry,
+    body: *const Thunk,
     sticky_err: ?ExecError,
 };
 
@@ -493,8 +493,8 @@ fn sortwithOp(args: Args) ExecError!?Value {
 
     var a_buf: [256]u8 = undefined;
     var b_buf: [256]u8 = undefined;
-    const raw_a  = try args.at(0).resolveString(&a_buf);
-    const raw_b  = try args.at(1).resolveString(&b_buf);
+    const raw_a = try args.at(0).resolveString(&a_buf);
+    const raw_b = try args.at(1).resolveString(&b_buf);
     const a_name = try args.env.allocator.dupe(u8, raw_a);
     const b_name = try args.env.allocator.dupe(u8, raw_b);
 
@@ -508,11 +508,11 @@ fn sortwithOp(args: Args) ExecError!?Value {
 
     const sorted = try args.env.allocator.dupe(?Value, list);
     var ctx = SortWithContext{
-        .env        = args.env,
-        .scope      = &sort_scope,
-        .a_entry    = a_entry,
-        .b_entry    = b_entry,
-        .body       = args.items[3],
+        .env = args.env,
+        .scope = &sort_scope,
+        .a_entry = a_entry,
+        .b_entry = b_entry,
+        .body = args.items[3],
         .sticky_err = null,
     };
 
@@ -544,14 +544,14 @@ fn fillbyOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try alloc.dupe(u8, raw_name);
+    const name = try alloc.dupe(u8, raw_name);
 
     const n_value = try args.at(1).resolve();
     const n = n_value.getI() catch return args.env.failFmt(.type_mismatch, "'fillby' expects an integer count, got {s}", .{n_value.typeName()});
     if (n < 0) return args.env.fail(.invalid_argument, "'fillby' count cannot be negative");
 
     try helpers.checkListLength(args.env, @intCast(n));
-    const body  = args.items[2];
+    const body = args.items[2];
     const items = try alloc.alloc(?Value, @intCast(n));
     const index_entry = try iter_scope.getOrPut(alloc, name);
     for (items, 0..) |*slot, idx| {
@@ -879,8 +879,7 @@ test "sortby: wrong arg count fails" {
 test "sortwith: ascending via compare" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "sortwith a b [3 1 4 1 5 9 2 6] (compare :a :b)");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "sortwith a b [3 1 4 1 5 9 2 6] (compare :a :b)");
     const items = result.?.list;
     try std.testing.expectEqual(@as(usize, 8), items.len);
     try std.testing.expectEqual(@as(i64, 1), items[0].?.int);
@@ -891,8 +890,7 @@ test "sortwith: ascending via compare" {
 test "sortwith: descending via reversed compare" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "sortwith a b [3 1 2] (compare :b :a)");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "sortwith a b [3 1 2] (compare :b :a)");
     const items = result.?.list;
     try std.testing.expectEqual(@as(i64, 3), items[0].?.int);
     try std.testing.expectEqual(@as(i64, 2), items[1].?.int);
@@ -917,8 +915,7 @@ test "sortwith: multi-criteria via or-chain with isnt" {
 test "sortwith: empty list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "sortwith a b [] (compare :a :b)");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "sortwith a b [] (compare :a :b)");
     try std.testing.expectEqual(@as(usize, 0), result.?.list.len);
 }
 

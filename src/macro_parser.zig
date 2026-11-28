@@ -158,26 +158,21 @@ const MacroParser = struct {
             if (identifier) |id_str| {
                 if (self.id_set.contains(id_str)) {
                     self.current_id = .{ .err = self.errorAtToken("Duplicate macro identifier") };
-                } 
-                else {
+                } else {
                     try self.id_set.put(self.allocator, id_str, {});
                     self.current_id = .{ .valid = .{ .name = id_str, .position = id_position } };
                 }
-            } 
-            else {
+            } else {
                 self.current_id = .{ .err = self.errorAtToken("Invalid escape sequences in macro identifier") };
             }
 
             self.state = .in_params;
             self.token = self.lexer.nextToken();
-        } 
-        else 
-        if (self.token.type == .macro_separator) {
+        } else if (self.token.type == .macro_separator) {
             self.header_start = self.token.start;
             self.current_id = .{ .err = self.errorAtToken("Macro is missing an identifier") };
             try self.parseMacroBody();
-        } 
-        else {
+        } else {
             self.token = self.lexer.nextToken();
         }
     }
@@ -186,17 +181,12 @@ const MacroParser = struct {
         if (isTerm(self.token.type)) {
             try self.appendParam(.value);
             self.token = self.lexer.nextToken();
-        }
-        else
-        if (self.token.type == .deferred_macro_param_symbol) {
+        } else if (self.token.type == .deferred_macro_param_symbol) {
             self.state = .deferred_param;
             self.token = self.lexer.nextToken();
-        }
-        else
-        if (self.token.type == .macro_separator) {
+        } else if (self.token.type == .macro_separator) {
             try self.parseMacroBody();
-        }
-        else {
+        } else {
             try self.parameters.append(self.allocator, .{
                 .err = self.errorAtToken("Unexpected token in macro parameters"),
             });
@@ -209,15 +199,12 @@ const MacroParser = struct {
             try self.appendParam(.deferred);
             self.state = .in_params;
             self.token = self.lexer.nextToken();
-        }
-        else
-        if (self.token.type == .macro_separator) {
+        } else if (self.token.type == .macro_separator) {
             try self.parameters.append(self.allocator, .{
                 .err = self.errorAtToken("Missing parameter name for deferred argument"),
             });
             try self.parseMacroBody();
-        }
-        else {
+        } else {
             try self.parameters.append(self.allocator, .{
                 .err = self.errorAtToken("Expected parameter name after '~'"),
             });
@@ -250,7 +237,7 @@ const MacroParser = struct {
         for (self.parameters.items) |existing| {
             switch (existing) {
                 .valid => |param| if (std.mem.eql(u8, param.id, param_id)) return true,
-                .err   => {},
+                .err => {},
             }
         }
         return false;
@@ -272,8 +259,7 @@ const MacroParser = struct {
             self.lexer.mode = .header;
             self.state = .expect_id;
             self.token = self.lexer.nextToken();
-        } 
-        else {
+        } else {
             self.token = EOF_TOKEN;
         }
     }
@@ -287,8 +273,7 @@ const MacroParser = struct {
                 .description = self.docstringBefore(self.header_start),
             };
             try self.macros.append(self.allocator, .{ .macro = macro });
-        } 
-        else {
+        } else {
             try self.macros.append(self.allocator, .{
                 .err = .{
                     .message = "Macro is missing an identifier",

@@ -12,12 +12,12 @@ pub const Position = exec_mod.Position;
 /// uniformly; the variant in `body` describes what kind of node it is.
 pub const AstNode = struct {
     position: Position,
-    body:     AstNodeBody,
+    body: AstNodeBody,
     /// The quote delimiter (`"` or `'`) if this node is a string literal, else
     /// null. A bare identifier and a quoted string both parse to
     /// `value_literal: .string`; this is the only thing that tells them apart
     /// (the executable form treats them identically). Tooling-only.
-    quote:    ?u8 = null,
+    quote: ?u8 = null,
 
     pub fn isErr(self: AstNode) bool {
         return self.body == .err;
@@ -25,10 +25,10 @@ pub const AstNode = struct {
 };
 
 pub const AstNodeBody = union(enum) {
-    expression:    AstExpression,
+    expression: AstExpression,
     value_literal: Value,
-    scope_thunk:   *const AstNode,
-    err:           AstError,
+    scope_thunk: *const AstNode,
+    err: AstError,
 };
 
 pub const AstExpression = struct {
@@ -59,7 +59,7 @@ pub const AstErrorType = enum {
 /// Error payload attached to an `err`-variant AstNode. The source position is
 /// the wrapping AstNode's `position` field; nothing duplicated here.
 pub const AstError = struct {
-    message:  []const u8,
+    message: []const u8,
     err_type: AstErrorType,
 };
 
@@ -67,7 +67,7 @@ pub const AstError = struct {
 /// its own), so it carries its own position.
 pub const AstBracketError = struct {
     position: Position,
-    message:  []const u8,
+    message: []const u8,
 };
 
 /// Known operation IDs used as implicit expression IDs for syntactic sugar.
@@ -111,7 +111,7 @@ pub fn makeExpression(
 pub fn makeSyntaxErr(allocator: Allocator, position: Position, message: []const u8) Allocator.Error!*AstNode {
     const node = try allocator.create(AstNode);
     node.* = .{ .position = position, .body = .{ .err = .{
-        .message  = message,
+        .message = message,
         .err_type = .syntax,
     } } };
     return node;
@@ -120,7 +120,7 @@ pub fn makeSyntaxErr(allocator: Allocator, position: Position, message: []const 
 pub fn makeLogicalErr(allocator: Allocator, position: Position, message: []const u8) Allocator.Error!*AstNode {
     const node = try allocator.create(AstNode);
     node.* = .{ .position = position, .body = .{ .err = .{
-        .message  = message,
+        .message = message,
         .err_type = .logical,
     } } };
     return node;
@@ -136,7 +136,7 @@ test "ast value literal" {
 
 test "ast error node" {
     const node = AstNode{ .position = .{ .start = 4, .end = 10 }, .body = .{ .err = .{
-        .message  = "test error",
+        .message = "test error",
         .err_type = .syntax,
     } } };
     try std.testing.expect(node.isErr());

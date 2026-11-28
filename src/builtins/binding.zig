@@ -70,8 +70,8 @@ fn letOp(args: Args) ExecError!?Value {
     var i: usize = 0;
     while (i < body_index) : (i += 2) {
         const raw_name = try args.at(i).resolveString(&name_buf);
-        const name     = try args.env.allocator.dupe(u8, raw_name);
-        const value    = try args.items[i + 1].proc(args.env, &extended_scope);
+        const name = try args.env.allocator.dupe(u8, raw_name);
+        const value = try args.items[i + 1].proc(args.env, &extended_scope);
         try extended_scope.setValue(args.env.allocator, name, value);
     }
 
@@ -85,8 +85,8 @@ fn unpackOp(args: Args) ExecError!?Value {
     }
 
     const source_index = count - 2;
-    const body_index   = count - 1;
-    const name_count   = source_index;
+    const body_index = count - 1;
+    const name_count = source_index;
 
     var extended_scope = exec.Scope{ .parent = args.scope };
     defer extended_scope.deinit(args.env.allocator);
@@ -94,9 +94,9 @@ fn unpackOp(args: Args) ExecError!?Value {
     const source = (try args.items[source_index].proc(args.env, &extended_scope)) orelse
         return args.env.fail(.type_mismatch, "'unpack' expects a list or string, got none");
     const items: []const ?Value = switch (source) {
-        .list   => |list| list,
+        .list => |list| list,
         .string => |text| try helpers.lettersOf(args.env.allocator, text[0..@min(text.len, name_count)]),
-        else    => return args.env.failFmt(.type_mismatch, "'unpack' expects a list or string, got {s}", .{source.typeName()}),
+        else => return args.env.failFmt(.type_mismatch, "'unpack' expects a list or string, got {s}", .{source.typeName()}),
     };
 
     var name_buf: [256]u8 = undefined;
@@ -121,7 +121,7 @@ fn pipeOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try args.env.allocator.dupe(u8, raw_name);
+    const name = try args.env.allocator.dupe(u8, raw_name);
 
     var current = try args.items[1].proc(args.env, &pipe_scope);
     const current_entry = try pipe_scope.getOrPut(args.env.allocator, name);
@@ -303,8 +303,7 @@ test "let: a repeated name leaves other names alone" {
 test "let: repeated names past nine bindings take the later value" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "let a 1 b 2 c 3 d 4 e 5 f 6 g 7 h 8 i 9 j 10 a 100 j 200 (+ :a :j :e)");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "let a 1 b 2 c 3 d 4 e 5 f 6 g 7 h 8 i 9 j 10 a 100 j 200 (+ :a :j :e)");
     try std.testing.expectEqual(@as(i64, 305), result.?.int);
 }
 
@@ -346,16 +345,14 @@ test "pipe: chain of same-op rebinds" {
 test "pipe: nested pipes with different names" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "pipe x 10 (pipe y (* :x 2) (+ :y 5))");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "pipe x 10 (pipe y (* :x 2) (+ :y 5))");
     try std.testing.expectEqual(@as(i64, 25), result.?.int);
 }
 
 test "pipe: inner pipe sees outer binding" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "pipe a 7 (pipe b 3 (+ :a :b))");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "pipe a 7 (pipe b 3 (+ :a :b))");
     try std.testing.expectEqual(@as(i64, 10), result.?.int);
 }
 

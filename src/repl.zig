@@ -31,18 +31,18 @@ pub const ReplColor = struct {
 
 const PIPED_COMMAND_LIMIT_MB = @divExact(line_editor_mod.PIPED_COMMAND_MAX_LENGTH, 1024 * 1024);
 
-const op_autopair_insert   = "autopair-insert";
-const op_autopair_delete   = "autopair-delete";
-const op_bracket_expand    = "bracket-expand";
-const op_highlight         = "highlight";
-const op_max_call_depth    = "max-call-depth";
-const op_fuel              = "fuel";
-const op_max_list_length   = "max-list-length";
+const op_autopair_insert = "autopair-insert";
+const op_autopair_delete = "autopair-delete";
+const op_bracket_expand = "bracket-expand";
+const op_highlight = "highlight";
+const op_max_call_depth = "max-call-depth";
+const op_fuel = "fuel";
+const op_max_list_length = "max-list-length";
 const op_max_string_length = "max-string-length";
-const op_max_eval_bytes    = "max-eval-bytes";
-const op_indent_width      = "indent-width";
-const op_history_size      = "history-size";
-const op_prompt            = "prompt";
+const op_max_eval_bytes = "max-eval-bytes";
+const op_indent_width = "indent-width";
+const op_history_size = "history-size";
+const op_prompt = "prompt";
 
 const Param = exec_mod.Param;
 const on_off = [_]Param{.{ .name = "on", .arity = .optional }};
@@ -232,7 +232,7 @@ const CONFIG_FILE_NAME = "config" ++ process_mod.LISH_EXTENSION;
 
 fn configFilePath(environ: std.process.Environ, allocator: Allocator) Allocator.Error!?[]const u8 {
     if (environ.getPosix("XDG_CONFIG_HOME")) |xdg| return try std.Io.Dir.path.join(allocator, &.{ xdg, "lish", CONFIG_FILE_NAME });
-    if (environ.getPosix("HOME"))            |home| return try std.Io.Dir.path.join(allocator, &.{ home, ".config", "lish", CONFIG_FILE_NAME });
+    if (environ.getPosix("HOME")) |home| return try std.Io.Dir.path.join(allocator, &.{ home, ".config", "lish", CONFIG_FILE_NAME });
     return null;
 }
 
@@ -369,8 +369,8 @@ pub fn loadConfig(io: std.Io, environ: std.process.Environ, config: *ReplConfig,
     const path = (try configFilePath(environ, arena)) orelse return .absent;
     const text = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(CONFIG_FILE_MAX_SIZE)) catch |err| switch (err) {
         error.FileNotFound => return .absent,
-        error.OutOfMemory  => return error.OutOfMemory,
-        else               => |reason| return .{ .unreadable = .{ .path = path, .reason = reason } },
+        error.OutOfMemory => return error.OutOfMemory,
+        else => |reason| return .{ .unreadable = .{ .path = path, .reason = reason } },
     };
     return .{ .ran = .{ .path = path, .text = text, .result = try applyConfig(config, text, arena) } };
 }
@@ -395,7 +395,7 @@ pub fn writeProblems(stderr: *std.Io.Writer, source: diagnostics.Source, result:
     switch (result) {
         .ok => {},
         .validation_err => |errors| for (errors) |problem| diagnostics.writeValidationReport(stderr, source, problem, color) catch {},
-        .runtime_err    => |problem| diagnostics.writeRuntimeReport(stderr, source, problem, color) catch {},
+        .runtime_err => |problem| diagnostics.writeRuntimeReport(stderr, source, problem, color) catch {},
     }
 }
 
@@ -465,7 +465,7 @@ pub fn runCommand(
             return .ok;
         },
         .validation_err => return .syntax_error,
-        .runtime_err    => return .runtime_error,
+        .runtime_err => return .runtime_error,
     }
 }
 
@@ -528,8 +528,8 @@ test "applyConfig applies the shipped starter config (comments + multiline)" {
 
 fn expectApplied(result: process_mod.ProcessResult) !void {
     switch (result) {
-        .ok                             => {},
-        .validation_err, .runtime_err   => return error.TestUnexpectedResult,
+        .ok => {},
+        .validation_err, .runtime_err => return error.TestUnexpectedResult,
     }
 }
 
@@ -618,7 +618,7 @@ test "applyConfig: a config with no expression is a syntax error, like any lish 
 
     for ([_][]const u8{ "", "   \n  ", "## only a comment\n" }) |text| {
         switch (try applyConfig(&config, text, arena.allocator())) {
-            .validation_err  => {},
+            .validation_err => {},
             .ok, .runtime_err => return error.TestUnexpectedResult,
         }
     }

@@ -38,8 +38,7 @@ pub const AstBuilder = struct {
 
     pub fn call(self: AstBuilder, name: []const u8) Allocator.Error!*const AstNode {
         const id_node = try ast_mod.makeValueLiteral(self.allocator, ast_mod.Position.synthetic, .{ .string = name });
-        return ast_mod.makeExpression(self.allocator, ast_mod.Position.synthetic, id_node, &.{}, null, null,
-            .{ .meta_type = .single_term });
+        return ast_mod.makeExpression(self.allocator, ast_mod.Position.synthetic, id_node, &.{}, null, null, .{ .meta_type = .single_term });
     }
 
     pub fn expr(self: AstBuilder, id: []const u8) ExprBuilder {
@@ -107,8 +106,7 @@ pub const ExprBuilder = struct {
         if (self.sticky_err) |err| return err;
         const id_node = try ast_mod.makeValueLiteral(self.builder.allocator, ast_mod.Position.synthetic, .{ .string = self.id });
         const args_slice = try self.args.toOwnedSlice(self.builder.allocator);
-        return ast_mod.makeExpression(self.builder.allocator, ast_mod.Position.synthetic, id_node, args_slice, null, null,
-            .{ .meta_type = self.meta_type });
+        return ast_mod.makeExpression(self.builder.allocator, ast_mod.Position.synthetic, id_node, args_slice, null, null, .{ .meta_type = self.meta_type });
     }
 };
 

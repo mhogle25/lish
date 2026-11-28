@@ -18,36 +18,36 @@ pub const Value = union(enum) {
 
     pub fn asNumber(self: Value) ?Number {
         return switch (self) {
-            .int           => |int_val| .{ .int = int_val },
-            .float         => |float_val| .{ .float = float_val },
+            .int => |int_val| .{ .int = int_val },
+            .float => |float_val| .{ .float = float_val },
             .string, .list => null,
         };
     }
 
     pub fn asString(self: Value) ?[]const u8 {
         return switch (self) {
-            .string             => |string| string,
+            .string => |string| string,
             .int, .float, .list => null,
         };
     }
 
     pub fn asInt(self: Value) ?i64 {
         return switch (self) {
-            .int                   => |int| int,
+            .int => |int| int,
             .float, .string, .list => null,
         };
     }
 
     pub fn asFloat(self: Value) ?f64 {
         return switch (self) {
-            .float               => |float| float,
+            .float => |float| float,
             .int, .string, .list => null,
         };
     }
 
     pub fn asList(self: Value) ?[]const ?Value {
         return switch (self) {
-            .list                  => |items| items,
+            .list => |items| items,
             .int, .float, .string => null,
         };
     }
@@ -62,26 +62,26 @@ pub const Value = union(enum) {
 
     pub fn getI(self: Value) error{TypeMismatch}!i64 {
         return switch (self) {
-            .int   => |int_val| int_val,
+            .int => |int_val| int_val,
             .float => |float_val| floatToInt(float_val),
-            else   => error.TypeMismatch,
+            else => error.TypeMismatch,
         };
     }
 
     pub fn getF(self: Value) error{TypeMismatch}!f64 {
         return switch (self) {
             .float => |float_val| float_val,
-            .int   => |int_val| @floatFromInt(int_val),
-            else   => error.TypeMismatch,
+            .int => |int_val| @floatFromInt(int_val),
+            else => error.TypeMismatch,
         };
     }
 
     pub fn getS(self: Value, buf: []u8) ![]const u8 {
         return switch (self) {
             .string => |str| str,
-            .int    => |int_val| try std.mem.print(buf, "{d}", .{int_val}),
-            .float  => |float_val| try std.mem.print(buf, "{d}", .{float_val}),
-            .list   => {
+            .int => |int_val| try std.mem.print(buf, "{d}", .{int_val}),
+            .float => |float_val| try std.mem.print(buf, "{d}", .{float_val}),
+            .list => {
                 var writer = std.Io.Writer.fixed(buf);
                 try self.format(&writer);
                 return writer.buffered();
@@ -92,7 +92,7 @@ pub const Value = union(enum) {
     pub fn getL(self: Value) error{TypeMismatch}![]const ?Value {
         return switch (self) {
             .list => |items| items,
-            else  => error.TypeMismatch,
+            else => error.TypeMismatch,
         };
     }
 
@@ -105,16 +105,16 @@ pub const Value = union(enum) {
 
         writeSource(SourceTextMode, &mode, self, &out.writer) catch |err| switch (err) {
             error.WriteFailed, error.OutOfMemory => return error.OutOfMemory,
-            error.StringTooLarge                 => return error.StringTooLarge,
+            error.StringTooLarge => return error.StringTooLarge,
         };
         return out.toOwnedSlice();
     }
 
     pub fn eql(lhs: Value, rhs: Value, allocator: std.mem.Allocator) std.mem.Allocator.Error!bool {
         var current: ListPair = switch (shallowEql(lhs, rhs)) {
-            .equal     => return true,
+            .equal => return true,
             .not_equal => return false,
-            .descend   => |pair| pair,
+            .descend => |pair| pair,
         };
 
         var pending = std.ArrayList(ListPair).empty;
@@ -129,9 +129,9 @@ pub const Value = union(enum) {
                 const rhs_inner = rhs_item orelse return false;
 
                 switch (shallowEql(lhs_inner, rhs_inner)) {
-                    .equal     => {},
+                    .equal => {},
                     .not_equal => return false,
-                    .descend   => |pair| try pending.append(allocator, pair),
+                    .descend => |pair| try pending.append(allocator, pair),
                 }
             }
 
@@ -182,7 +182,7 @@ pub const Value = union(enum) {
 };
 
 pub fn optionalEql(lhs: ?Value, rhs: ?Value, allocator: std.mem.Allocator) std.mem.Allocator.Error!bool {
-    const left  = lhs orelse return rhs == null;
+    const left = lhs orelse return rhs == null;
     const right = rhs orelse return false;
     return left.eql(right, allocator);
 }
@@ -193,14 +193,14 @@ pub const Number = union(enum) {
 
     pub fn toFloat(self: Number) f64 {
         return switch (self) {
-            .int   => |int_val| @floatFromInt(int_val),
+            .int => |int_val| @floatFromInt(int_val),
             .float => |float_val| float_val,
         };
     }
 
     pub fn toValue(self: Number) Value {
         return switch (self) {
-            .int   => |int_val| .{ .int = int_val },
+            .int => |int_val| .{ .int = int_val },
             .float => |float_val| .{ .float = float_val },
         };
     }
@@ -208,7 +208,7 @@ pub const Number = union(enum) {
     pub fn pair(left: Number, right: Number) NumberPair {
         return switch (left) {
             .int => |left_int| switch (right) {
-                .int   => |right_int| .{ .ints = .{ .left = left_int, .right = right_int } },
+                .int => |right_int| .{ .ints = .{ .left = left_int, .right = right_int } },
                 .float => |right_float| .{ .floats = .{ .left = @floatFromInt(left_int), .right = right_float } },
             },
             .float => |left_float| .{ .floats = .{ .left = left_float, .right = right.toFloat() } },
@@ -216,14 +216,14 @@ pub const Number = union(enum) {
     }
 
     pub fn pairValues(left: Value, right: Value) ?NumberPair {
-        const left_number  = left.asNumber() orelse return null;
+        const left_number = left.asNumber() orelse return null;
         const right_number = right.asNumber() orelse return null;
         return pair(left_number, right_number);
     }
 };
 
 pub const NumberPair = union(enum) {
-    ints:   struct { left: i64, right: i64 },
+    ints: struct { left: i64, right: i64 },
     floats: struct { left: f64, right: f64 },
 };
 
@@ -255,9 +255,9 @@ fn writeSource(comptime Mode: type, mode: *Mode, value: Value, writer: *std.Io.W
 fn writeValue(comptime Mode: type, mode: *Mode, value: Value, writer: *std.Io.Writer) Mode.Error!void {
     switch (value) {
         .string => |text| try writeQuotedString(writer, text),
-        .int    => |number| try writer.print("{d}", .{number}),
-        .float  => |number| try writer.print("{d}", .{number}),
-        .list   => |items| {
+        .int => |number| try writer.print("{d}", .{number}),
+        .float => |number| try writer.print("{d}", .{number}),
+        .list => |items| {
             if (!try mode.enter(items)) return writer.writeAll(TRUNCATED_LIST_SOURCE);
             try writer.writeByte(tok.LIST_OPEN);
         },
@@ -268,11 +268,11 @@ fn writeQuotedString(writer: *std.Io.Writer, s: []const u8) std.Io.Writer.Error!
     try writer.writeByte(tok.QUOTE_DOUBLE);
     for (s) |c| {
         switch (c) {
-            tok.QUOTE_DOUBLE    => try writer.writeAll("\\\""),
-            tok.BACKSLASH       => try writer.writeAll("\\\\"),
-            tok.NEWLINE         => try writer.writeAll("\\n"),
+            tok.QUOTE_DOUBLE => try writer.writeAll("\\\""),
+            tok.BACKSLASH => try writer.writeAll("\\\\"),
+            tok.NEWLINE => try writer.writeAll("\\n"),
             tok.CARRIAGE_RETURN => try writer.writeAll("\\r"),
-            tok.TAB             => try writer.writeAll("\\t"),
+            tok.TAB => try writer.writeAll("\\t"),
             else => try writer.writeByte(c),
         }
     }
@@ -288,7 +288,7 @@ const FormatMode = struct {
     const Error = std.Io.Writer.Error;
 
     frames: [MAX_DISPLAY_DEPTH]SourceFrame = undefined,
-    len:    usize                          = 0,
+    len: usize = 0,
 
     fn init() FormatMode {
         return .{};
@@ -316,9 +316,9 @@ const FormatMode = struct {
 const SourceTextMode = struct {
     const Error = std.Io.Writer.Error || error{ OutOfMemory, StringTooLarge };
 
-    frames:     std.ArrayList(SourceFrame) = .empty,
-    allocator:  std.mem.Allocator,
-    out:        *std.Io.Writer.Allocating,
+    frames: std.ArrayList(SourceFrame) = .empty,
+    allocator: std.mem.Allocator,
+    out: *std.Io.Writer.Allocating,
     max_length: ?usize,
 
     fn init(allocator: std.mem.Allocator, out: *std.Io.Writer.Allocating, max_length: ?usize) SourceTextMode {
@@ -383,7 +383,7 @@ const ListPair = struct {
 };
 
 const CopyTask = struct {
-    source:      []const ?Value,
+    source: []const ?Value,
     destination: []?Value,
 };
 
@@ -758,7 +758,7 @@ test "value: sourceText enforces the length limit partway through a nested list"
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    const left  = [_]?Value{ .{ .int = 1 }, .{ .int = 2 } };
+    const left = [_]?Value{ .{ .int = 1 }, .{ .int = 2 } };
     const right = [_]?Value{ .{ .int = 3 }, .{ .int = 4 } };
     const outer = [_]?Value{ .{ .list = &left }, .{ .list = &right } };
     const value: Value = .{ .list = &outer };

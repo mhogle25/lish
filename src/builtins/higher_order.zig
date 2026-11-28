@@ -69,7 +69,7 @@ fn mapOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try args.env.allocator.dupe(u8, raw_name);
+    const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList();
     try helpers.checkListLength(args.env, list.len);
@@ -92,7 +92,7 @@ fn forOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try args.env.allocator.dupe(u8, raw_name);
+    const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList();
     const body = args.items[2];
@@ -113,9 +113,9 @@ fn filterOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try args.env.allocator.dupe(u8, raw_name);
+    const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list      = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList();
     const predicate = args.items[2];
 
     var results = std.ArrayList(?Value).empty;
@@ -137,24 +137,24 @@ fn reduceOp(args: Args) ExecError!?Value {
     var iter_scope = exec.Scope{ .parent = args.scope };
     defer iter_scope.deinit(args.env.allocator);
 
-    var acc_buf:  [256]u8 = undefined;
+    var acc_buf: [256]u8 = undefined;
     var item_buf: [256]u8 = undefined;
-    const raw_acc  = try args.at(0).resolveString(&acc_buf);
+    const raw_acc = try args.at(0).resolveString(&acc_buf);
     const raw_item = try args.at(2).resolveString(&item_buf);
-    const acc_name  = try args.env.allocator.dupe(u8, raw_acc);
+    const acc_name = try args.env.allocator.dupe(u8, raw_acc);
     const item_name = try args.env.allocator.dupe(u8, raw_item);
 
     var accumulator = try args.items[1].proc(args.env, &iter_scope);
     const list = try args.at(3).resolveList();
     const body = args.items[4];
 
-    try iter_scope.setValue(args.env.allocator, acc_name,  null);
+    try iter_scope.setValue(args.env.allocator, acc_name, null);
     try iter_scope.setValue(args.env.allocator, item_name, null);
-    const acc_entry  = try iter_scope.getOrPut(args.env.allocator, acc_name);
+    const acc_entry = try iter_scope.getOrPut(args.env.allocator, acc_name);
     const item_entry = try iter_scope.getOrPut(args.env.allocator, item_name);
 
     for (list) |item| {
-        acc_entry.*  = .{ .value = accumulator };
+        acc_entry.* = .{ .value = accumulator };
         item_entry.* = .{ .value = item };
         accumulator = try body.proc(args.env, &iter_scope);
     }
@@ -167,25 +167,25 @@ fn foldOp(args: Args) ExecError!?Value {
     var iter_scope = exec.Scope{ .parent = args.scope };
     defer iter_scope.deinit(args.env.allocator);
 
-    var acc_buf:  [256]u8 = undefined;
+    var acc_buf: [256]u8 = undefined;
     var item_buf: [256]u8 = undefined;
-    const raw_acc  = try args.at(0).resolveString(&acc_buf);
+    const raw_acc = try args.at(0).resolveString(&acc_buf);
     const raw_item = try args.at(2).resolveString(&item_buf);
-    const acc_name  = try args.env.allocator.dupe(u8, raw_acc);
+    const acc_name = try args.env.allocator.dupe(u8, raw_acc);
     const item_name = try args.env.allocator.dupe(u8, raw_item);
 
     var accumulator = try args.items[1].proc(args.env, &iter_scope);
     const n = try args.at(3).resolveInt();
     const body = args.items[4];
 
-    try iter_scope.setValue(args.env.allocator, acc_name,  null);
+    try iter_scope.setValue(args.env.allocator, acc_name, null);
     try iter_scope.setValue(args.env.allocator, item_name, null);
-    const acc_entry  = try iter_scope.getOrPut(args.env.allocator, acc_name);
+    const acc_entry = try iter_scope.getOrPut(args.env.allocator, acc_name);
     const item_entry = try iter_scope.getOrPut(args.env.allocator, item_name);
 
     var i: i64 = 0;
     while (i < n) : (i += 1) {
-        acc_entry.*  = .{ .value = accumulator };
+        acc_entry.* = .{ .value = accumulator };
         item_entry.* = .{ .value = .{ .int = i } };
         accumulator = try body.proc(args.env, &iter_scope);
     }
@@ -200,9 +200,9 @@ fn anyOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try args.env.allocator.dupe(u8, raw_name);
+    const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list      = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList();
     const predicate = args.items[2];
 
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
@@ -222,9 +222,9 @@ fn allOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try args.env.allocator.dupe(u8, raw_name);
+    const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list      = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList();
     const predicate = args.items[2];
 
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
@@ -244,9 +244,9 @@ fn countOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try args.env.allocator.dupe(u8, raw_name);
+    const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list      = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList();
     const predicate = args.items[2];
 
     var tally: i64 = 0;
@@ -267,7 +267,7 @@ fn findbyOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try args.env.allocator.dupe(u8, raw_name);
+    const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList();
 
@@ -429,16 +429,14 @@ test "findby: empty list returns null" {
 test "findby: predicate sees outer binding" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "let threshold 3 (findby x [1 2 3 4 5] (> :x :threshold))");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "let threshold 3 (findby x [1 2 3 4 5] (> :x :threshold))");
     try std.testing.expectEqual(@as(i64, 4), result.?.int);
 }
 
 test "findby: returns first non-zero in compare chain" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "findby x [0 0 -1 1 0] (isnt :x 0)");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "findby x [0 0 -1 1 0] (isnt :x 0)");
     try std.testing.expectEqual(@as(i64, -1), result.?.int);
 }
 

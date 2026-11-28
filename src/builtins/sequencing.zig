@@ -54,7 +54,7 @@ fn loopOp(args: Args) ExecError!?Value {
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(&name_buf);
-    const name     = try args.env.allocator.dupe(u8, raw_name);
+    const name = try args.env.allocator.dupe(u8, raw_name);
 
     const n = try args.at(1).resolveInt();
     if (n < 0) return args.env.fail(.invalid_argument, "'loop' count cannot be negative");
@@ -110,8 +110,7 @@ test "loop: zero count" {
 test "loop: re-evaluates body via fillby parity" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "length (fillby 4 (proc (loop 2 1) 9))");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "length (fillby 4 (proc (loop 2 1) 9))");
     try std.testing.expectEqual(@as(i64, 4), result.?.int);
 }
 
@@ -157,7 +156,6 @@ test "while: terminates when condition is none" {
 test "while: re-evaluates condition" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
-        "length (fillby 3 (proc (while $none 1) 7))");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "length (fillby 3 (proc (while $none 1) 7))");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }

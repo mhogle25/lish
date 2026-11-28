@@ -247,7 +247,7 @@ fn powerOp(args: Args) ExecError!?Value {
         const operand = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ POWER_ID, value.typeName() });
 
         accumulator = switch (Number.pair(accumulator, operand)) {
-            .ints   => |both| .{ .int = intPowSat(both.left, both.right) },
+            .ints => |both| .{ .int = intPowSat(both.left, both.right) },
             .floats => |both| .{ .float = std.math.pow(f64, both.left, both.right) },
         };
     }

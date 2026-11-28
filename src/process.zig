@@ -22,7 +22,7 @@ pub const ExpressionCache = cache_mod.ExpressionCache;
 pub const LruCache = cache_mod.LruCache;
 
 pub const MACRO_EXTENSION = ".lishmacro";
-pub const LISH_EXTENSION  = ".lish";
+pub const LISH_EXTENSION = ".lish";
 
 /// Maximum size of a single `.lishmacro` file loaded from disk. Larger files
 /// fail with an IO error rather than silently consuming memory.
@@ -145,9 +145,9 @@ pub fn loadMacroModule(
 
     switch (validation_result) {
         .err => |errors| return .{ .validation_err = errors },
-        .ok  => |macros| switch (try registry.registerMacros(alloc, macros)) {
+        .ok => |macros| switch (try registry.registerMacros(alloc, macros)) {
             .registered => return .{ .ok = macros.len },
-            .refused    => |refusals| return .{ .validation_err = try refusalErrors(alloc, refusals) },
+            .refused => |refusals| return .{ .validation_err = try refusalErrors(alloc, refusals) },
         },
     }
 }
@@ -158,12 +158,12 @@ fn refusalErrors(allocator: Allocator, refusals: []const MacroRefusal) Allocator
         const id = refusal.macro.id;
         validation_error.* = .{
             .message = switch (refusal.reason) {
-                .name_is_operation    => try std.fmt.allocPrint(allocator, "'{s}' is an operation, so this macro could never be called", .{id}),
+                .name_is_operation => try std.fmt.allocPrint(allocator, "'{s}' is an operation, so this macro could never be called", .{id}),
                 .name_already_defined => try std.fmt.allocPrint(allocator, "'{s}' is already defined", .{id}),
-                .repeated_parameter   => try std.fmt.allocPrint(allocator, "'{s}' repeats a parameter name", .{id}),
+                .repeated_parameter => try std.fmt.allocPrint(allocator, "'{s}' repeats a parameter name", .{id}),
             },
             .start = refusal.macro.id_position.start,
-            .end   = refusal.macro.id_position.end,
+            .end = refusal.macro.id_position.end,
         };
     }
     return errors;
@@ -318,7 +318,7 @@ fn freeProblemContents(allocator: Allocator, problems: []const MacroFileProblem)
         allocator.free(problem.path);
         switch (problem.kind) {
             .unreadable => {},
-            .invalid    => |invalid| allocator.free(invalid.text),
+            .invalid => |invalid| allocator.free(invalid.text),
         }
     }
 }
@@ -342,7 +342,7 @@ test "processRaw: simple expression" {
             try std.testing.expectEqual(@as(i64, 3), maybe_value.?.int);
         },
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
 }
 
@@ -495,7 +495,7 @@ test "processRaw: returns none for none operation" {
             try std.testing.expect(maybe_value == null);
         },
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
 }
 
@@ -527,7 +527,7 @@ test "processRaw: runtime error for unknown operation" {
 
     const result = try processRaw(&env, "nonexistent 1 2", null);
     switch (result) {
-        .ok             => return error.TestUnexpectedResult,
+        .ok => return error.TestUnexpectedResult,
         .validation_err => return error.TestUnexpectedResult,
         .runtime_err => |re| {
             try std.testing.expect(std.mem.find(u8, re.message, "nonexistent") != null);
@@ -556,7 +556,7 @@ test "processRaw: with scope" {
             try std.testing.expectEqual(@as(i64, 15), maybe_value.?.int);
         },
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
 }
 
@@ -568,7 +568,7 @@ test "loadMacroModule: load and execute macros" {
     var registry = Registry.init(alloc);
     try builtins.registerAll(&registry, alloc);
 
-    const load_result = try loadMacroModule(&registry,"double x | * :x 2 ;");
+    const load_result = try loadMacroModule(&registry, "double x | * :x 2 ;");
     switch (load_result) {
         .ok => |count| try std.testing.expectEqual(@as(usize, 1), count),
         .validation_err => return error.TestUnexpectedResult,
@@ -581,7 +581,7 @@ test "loadMacroModule: load and execute macros" {
             try std.testing.expectEqual(@as(i64, 42), maybe_value.?.int);
         },
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
 }
 
@@ -609,7 +609,7 @@ test "loadMacroModule: multiple macros" {
             try std.testing.expectEqual(@as(i64, 12), maybe_value.?.int);
         },
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
 }
 
@@ -620,7 +620,7 @@ test "loadMacroModule: validation errors" {
 
     var registry = Registry.init(alloc);
 
-    const load_result = try loadMacroModule(&registry,"foo x | + :x 1 ; foo y | + :y 2 ;");
+    const load_result = try loadMacroModule(&registry, "foo x | + :x 1 ; foo y | + :y 2 ;");
     switch (load_result) {
         .ok => return error.TestUnexpectedResult,
         .validation_err => |errors| {
@@ -644,7 +644,7 @@ test "loadFragments: load multiple registry fragments" {
             try std.testing.expectEqual(@as(i64, 3), maybe_value.?.int);
         },
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
 }
 
@@ -674,7 +674,7 @@ test "processRaw: full pipeline with macros and scope" {
             try std.testing.expectEqual(@as(i64, 150), maybe_value.?.int);
         },
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
 }
 
@@ -694,7 +694,7 @@ test "processRawCached: cache hit skips parsing" {
     switch (result1) {
         .ok => |maybe_value| try std.testing.expectEqual(@as(i64, 3), maybe_value.?.int),
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
     try std.testing.expectEqual(@as(usize, 1), expression_cache.count());
 
@@ -702,7 +702,7 @@ test "processRawCached: cache hit skips parsing" {
     switch (result2) {
         .ok => |maybe_value| try std.testing.expectEqual(@as(i64, 3), maybe_value.?.int),
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
 }
 
@@ -724,12 +724,12 @@ test "processRawCached: different expressions get separate cache entries" {
     switch (result1) {
         .ok => |maybe_value| try std.testing.expectEqual(@as(i64, 3), maybe_value.?.int),
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
     switch (result2) {
         .ok => |maybe_value| try std.testing.expectEqual(@as(i64, 12), maybe_value.?.int),
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
     try std.testing.expectEqual(@as(usize, 2), expression_cache.count());
 }
@@ -749,7 +749,7 @@ test "processRawCached: validation errors are not cached" {
     switch (result) {
         .ok => return error.TestUnexpectedResult,
         .validation_err => |errors| try std.testing.expect(errors.len > 0),
-        .runtime_err    => return error.TestUnexpectedResult,
+        .runtime_err => return error.TestUnexpectedResult,
     }
     try std.testing.expectEqual(@as(usize, 0), expression_cache.count());
 }
@@ -771,7 +771,7 @@ test "let: let-binding does not leak into a called macro's body" {
     var env = Env{ .registry = &registry, .allocator = alloc };
     const result = try processRaw(&env, "let y 42 (grab)", null);
     switch (result) {
-        .ok             => return error.TestUnexpectedResult,
+        .ok => return error.TestUnexpectedResult,
         .validation_err => return error.TestUnexpectedResult,
         .runtime_err => {},
     }
@@ -1075,7 +1075,7 @@ test "loadBuiltMacros: a built macro with a repeated parameter is rejected like 
     var registry = Registry.init(alloc);
     switch (try loadBuiltMacros(&registry, &.{pick})) {
         .validation_err => |errors| try std.testing.expectEqualStrings("Duplicate parameter name 'a'", errors[0].message),
-        .ok             => return error.TestUnexpectedResult,
+        .ok => return error.TestUnexpectedResult,
     }
     try std.testing.expect(registry.getMacro("pick") == null);
 }
@@ -1170,7 +1170,7 @@ test "loadMacroPath: a folder loads in name order, so the later file's repeat is
     try std.testing.expectEqual(@as(usize, 1), result.problems.len);
     try std.testing.expect(std.mem.endsWith(u8, result.problems[0].path, "b.lishmacro"));
     switch (result.problems[0].kind) {
-        .invalid    => |invalid| try std.testing.expectEqualStrings("'double' is already defined", invalid.errors[0].message),
+        .invalid => |invalid| try std.testing.expectEqualStrings("'double' is already defined", invalid.errors[0].message),
         .unreadable => return error.TestUnexpectedResult,
     }
 }
@@ -1208,7 +1208,7 @@ test "loadMacroPath: a path that doesn't exist is unreadable, named as given" {
     try std.testing.expectEqualStrings("no-such-macros", result.problems[0].path);
     switch (result.problems[0].kind) {
         .unreadable => |reason| try std.testing.expectEqual(error.FileNotFound, reason),
-        .invalid    => return error.TestUnexpectedResult,
+        .invalid => return error.TestUnexpectedResult,
     }
 }
 
@@ -1327,8 +1327,7 @@ test "bounds: string length cap halts huge concat" {
     var env = Env{ .registry = &registry, .allocator = alloc };
     env.bounds.max_string_length = 100;
 
-    const result = try processRaw(&env,
-        "double (double (double (double (double (double (double (double (double (double \"x\")))))))))", null);
+    const result = try processRaw(&env, "double (double (double (double (double (double (double (double (double (double \"x\")))))))))", null);
     switch (result) {
         .runtime_err => |re| {
             try std.testing.expect(std.mem.find(u8, re.message, "String length") != null);

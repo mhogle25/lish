@@ -56,7 +56,7 @@ pub fn numericFold(
         const operand = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "Expected a number, got {s}", .{value.typeName()});
 
         accumulator = switch (Number.pair(accumulator, operand)) {
-            .ints   => |both| .{ .int = int_op(both.left, both.right) },
+            .ints => |both| .{ .int = int_op(both.left, both.right) },
             .floats => |both| .{ .float = float_op(both.left, both.right) },
         };
     }
@@ -109,7 +109,7 @@ pub fn numericComparison(
         const current = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "Expected a number, got {s}", .{value.typeName()});
 
         const passes = switch (Number.pair(previous, current)) {
-            .ints   => |both| int_cmp(both.left, both.right),
+            .ints => |both| int_cmp(both.left, both.right),
             .floats => |both| float_cmp(both.left, both.right),
         };
 
@@ -137,7 +137,7 @@ pub fn naturalLessThan(_: void, left: ?Value, right: ?Value) bool {
 fn typeRank(value: Value) u8 {
     return switch (value) {
         .int, .float => 0,
-        .string      => 1,
-        .list        => 2,
+        .string => 1,
+        .list => 2,
     };
 }

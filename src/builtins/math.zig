@@ -98,7 +98,7 @@ fn minOp(args: Args) ExecError!?Value {
         const operand = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'min' expects numbers, got {s}", .{value.typeName()});
 
         result = switch (Number.pair(result, operand)) {
-            .ints   => |both| .{ .int = @min(both.left, both.right) },
+            .ints => |both| .{ .int = @min(both.left, both.right) },
             .floats => |both| .{ .float = @min(both.left, both.right) },
         };
     }
@@ -115,7 +115,7 @@ fn maxOp(args: Args) ExecError!?Value {
         const operand = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'max' expects numbers, got {s}", .{value.typeName()});
 
         result = switch (Number.pair(result, operand)) {
-            .ints   => |both| .{ .int = @max(both.left, both.right) },
+            .ints => |both| .{ .int = @max(both.left, both.right) },
             .floats => |both| .{ .float = @max(both.left, both.right) },
         };
     }

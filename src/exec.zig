@@ -17,7 +17,7 @@ pub const ExecError = Allocator.Error || error{RuntimeError};
 /// from these offsets plus the source content.
 pub const Position = struct {
     start: u32,
-    end:   u32,
+    end: u32,
 
     /// Synthetic position for thunks not constructed from source (e.g.,
     /// scope bindings created at runtime by setValue).
@@ -38,32 +38,32 @@ pub const Position = struct {
 /// ErrorCategory tags tier-3 panics so hosts can distinguish (e.g.) "fuel
 /// exhausted" from "type mismatch" without parsing the message text.
 pub const ErrorCategory = enum {
-    fuel_exhausted,            // bounds: fuel
-    memory_exhausted,          // bounds: max_eval_bytes
-    recursion_depth_exceeded,  // bounds: call depth
-    list_too_large,            // bounds: max_list_length
-    string_too_large,          // bounds: max_string_length
-    unknown_op,                // name not registered in current registry chain
-    arity_mismatch,            // wrong number of arguments
-    type_mismatch,             // value of wrong runtime type
-    bounds_violation,          // index access out of valid range
-    arithmetic,                // divide by zero, integer overflow, etc.
-    invalid_argument,          // right type, unacceptable value
-    out_of_space,              // fixed scratch buffer exhausted
-    user,                      // explicit script-raised (panic)
-    internal,                  // interpreter bug / shouldn't-happen
+    fuel_exhausted, // bounds: fuel
+    memory_exhausted, // bounds: max_eval_bytes
+    recursion_depth_exceeded, // bounds: call depth
+    list_too_large, // bounds: max_list_length
+    string_too_large, // bounds: max_string_length
+    unknown_op, // name not registered in current registry chain
+    arity_mismatch, // wrong number of arguments
+    type_mismatch, // value of wrong runtime type
+    bounds_violation, // index access out of valid range
+    arithmetic, // divide by zero, integer overflow, etc.
+    invalid_argument, // right type, unacceptable value
+    out_of_space, // fixed scratch buffer exhausted
+    user, // explicit script-raised (panic)
+    internal, // interpreter bug / shouldn't-happen
 };
 
 /// Structured runtime error stored on Env.runtime_error after env.fail().
 /// Where it happened is captured automatically from Env at the moment of failure.
 pub const RuntimeErr = struct {
     category: ErrorCategory,
-    message:  []const u8,
+    message: []const u8,
     /// null when `position` is in the text that was run.
-    macro:    ?*const Macro = null,
-    position: ?Position     = null,
+    macro: ?*const Macro = null,
+    position: ?Position = null,
     /// Innermost first.
-    steps:    []const ErrorStep = &.{},
+    steps: []const ErrorStep = &.{},
     steps_incomplete: bool = false,
 };
 
@@ -83,7 +83,7 @@ pub const ErrorStep = struct {
 
 pub const Thunk = struct {
     position: Position,
-    body:     ThunkBody,
+    body: ThunkBody,
 
     pub fn proc(self: *const Thunk, env: *Env, scope: *const Scope) ExecError!?Value {
         const saved_position = env.current_position;
@@ -111,8 +111,8 @@ pub const Thunk = struct {
 
 pub const ThunkBody = union(enum) {
     value_literal: ?Value,
-    scope_thunk:   *const Thunk,
-    expression:    Expression,
+    scope_thunk: *const Thunk,
+    expression: Expression,
 };
 
 // Expression
@@ -122,7 +122,7 @@ pub const ThunkBody = union(enum) {
 pub const NO_SITE: u32 = std.math.maxInt(u32);
 
 pub const Callable = union(enum) {
-    op:    Operation,
+    op: Operation,
     macro: *const Macro,
 };
 
@@ -159,7 +159,7 @@ pub fn nextUnitId() u32 {
     return unit_id_counter.fetchAdd(1, .monotonic);
 }
 
-// Scope 
+// Scope
 
 /// Lives in a macro call's frame; the deferred arguments pointing at it never outlive the call.
 pub const Caller = struct {
@@ -212,9 +212,9 @@ const InlineEntry = struct {
 };
 
 pub const Scope = struct {
-    parent:         ?*const Scope                          = null,
-    inline_entries: [INLINE_CAP]InlineEntry                = undefined,
-    inline_count:   usize                                  = 0,
+    parent: ?*const Scope = null,
+    inline_entries: [INLINE_CAP]InlineEntry = undefined,
+    inline_count: usize = 0,
     hashed_entries: std.StringHashMapUnmanaged(ScopeEntry) = .empty,
 
     pub fn get(self: *const Scope, key: []const u8) ?ScopeEntry {
@@ -351,7 +351,8 @@ pub const Args = struct {
 
     pub fn single(self: Args) ExecError!Arg {
         if (self.items.len != 1) {
-            return self.env.fail(.arity_mismatch,
+            return self.env.fail(
+                .arity_mismatch,
                 if (self.items.len == 0) "Expected 1 argument but got 0" else "Expected 1 argument but got multiple",
             );
         }
@@ -461,7 +462,7 @@ pub const Operation = struct {
         plain: *const fn (Args) ExecError!?Value,
         bound: struct {
             context: *anyopaque,
-            call:    *const fn (*anyopaque, Args) ExecError!?Value,
+            call: *const fn (*anyopaque, Args) ExecError!?Value,
         },
     };
 
@@ -474,8 +475,8 @@ pub const Operation = struct {
 
     pub fn fromFn(comptime func: fn (Args) ExecError!?Value, meta: Meta) Operation {
         return .{
-            .function    = .{ .plain = func },
-            .signature   = meta.signature,
+            .function = .{ .plain = func },
+            .signature = meta.signature,
             .description = meta.description,
         };
     }
@@ -489,14 +490,14 @@ pub const Operation = struct {
         return .{
             .function = .{ .bound = .{
                 .context = context,
-                .call    = struct {
+                .call = struct {
                     fn call(untyped: *anyopaque, args: Args) ExecError!?Value {
                         const typed: *Context = @ptrCast(@alignCast(untyped));
                         return func(typed, args);
                     }
                 }.call,
             } },
-            .signature   = meta.signature,
+            .signature = meta.signature,
             .description = meta.description,
         };
     }
@@ -555,7 +556,8 @@ pub const Macro = struct {
         caller_scope: *const Scope,
     ) ExecError!?Value {
         if (self.parameters.len != arg_thunks.len) {
-            return env.failFmt(.invalid_argument, 
+            return env.failFmt(
+                .invalid_argument,
                 "Macro '{s}' expected {d} argument(s) but got {d}",
                 .{ self.id, self.parameters.len, arg_thunks.len },
             );
@@ -646,10 +648,10 @@ pub const Registry = struct {
 
     pub fn initCapacity(allocator: Allocator, resolution_capacity: usize) Registry {
         return .{
-            .operations  = .{},
-            .macros      = .{},
+            .operations = .{},
+            .macros = .{},
             .macro_arena = std.heap.ArenaAllocator.init(allocator),
-            .resolution  = cache.ResolutionCache.init(allocator, resolution_capacity),
+            .resolution = cache.ResolutionCache.init(allocator, resolution_capacity),
         };
     }
 
@@ -700,10 +702,10 @@ pub const Registry = struct {
         for (macros) |*macro| {
             self.registerMacro(macro.id, macro) catch |err| {
                 const reason: MacroRefusal.Reason = switch (err) {
-                    error.OutOfMemory            => return error.OutOfMemory,
+                    error.OutOfMemory => return error.OutOfMemory,
                     error.DuplicateParameterName => .repeated_parameter,
-                    error.NameIsOperation        => .name_is_operation,
-                    error.MacroAlreadyDefined    => .name_already_defined,
+                    error.NameIsOperation => .name_is_operation,
+                    error.MacroAlreadyDefined => .name_already_defined,
                 };
                 try refusals.append(allocator, .{ .macro = macro, .reason = reason });
             };
@@ -730,13 +732,13 @@ pub const Registry = struct {
     }
 
     pub fn resolveId(self: *const Registry, name: []const u8) ?Callable {
-        if (self.getOperation(name)) |op|    return .{ .op    = op };
-        if (self.getMacro(name))    |macro|  return .{ .macro = macro };
+        if (self.getOperation(name)) |op| return .{ .op = op };
+        if (self.getMacro(name)) |macro| return .{ .macro = macro };
         return null;
     }
 };
 
-// Runtime resource limits 
+// Runtime resource limits
 
 /// Per-evaluation resource limits. Null fields mean "unlimited".
 /// `max_call_depth` always applies (no null option) since deep recursion
@@ -919,7 +921,7 @@ pub const Env = struct {
         const slot = &self.unit_slots[expression.site];
         switch (slotResolution(slot, self.registry, expression.name)) {
             .callable => |callable| return self.call(callable, expression.args, scope),
-            .dynamic  => return self.dispatchDynamic(expression, scope),
+            .dynamic => return self.dispatchDynamic(expression, scope),
         }
     }
 
@@ -928,9 +930,9 @@ pub const Env = struct {
             return self.fail(.invalid_argument, "Expression ID resolved to none");
         const id_string = switch (id_value) {
             .string => |s| s,
-            .int    => |n| return self.failFmt(.type_mismatch, "Expected operation name, got int: {d}", .{n}),
-            .float  => |n| return self.failFmt(.type_mismatch, "Expected operation name, got float: {d}", .{n}),
-            .list   =>     return self.fail(.type_mismatch, "Expected operation name, got list"),
+            .int => |n| return self.failFmt(.type_mismatch, "Expected operation name, got int: {d}", .{n}),
+            .float => |n| return self.failFmt(.type_mismatch, "Expected operation name, got float: {d}", .{n}),
+            .list => return self.fail(.type_mismatch, "Expected operation name, got list"),
         };
         const callable = self.registry.resolveId(id_string) orelse
             return self.failFmt(.unknown_op, "Unknown operation or macro: '{s}'", .{id_string});
@@ -939,7 +941,7 @@ pub const Env = struct {
 
     fn call(self: *Env, callable: Callable, arg_thunks: []const *const Thunk, scope: *const Scope) ExecError!?Value {
         return switch (callable) {
-            .op    => |operation| operation.call(.{ .items = arg_thunks, .env = self, .scope = scope }),
+            .op => |operation| operation.call(.{ .items = arg_thunks, .env = self, .scope = scope }),
             .macro => |macro| macro.run(arg_thunks, self, scope),
         };
     }
@@ -948,8 +950,8 @@ pub const Env = struct {
         self.error_steps = .empty;
         self.runtime_error = .{
             .category = category,
-            .message  = message,
-            .macro    = self.current_macro,
+            .message = message,
+            .macro = self.current_macro,
             .position = self.current_position,
         };
         return error.RuntimeError;
@@ -981,7 +983,7 @@ pub const Env = struct {
     }
 };
 
-// Thunk construction helpers 
+// Thunk construction helpers
 
 pub fn makeValueLiteral(allocator: Allocator, position: Position, value: ?Value) Allocator.Error!*Thunk {
     const thunk = try allocator.create(Thunk);
@@ -1228,11 +1230,11 @@ test "scope: getOrPut on the same name twice gives one entry, so the later write
     const alloc = arena.allocator();
 
     var scope = Scope{};
-    const first  = try scope.getOrPut(alloc, "x");
+    const first = try scope.getOrPut(alloc, "x");
     const second = try scope.getOrPut(alloc, "x");
     try std.testing.expect(first == second);
 
-    first.*  = .{ .value = .{ .int = 1 } };
+    first.* = .{ .value = .{ .int = 1 } };
     second.* = .{ .value = .{ .int = 2 } };
     try std.testing.expectEqual(@as(i64, 2), scope.get("x").?.value.?.int);
 }

@@ -129,7 +129,7 @@ pub const History = struct {
         try buffer.setContent(entry);
         buffer.cursor = switch (cursor_at) {
             .start => 0,
-            .end   => buffer.length,
+            .end => buffer.length,
         };
     }
 };

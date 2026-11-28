@@ -25,8 +25,8 @@ pub const Category = enum {
 
 pub const Span = struct {
     category: Category,
-    start:    u32,
-    end:      u32,
+    start: u32,
+    end: u32,
 };
 
 /// Header/body zone, mirroring the lexer (see lexer.Mode). In a header `|`/`~`
@@ -36,7 +36,7 @@ pub const Mode = enum { header, body };
 
 pub const Highlighter = struct {
     source: []const u8,
-    pos:    usize = 0,
+    pos: usize = 0,
     /// Current zone. Flips to `.body` at the header/body `|` and back to
     /// `.header` at the `;` terminator.
     mode: Mode = .body,
@@ -119,8 +119,8 @@ pub const Highlighter = struct {
 
             return .{
                 .category = if (was_scope_ref) .scope_ref else .identifier,
-                .start    = start,
-                .end      = @intCast(self.pos),
+                .start = start,
+                .end = @intCast(self.pos),
             };
         }
         return null;
@@ -132,7 +132,7 @@ pub const Highlighter = struct {
             const c = self.source[self.pos];
 
             if (c == tok.NEWLINE or c == tok.CARRIAGE_RETURN) break;
-            
+
             if (c == tok.COMMENT and self.pos + 1 < self.source.len and self.source[self.pos + 1] == tok.COMMENT) {
                 self.pos += 2;
                 return;
@@ -177,14 +177,7 @@ pub const Highlighter = struct {
         while (self.pos < self.source.len) {
             const c = self.source[self.pos];
 
-            if (isWhitespace(c)
-                or isBracket(c)
-                or c == tok.EXPRESSION_SINGLE
-                or c == tok.SCOPE_THUNK
-                or c == tok.MACRO_BREAK
-                or c == tok.QUOTE_DOUBLE
-                or c == tok.QUOTE_SINGLE
-                or (self.mode == .header and (c == tok.MACRO_SEPARATOR or c == tok.DEFERRED))) break;
+            if (isWhitespace(c) or isBracket(c) or c == tok.EXPRESSION_SINGLE or c == tok.SCOPE_THUNK or c == tok.MACRO_BREAK or c == tok.QUOTE_DOUBLE or c == tok.QUOTE_SINGLE or (self.mode == .header and (c == tok.MACRO_SEPARATOR or c == tok.DEFERRED))) break;
 
             self.pos += 1;
         }
@@ -200,12 +193,7 @@ fn isDigit(c: u8) bool {
 }
 
 fn isBracket(c: u8) bool {
-    return c == tok.EXPRESSION_OPEN 
-        or c == tok.EXPRESSION_CLOSE 
-        or c == tok.LIST_OPEN 
-        or c == tok.LIST_CLOSE 
-        or c == tok.BLOCK_OPEN 
-        or c == tok.BLOCK_CLOSE;
+    return c == tok.EXPRESSION_OPEN or c == tok.EXPRESSION_CLOSE or c == tok.LIST_OPEN or c == tok.LIST_CLOSE or c == tok.BLOCK_OPEN or c == tok.BLOCK_CLOSE;
 }
 
 const testing = std.testing;

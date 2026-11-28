@@ -6,40 +6,35 @@ const testing = @import("builtins/testing.zig");
 test "stdlib: kvget returns value for present key" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvget [\"name\" \"alice\" \"age\" 30] \"age\"");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvget [\"name\" \"alice\" \"age\" 30] \"age\"");
     try std.testing.expectEqual(@as(i64, 30), result.?.int);
 }
 
 test "stdlib: kvget returns $none for missing key" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvget [\"name\" \"alice\"] \"missing\"");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvget [\"name\" \"alice\"] \"missing\"");
     try std.testing.expect(result == null);
 }
 
 test "stdlib: kvhas $some for present key" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvhas [\"name\" \"alice\"] \"name\"");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvhas [\"name\" \"alice\"] \"name\"");
     try std.testing.expect(result != null);
 }
 
 test "stdlib: kvhas $none for missing key" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvhas [\"name\" \"alice\"] \"missing\"");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvhas [\"name\" \"alice\"] \"missing\"");
     try std.testing.expect(result == null);
 }
 
 test "stdlib: kvkeys extracts even-indexed elements" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvkeys [\"name\" \"alice\" \"age\" 30]");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvkeys [\"name\" \"alice\" \"age\" 30]");
     const list = result.?.list;
     try std.testing.expectEqual(@as(usize, 2), list.len);
     try std.testing.expectEqualStrings("name", list[0].?.string);
@@ -49,8 +44,7 @@ test "stdlib: kvkeys extracts even-indexed elements" {
 test "stdlib: kvvalues extracts odd-indexed elements" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvvalues [\"name\" \"alice\" \"age\" 30]");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvvalues [\"name\" \"alice\" \"age\" 30]");
     const list = result.?.list;
     try std.testing.expectEqual(@as(usize, 2), list.len);
     try std.testing.expectEqualStrings("alice", list[0].?.string);
@@ -60,48 +54,42 @@ test "stdlib: kvvalues extracts odd-indexed elements" {
 test "stdlib: kvset replaces existing key" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvget (kvset [\"name\" \"alice\" \"age\" 30] \"age\" 31) \"age\"");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvget (kvset [\"name\" \"alice\" \"age\" 30] \"age\" 31) \"age\"");
     try std.testing.expectEqual(@as(i64, 31), result.?.int);
 }
 
 test "stdlib: kvset preserves other entries when replacing" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvget (kvset [\"name\" \"alice\" \"age\" 30] \"age\" 31) \"name\"");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvget (kvset [\"name\" \"alice\" \"age\" 30] \"age\" 31) \"name\"");
     try std.testing.expectEqualStrings("alice", result.?.string);
 }
 
 test "stdlib: kvset appends new key" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvget (kvset [\"name\" \"alice\"] \"age\" 30) \"age\"");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvget (kvset [\"name\" \"alice\"] \"age\" 30) \"age\"");
     try std.testing.expectEqual(@as(i64, 30), result.?.int);
 }
 
 test "stdlib: kvmerge keeps a's bindings when b has no overlap" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvget (kvmerge [\"a\" 1] [\"b\" 2]) \"a\"");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvget (kvmerge [\"a\" 1] [\"b\" 2]) \"a\"");
     try std.testing.expectEqual(@as(i64, 1), result.?.int);
 }
 
 test "stdlib: kvmerge b wins on conflict" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvget (kvmerge [\"x\" 1] [\"x\" 2]) \"x\"");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvget (kvmerge [\"x\" 1] [\"x\" 2]) \"x\"");
     try std.testing.expectEqual(@as(i64, 2), result.?.int);
 }
 
 test "stdlib: kvmerge adds b's new keys to a" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(),
-        "kvget (kvmerge [\"a\" 1] [\"b\" 2]) \"b\"");
+    const result = try testing.evalWithStdlib(arena.allocator(), "kvget (kvmerge [\"a\" 1] [\"b\" 2]) \"b\"");
     try std.testing.expectEqual(@as(i64, 2), result.?.int);
 }
 

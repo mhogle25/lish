@@ -46,14 +46,14 @@ const Sequence = struct {
 /// the parser tracks all viable candidates as bytes arrive.
 const SEQUENCES = [_]Sequence{
     // CSI cursor / function keys
-    .{ .pattern = "\x1b[A",    .action = .move_up },
-    .{ .pattern = "\x1b[B",    .action = .move_down },
-    .{ .pattern = "\x1b[C",    .action = .move_right },
-    .{ .pattern = "\x1b[D",    .action = .move_left },
-    .{ .pattern = "\x1b[H",    .action = .home },
-    .{ .pattern = "\x1b[F",    .action = .end },
-    .{ .pattern = "\x1b[Z",    .action = .dedent },
-    .{ .pattern = "\x1b[3~",   .action = .delete_forward },
+    .{ .pattern = "\x1b[A", .action = .move_up },
+    .{ .pattern = "\x1b[B", .action = .move_down },
+    .{ .pattern = "\x1b[C", .action = .move_right },
+    .{ .pattern = "\x1b[D", .action = .move_left },
+    .{ .pattern = "\x1b[H", .action = .home },
+    .{ .pattern = "\x1b[F", .action = .end },
+    .{ .pattern = "\x1b[Z", .action = .dedent },
+    .{ .pattern = "\x1b[3~", .action = .delete_forward },
     .{ .pattern = "\x1b[200~", .action = .paste_start },
     .{ .pattern = "\x1b[201~", .action = .paste_end },
 
@@ -62,10 +62,10 @@ const SEQUENCES = [_]Sequence{
     .{ .pattern = "\x1b[1;3D", .action = .move_word_left },
 
     // ESC + single letter (readline/emacs Alt+X form)
-    .{ .pattern = "\x1bb",   .action = .move_word_left },
-    .{ .pattern = "\x1bf",   .action = .move_word_right },
-    .{ .pattern = "\x1b\r",  .action = .insert_newline },
-    .{ .pattern = "\x1b\n",  .action = .insert_newline },
+    .{ .pattern = "\x1bb", .action = .move_word_left },
+    .{ .pattern = "\x1bf", .action = .move_word_right },
+    .{ .pattern = "\x1b\r", .action = .insert_newline },
+    .{ .pattern = "\x1b\n", .action = .insert_newline },
 };
 
 /// Bit-packed (sequence index << 16) | match-position-so-far. Lets us track
@@ -214,10 +214,18 @@ test "parser: delete key (ESC [ 3 ~)" {
 
 test "parser: bracketed paste markers" {
     var p = Parser{};
-    _ = p.process(0x1b); _ = p.process('['); _ = p.process('2'); _ = p.process('0'); _ = p.process('0');
+    _ = p.process(0x1b);
+    _ = p.process('[');
+    _ = p.process('2');
+    _ = p.process('0');
+    _ = p.process('0');
     try expectAction(.paste_start, p.process('~'));
 
-    _ = p.process(0x1b); _ = p.process('['); _ = p.process('2'); _ = p.process('0'); _ = p.process('1');
+    _ = p.process(0x1b);
+    _ = p.process('[');
+    _ = p.process('2');
+    _ = p.process('0');
+    _ = p.process('1');
     try expectAction(.paste_end, p.process('~'));
 }
 

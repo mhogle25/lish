@@ -33,7 +33,7 @@ fn eval(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, src: []const u8) e
     const ast_root = try parser.parse(alloc, src);
     const result = try validation.validate(alloc, ast_root);
     return switch (result) {
-        .ok  => |unit| runUnit(&env, unit),
+        .ok => |unit| runUnit(&env, unit),
         .err => error.RuntimeError,
     };
 }

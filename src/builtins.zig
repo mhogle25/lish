@@ -4,22 +4,22 @@ const exec = @import("exec.zig");
 const Registry = exec.Registry;
 const Allocator = std.mem.Allocator;
 
-// Sub-module imports 
+// Sub-module imports
 
-const constants    = @import("builtins/constants.zig");
-const arithmetic   = @import("builtins/arithmetic.zig");
-const comparison   = @import("builtins/comparison.zig");
-pub const logic    = @import("builtins/logic.zig");
-const control      = @import("builtins/control.zig");
-const strings      = @import("builtins/strings.zig");
-const lists        = @import("builtins/lists.zig");
+const constants = @import("builtins/constants.zig");
+const arithmetic = @import("builtins/arithmetic.zig");
+const comparison = @import("builtins/comparison.zig");
+pub const logic = @import("builtins/logic.zig");
+const control = @import("builtins/control.zig");
+const strings = @import("builtins/strings.zig");
+const lists = @import("builtins/lists.zig");
 const higher_order = @import("builtins/higher_order.zig");
-const meta         = @import("builtins/meta.zig");
-const math         = @import("builtins/math.zig");
-const types        = @import("builtins/types.zig");
-const sequencing   = @import("builtins/sequencing.zig");
-const binding      = @import("builtins/binding.zig");
-const output       = @import("builtins/output.zig");
+const meta = @import("builtins/meta.zig");
+const math = @import("builtins/math.zig");
+const types = @import("builtins/types.zig");
+const sequencing = @import("builtins/sequencing.zig");
+const binding = @import("builtins/binding.zig");
+const output = @import("builtins/output.zig");
 
 // Registration
 

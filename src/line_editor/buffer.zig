@@ -28,9 +28,9 @@ fn isMatchedPair(open: u8, close: u8) bool {
 /// directly without any I/O attached.
 pub const LineBuffer = struct {
     /// Only `data[0..length]` is text.
-    data:      []u8,
-    length:    usize,
-    cursor:    usize,
+    data: []u8,
+    length: usize,
+    cursor: usize,
     allocator: Allocator,
 
     pub fn init(allocator: Allocator) LineBuffer {
@@ -59,8 +59,9 @@ pub const LineBuffer = struct {
     }
 
     pub fn peek(self: *const LineBuffer, pos: usize) ?u8 {
-        return if (pos >= self.length) 
-            null else 
+        return if (pos >= self.length)
+            null
+        else
             self.data[pos];
     }
 
@@ -79,7 +80,7 @@ pub const LineBuffer = struct {
         if (self.cursor < self.length) {
             @memmove(
                 self.data[self.cursor + count .. self.length + count],
-                self.data[self.cursor .. self.length],
+                self.data[self.cursor..self.length],
             );
         }
 
@@ -101,7 +102,7 @@ pub const LineBuffer = struct {
         if (self.cursor < self.length) {
             @memmove(
                 self.data[self.cursor - 1 .. self.length - 1],
-                self.data[self.cursor .. self.length],
+                self.data[self.cursor..self.length],
             );
         }
 
@@ -185,19 +186,19 @@ pub const LineBuffer = struct {
 
     pub fn deleteWordBefore(self: *LineBuffer) void {
         if (self.cursor == 0) return;
-        
+
         var target = self.cursor;
         while (target > 0 and !isWordChar(self.data[target - 1])) target -= 1;
         while (target > 0 and isWordChar(self.data[target - 1])) target -= 1;
 
         const chars_deleted = self.cursor - target;
-       
+
         if (chars_deleted == 0) return;
-        
+
         if (self.cursor < self.length) {
             @memmove(
                 self.data[target .. self.length - chars_deleted],
-                self.data[self.cursor .. self.length],
+                self.data[self.cursor..self.length],
             );
         }
 
@@ -225,9 +226,7 @@ pub const LineBuffer = struct {
 
         if (self.cursor >= end) {
             self.cursor -= removed;
-        } 
-        else 
-        if (self.cursor > start) {
+        } else if (self.cursor > start) {
             self.cursor = start;
         }
     }

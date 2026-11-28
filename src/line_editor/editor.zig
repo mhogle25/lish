@@ -394,24 +394,24 @@ pub const LineEditor = struct {
             0x03 => return .cancel_line, // Ctrl+C
             0x04 => return .eof_signal, // Ctrl+D
             0x01 => self.buffer.cursorToBeginning(), // Ctrl+A
-            0x05 => self.buffer.cursorToEnd(),       // Ctrl+E
-            0x0b => self.buffer.killToEnd(),         // Ctrl+K
-            0x15 => self.buffer.killAll(),           // Ctrl+U
-            0x17 => self.buffer.deleteWordBefore(),  // Ctrl+W
-            0x0c => self.handleClearScreen(),        // Ctrl+L
+            0x05 => self.buffer.cursorToEnd(), // Ctrl+E
+            0x0b => self.buffer.killToEnd(), // Ctrl+K
+            0x15 => self.buffer.killAll(), // Ctrl+U
+            0x17 => self.buffer.deleteWordBefore(), // Ctrl+W
+            0x0c => self.handleClearScreen(), // Ctrl+L
             0x7f, 0x08 => self.handleDeleteBackward(),
-            0x09 => try self.insertTab(),                // Tab
-            0x10 => try self.history.up(&self.buffer),   // Ctrl+P
+            0x09 => try self.insertTab(), // Tab
+            0x10 => try self.history.up(&self.buffer), // Ctrl+P
             0x0e => try self.history.down(&self.buffer), // Ctrl+N
 
-            tok.EXPRESSION_OPEN  => try self.handleOpenBracket(tok.EXPRESSION_OPEN, tok.EXPRESSION_CLOSE),
+            tok.EXPRESSION_OPEN => try self.handleOpenBracket(tok.EXPRESSION_OPEN, tok.EXPRESSION_CLOSE),
             tok.EXPRESSION_CLOSE => try self.handleCloseBracket(tok.EXPRESSION_CLOSE),
-            tok.LIST_OPEN        => try self.handleOpenBracket(tok.LIST_OPEN, tok.LIST_CLOSE),
-            tok.LIST_CLOSE       => try self.handleCloseBracket(tok.LIST_CLOSE),
-            tok.BLOCK_OPEN       => try self.handleOpenBracket(tok.BLOCK_OPEN, tok.BLOCK_CLOSE),
-            tok.BLOCK_CLOSE      => try self.handleCloseBracket(tok.BLOCK_CLOSE),
-            tok.QUOTE_DOUBLE     => try self.handleQuote(tok.QUOTE_DOUBLE),
-            tok.QUOTE_SINGLE     => try self.handleQuote(tok.QUOTE_SINGLE),
+            tok.LIST_OPEN => try self.handleOpenBracket(tok.LIST_OPEN, tok.LIST_CLOSE),
+            tok.LIST_CLOSE => try self.handleCloseBracket(tok.LIST_CLOSE),
+            tok.BLOCK_OPEN => try self.handleOpenBracket(tok.BLOCK_OPEN, tok.BLOCK_CLOSE),
+            tok.BLOCK_CLOSE => try self.handleCloseBracket(tok.BLOCK_CLOSE),
+            tok.QUOTE_DOUBLE => try self.handleQuote(tok.QUOTE_DOUBLE),
+            tok.QUOTE_SINGLE => try self.handleQuote(tok.QUOTE_SINGLE),
 
             else => {
                 if (byte >= 0x20 and byte < 0x7f) {
@@ -424,19 +424,19 @@ pub const LineEditor = struct {
 
     fn handleEscapeAction(self: *LineEditor, action: EscapeAction) EditError!void {
         switch (action) {
-            .move_up         => try self.handleUpKey(),
-            .move_down       => try self.handleDownKey(),
-            .move_right      => self.buffer.cursorRight(),
-            .move_left       => self.buffer.cursorLeft(),
+            .move_up => try self.handleUpKey(),
+            .move_down => try self.handleDownKey(),
+            .move_right => self.buffer.cursorRight(),
+            .move_left => self.buffer.cursorLeft(),
             .move_word_right => self.buffer.cursorWordRight(),
-            .move_word_left  => self.buffer.cursorWordLeft(),
-            .home            => self.buffer.cursorToBeginning(),
-            .end             => self.buffer.cursorToEnd(),
-            .delete_forward  => self.buffer.deleteCharAt(),
-            .insert_newline  => try self.insertNewlineWithIndent(),
-            .dedent          => self.dedentCurrentLine(),
-            .paste_start     => self.paste = .pasting,
-            .paste_end       => self.paste = .not_pasting,
+            .move_word_left => self.buffer.cursorWordLeft(),
+            .home => self.buffer.cursorToBeginning(),
+            .end => self.buffer.cursorToEnd(),
+            .delete_forward => self.buffer.deleteCharAt(),
+            .insert_newline => try self.insertNewlineWithIndent(),
+            .dedent => self.dedentCurrentLine(),
+            .paste_start => self.paste = .pasting,
+            .paste_end => self.paste = .not_pasting,
         }
     }
 
@@ -868,13 +868,20 @@ test "Alt+Enter inside `(|)` expands the pair across two lines" {
 
     var expected: [16]u8 = undefined;
     var len: usize = 0;
-    expected[len] = '(';     len += 1;
-    expected[len] = '\n';    len += 1;
+    expected[len] = '(';
+    len += 1;
+    expected[len] = '\n';
+    len += 1;
     var i: usize = 0;
-    while (i < INDENT_WIDTH) : (i += 1) { expected[len] = ' '; len += 1; }
+    while (i < INDENT_WIDTH) : (i += 1) {
+        expected[len] = ' ';
+        len += 1;
+    }
     const middle_cursor = len;
-    expected[len] = '\n';    len += 1;
-    expected[len] = ')';     len += 1;
+    expected[len] = '\n';
+    len += 1;
+    expected[len] = ')';
+    len += 1;
 
     try std.testing.expectEqualStrings(expected[0..len], editor.buffer.slice());
     try std.testing.expectEqual(middle_cursor, editor.buffer.cursor);
@@ -953,15 +960,24 @@ test "Backspace collapses a nested (indented) expanded pair" {
 
     var expected: [32]u8 = undefined;
     var len: usize = 0;
-    expected[len] = '(';  len += 1;
-    expected[len] = '\n'; len += 1;
+    expected[len] = '(';
+    len += 1;
+    expected[len] = '\n';
+    len += 1;
     var i: usize = 0;
-    while (i < INDENT_WIDTH) : (i += 1) { expected[len] = ' '; len += 1; }
+    while (i < INDENT_WIDTH) : (i += 1) {
+        expected[len] = ' ';
+        len += 1;
+    }
     const inner_cursor = len + 1;
-    expected[len] = '(';  len += 1;
-    expected[len] = ')';  len += 1;
-    expected[len] = '\n'; len += 1;
-    expected[len] = ')';  len += 1;
+    expected[len] = '(';
+    len += 1;
+    expected[len] = ')';
+    len += 1;
+    expected[len] = '\n';
+    len += 1;
+    expected[len] = ')';
+    len += 1;
 
     try std.testing.expectEqualStrings(expected[0..len], editor.buffer.slice());
     try std.testing.expectEqual(inner_cursor, editor.buffer.cursor);
@@ -978,12 +994,19 @@ test "Backspace does NOT collapse if the indented line has content" {
     editor.handleDeleteBackward();
     var expected: [16]u8 = undefined;
     var len: usize = 0;
-    expected[len] = '('; len += 1;
-    expected[len] = '\n'; len += 1;
+    expected[len] = '(';
+    len += 1;
+    expected[len] = '\n';
+    len += 1;
     var i: usize = 0;
-    while (i < INDENT_WIDTH) : (i += 1) { expected[len] = ' '; len += 1; }
-    expected[len] = '\n'; len += 1;
-    expected[len] = ')'; len += 1;
+    while (i < INDENT_WIDTH) : (i += 1) {
+        expected[len] = ' ';
+        len += 1;
+    }
+    expected[len] = '\n';
+    len += 1;
+    expected[len] = ')';
+    len += 1;
     try std.testing.expectEqualStrings(expected[0..len], editor.buffer.slice());
 }
 
@@ -999,12 +1022,19 @@ test "Backspace collapse disabled when bracket_expand is off" {
     editor.handleDeleteBackward();
     var expected: [16]u8 = undefined;
     var len: usize = 0;
-    expected[len] = '('; len += 1;
-    expected[len] = '\n'; len += 1;
+    expected[len] = '(';
+    len += 1;
+    expected[len] = '\n';
+    len += 1;
     var i: usize = 0;
-    while (i < INDENT_WIDTH - 1) : (i += 1) { expected[len] = ' '; len += 1; }
-    expected[len] = '\n'; len += 1;
-    expected[len] = ')'; len += 1;
+    while (i < INDENT_WIDTH - 1) : (i += 1) {
+        expected[len] = ' ';
+        len += 1;
+    }
+    expected[len] = '\n';
+    len += 1;
+    expected[len] = ')';
+    len += 1;
     try std.testing.expectEqualStrings(expected[0..len], editor.buffer.slice());
 }
 
@@ -1213,15 +1243,15 @@ test "processInput: backspace deletes backward" {
 
 test "OpenTracker: an open bracket or string keeps the command open" {
     const cases = [_]struct { command: []const u8, open: bool }{
-        .{ .command = "+ 1 2",               .open = false },
-        .{ .command = "+ 1 (* 2",            .open = true },
-        .{ .command = "length [1 [2",        .open = true },
-        .{ .command = "proc {say 1}",        .open = false },
-        .{ .command = "length \"two",        .open = true },
-        .{ .command = "length \"a(\"",       .open = false },
-        .{ .command = "say 1 ## (",          .open = false },
-        .{ .command = ")",                   .open = false },
-        .{ .command = ") (",                 .open = false },
+        .{ .command = "+ 1 2", .open = false },
+        .{ .command = "+ 1 (* 2", .open = true },
+        .{ .command = "length [1 [2", .open = true },
+        .{ .command = "proc {say 1}", .open = false },
+        .{ .command = "length \"two", .open = true },
+        .{ .command = "length \"a(\"", .open = false },
+        .{ .command = "say 1 ## (", .open = false },
+        .{ .command = ")", .open = false },
+        .{ .command = ") (", .open = false },
     };
 
     for (cases) |case| {
@@ -1259,7 +1289,7 @@ const TestBytes = struct {
 
 fn expectPipedLine(editor: *LineEditor, bytes: *TestBytes, expected: []const u8) !void {
     switch (try editor.readPipedCommand(bytes)) {
-        .line          => |line| try std.testing.expectEqualStrings(expected, line.text),
+        .line => |line| try std.testing.expectEqualStrings(expected, line.text),
         .too_long, .eof => return error.TestUnexpectedResult,
     }
 }
@@ -1315,8 +1345,8 @@ test "piped input: a command over the limit is skipped and named by its first li
     var bytes = TestBytes.init(text);
     try expectPipedLine(&editor, &bytes, "say 1");
     switch (try editor.readPipedCommand(&bytes)) {
-        .too_long    => |first_line| try std.testing.expectEqual(@as(usize, 2), first_line),
-        .line, .eof  => return error.TestUnexpectedResult,
+        .too_long => |first_line| try std.testing.expectEqual(@as(usize, 2), first_line),
+        .line, .eof => return error.TestUnexpectedResult,
     }
     try expectPipedLine(&editor, &bytes, "say 2");
 }
@@ -1418,8 +1448,8 @@ test "piped input: each command says which input line it starts on" {
     const expected = [_]usize{ 1, 2, 4 };
     for (expected) |first_line| {
         switch (try editor.readPipedCommand(&bytes)) {
-            .line             => |line| try std.testing.expectEqual(@as(?usize, first_line), line.first_line),
-            .too_long, .eof   => return error.TestUnexpectedResult,
+            .line => |line| try std.testing.expectEqual(@as(?usize, first_line), line.first_line),
+            .too_long, .eof => return error.TestUnexpectedResult,
         }
     }
 }

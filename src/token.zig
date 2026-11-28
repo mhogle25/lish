@@ -9,7 +9,7 @@ pub const TokenType = enum {
     /// HEADER lexer mode; in BODY mode `|` is an ordinary operator/term char.
     macro_separator,
     macro_break,
-    
+
     call_expression_symbol,
     deferred_macro_param_symbol,
     call_scope_thunk_symbol,
@@ -31,25 +31,25 @@ pub const TokenType = enum {
 
     pub fn label(self: TokenType) []const u8 {
         return switch (self) {
-            .identifier                  => "identifier",
-            .int                         => "integer",
-            .float                       => "floating-point number",
-            .macro_separator             => "macro separator",
-            .macro_break                 => "macro terminator",
-            .call_expression_symbol      => "call expression symbol",
+            .identifier => "identifier",
+            .int => "integer",
+            .float => "floating-point number",
+            .macro_separator => "macro separator",
+            .macro_break => "macro terminator",
+            .call_expression_symbol => "call expression symbol",
             .deferred_macro_param_symbol => "deferred macro param symbol",
-            .call_scope_thunk_symbol     => "call scope thunk symbol",
-            .expression_opening_bracket  => "opening parenthesis",
-            .expression_closing_bracket  => "closing parenthesis",
-            .list_opening_bracket        => "opening bracket",
-            .list_closing_bracket        => "closing bracket",
-            .block_opening_bracket       => "opening brace",
-            .block_closing_bracket       => "closing brace",
-            .string_literal              => "string literal",
-            .eof                         => "end of file",
-            .unterminated_string         => "unterminated string",
-            .too_long_term               => "exceedingly long term",
-            .too_long_string_literal     => "exceedingly long string literal",
+            .call_scope_thunk_symbol => "call scope thunk symbol",
+            .expression_opening_bracket => "opening parenthesis",
+            .expression_closing_bracket => "closing parenthesis",
+            .list_opening_bracket => "opening bracket",
+            .list_closing_bracket => "closing bracket",
+            .block_opening_bracket => "opening brace",
+            .block_closing_bracket => "closing brace",
+            .string_literal => "string literal",
+            .eof => "end of file",
+            .unterminated_string => "unterminated string",
+            .too_long_term => "exceedingly long term",
+            .too_long_string_literal => "exceedingly long string literal",
         };
     }
 
@@ -67,11 +67,11 @@ pub const TokenType = enum {
         return switch (self) {
             .expression_opening_bracket => other == .expression_closing_bracket,
             .expression_closing_bracket => other == .expression_opening_bracket,
-            .list_opening_bracket       => other == .list_closing_bracket,
-            .list_closing_bracket       => other == .list_opening_bracket,
-            .block_opening_bracket      => other == .block_closing_bracket,
-            .block_closing_bracket      => other == .block_opening_bracket,
-            else                        => false,
+            .list_opening_bracket => other == .list_closing_bracket,
+            .list_closing_bracket => other == .list_opening_bracket,
+            .block_opening_bracket => other == .block_closing_bracket,
+            .block_closing_bracket => other == .block_opening_bracket,
+            else => false,
         };
     }
 
@@ -79,10 +79,10 @@ pub const TokenType = enum {
         return switch (self) {
             .expression_opening_bracket => .expression_closing_bracket,
             .expression_closing_bracket => .expression_opening_bracket,
-            .list_opening_bracket       => .list_closing_bracket,
-            .list_closing_bracket       => .list_opening_bracket,
-            .block_opening_bracket      => .block_closing_bracket,
-            .block_closing_bracket      => .block_opening_bracket,
+            .list_opening_bracket => .list_closing_bracket,
+            .list_closing_bracket => .list_opening_bracket,
+            .block_opening_bracket => .block_closing_bracket,
+            .block_closing_bracket => .block_opening_bracket,
             else => null,
         };
     }
@@ -200,8 +200,9 @@ pub fn escSymToChar(symbol: u8) ?u8 {
 }
 
 pub fn idenEscSymToChar(symbol: u8) ?u8 {
-    return if (isHeaderWall(symbol)) 
-        symbol else
+    return if (isHeaderWall(symbol))
+        symbol
+    else
         escSymToChar(symbol);
 }
 
