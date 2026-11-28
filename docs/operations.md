@@ -60,7 +60,7 @@ sortby x [3 1 2] :x                                 ## [1 2 3]
 sortwith a b [3 1 2] (compare :a :b)                ## [1 2 3]
 ```
 
-`reduce` and `fold` take two bindings: an accumulator name with its initial value, then an item name with its source, then the body. For `reduce` the source is a list; for `fold` it is a count `N`, and the item is the index `0..N-1`, so it accumulates without building a list. `sortwith` is similar in shape: two element names (`a` and `b`) compared per swap. If both names are the same, the later one wins: in `reduce x 0 x [1 2 3] :x` the body sees the item, not the accumulator, and in `sortwith a a ...` it sees the second element.
+`reduce` and `fold` take two bindings: an accumulator name with its initial value, then an item name with its source, then the body. For `reduce` the source is a list; for `fold` it is a count `N`, and the item is the index `0..N-1`, so it accumulates without building a list. `sortwith` is similar in shape: two element names (`a` and `b`) compared per swap. If both names are the same, the later one wins: in `reduce x 0 x [1 2 3] :x` the body sees the item, not the accumulator, and in `sortwith a a ...` `:a` is the right-hand element of each comparison, the one `b` names in `sortwith a b ...`.
 
 `loop` and `fillby` accept an **optional** binding for the iteration index: `loop n body` repeats N times without exposing the index; `loop i n body` binds `:i` to `0..N-1` in each iteration. `fillby` mirrors this for slot index.
 
