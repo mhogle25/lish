@@ -25,11 +25,13 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn someOp(_: Args) ExecError!?Value {
+fn someOp(args: Args) ExecError!?Value {
+    try args.expectCount(SOME_ID, 0);
     return val.some();
 }
 
-fn noneOp(_: Args) ExecError!?Value {
+fn noneOp(args: Args) ExecError!?Value {
+    try args.expectCount(NONE_ID, 0);
     return null;
 }
 
@@ -49,4 +51,11 @@ test "comment: inline comment in expression" {
     defer arena.deinit();
     const result = try testing.evalWithBuiltins(arena.allocator(), "+ 1 ## comment ## 2");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
+}
+
+test "constants: some and none take no arguments" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.expectEqualStrings("'none' expects 0 arguments, got 2", try testing.runtimeErrorMessage(arena.allocator(), "none 1 2"));
+    try std.testing.expectEqualStrings("'some' expects 0 arguments, got 1", try testing.runtimeErrorMessage(arena.allocator(), "some 1"));
 }

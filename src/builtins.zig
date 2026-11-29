@@ -198,7 +198,7 @@ test "builtins: every op's argument errors name the op it was registered under" 
         if (!failed) try never_failed.append(alloc, name);
     }
 
-    const accepts_anything = [_][]const u8{ "error", "flat", "flatten", "list", "none", "proc", "say", "some" };
+    const accepts_anything = [_][]const u8{ "error", "flat", "flatten", "list", "proc", "say" };
     std.mem.sort([]const u8, never_failed.items, {}, nameLessThan);
     try std.testing.expectEqual(accepts_anything.len, never_failed.items.len);
     for (accepts_anything, never_failed.items) |expected, found| try std.testing.expectEqualStrings(expected, found);
