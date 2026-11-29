@@ -1,9 +1,11 @@
 const std = @import("std");
 const exec = @import("../exec.zig");
 const val = @import("../value.zig");
+const helpers = @import("helpers.zig");
 
 const Value = val.Value;
 const Number = val.Number;
+const NumberPair = val.NumberPair;
 const Args = exec.Args;
 const ExecError = exec.ExecError;
 const Registry = exec.Registry;
@@ -11,18 +13,21 @@ const Operation = exec.Operation;
 const Param = exec.Param;
 const Allocator = std.mem.Allocator;
 
+const MIN_ID = "min";
+const MAX_ID = "max";
+
 const ab_variadic = [_]Param{ .{ .name = "a", .type = .number }, .{ .name = "b", .type = .number, .arity = .variadic } };
 const x_param = [_]Param{.{ .name = "x", .type = .number }};
 const n_param = [_]Param{.{ .name = "n", .type = .int }};
 
 pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
     const g = registry.group(allocator, "math");
-    try g.register("min", Operation.fromFn(minOp, .{
+    try g.register(MIN_ID, Operation.fromFn(minOp, .{
         .signature = .{ .params = &ab_variadic, .returns = .number },
         .description = "Smallest of the arguments.",
     }));
 
-    try g.register("max", Operation.fromFn(maxOp, .{
+    try g.register(MAX_ID, Operation.fromFn(maxOp, .{
         .signature = .{ .params = &ab_variadic, .returns = .number },
         .description = "Largest of the arguments.",
     }));
@@ -89,37 +94,27 @@ pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void 
 }
 
 fn minOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(2);
-    const first = try args.at(0).resolve();
-    var result = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "'min' expects numbers, got {s}", .{first.typeName()});
-
-    for (1..args.count()) |i| {
-        const value = try args.at(i).resolve();
-        const operand = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'min' expects numbers, got {s}", .{value.typeName()});
-
-        result = switch (Number.pair(result, operand)) {
-            .ints => |both| .{ .int = @min(both.left, both.right) },
-            .floats => |both| .{ .float = @min(both.left, both.right) },
-        };
-    }
-    return result.toValue();
+    return helpers.numericFold(args, MIN_ID, minInt, minFloat);
 }
 
 fn maxOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(2);
-    const first = try args.at(0).resolve();
-    var result = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "'max' expects numbers, got {s}", .{first.typeName()});
+    return helpers.numericFold(args, MAX_ID, maxInt, maxFloat);
+}
 
-    for (1..args.count()) |i| {
-        const value = try args.at(i).resolve();
-        const operand = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'max' expects numbers, got {s}", .{value.typeName()});
+fn minInt(left: i64, right: i64) i64 {
+    return @min(left, right);
+}
 
-        result = switch (Number.pair(result, operand)) {
-            .ints => |both| .{ .int = @max(both.left, both.right) },
-            .floats => |both| .{ .float = @max(both.left, both.right) },
-        };
-    }
-    return result.toValue();
+fn maxInt(left: i64, right: i64) i64 {
+    return @max(left, right);
+}
+
+fn minFloat(left: f64, right: f64) f64 {
+    return if ((NumberPair{ .floats = .{ .left = right, .right = left } }).lessThan()) right else left;
+}
+
+fn maxFloat(left: f64, right: f64) f64 {
+    return if ((NumberPair{ .floats = .{ .left = left, .right = right } }).lessThan()) right else left;
 }
 
 fn absOp(args: Args) ExecError!?Value {
@@ -404,4 +399,38 @@ test "math: exp/log inverse" {
     defer arena.deinit();
     const result = try testing.evalWithBuiltins(arena.allocator(), "log (exp 2.5)");
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), result.?.float, 1e-12);
+}
+
+fn sameNumber(left: Value, right: Value) bool {
+    const left_number = left.asNumber() orelse return false;
+    const right_number = right.asNumber() orelse return false;
+    const left_float = left_number.toFloat();
+    const right_float = right_number.toFloat();
+    if (std.math.isNan(left_float) or std.math.isNan(right_float)) return std.math.isNan(left_float) and std.math.isNan(right_float);
+    return left_float == right_float;
+}
+
+test "math: min and max always agree with the first and last of sort, NaN included" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const lists = [_][]const u8{
+        "[3 1 2]",
+        "[3 (** -1 0.5) 1 2]",
+        "[(** -1 0.5) 3 1 2]",
+        "[3 1 2 (** -1 0.5)]",
+        "[(** -1 0.5) (** -1 0.5)]",
+        "[1 2.5 -4]",
+        "[2.5 (** -1 0.5) -4 7]",
+    };
+    for (lists) |list| {
+        const min = (try testing.evalWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "apply \"min\" {s}", .{list}))).?;
+        const first = (try testing.evalWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "first (sort {s})", .{list}))).?;
+        try std.testing.expect(sameNumber(min, first));
+
+        const max = (try testing.evalWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "apply \"max\" {s}", .{list}))).?;
+        const last = (try testing.evalWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "last (sort {s})", .{list}))).?;
+        try std.testing.expect(sameNumber(max, last));
+    }
 }

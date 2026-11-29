@@ -44,16 +44,17 @@ pub fn checkStringLength(env: *Env, n: usize) ExecError!void {
 
 pub fn numericFold(
     args: Args,
+    name: []const u8,
     int_op: *const fn (i64, i64) i64,
     float_op: *const fn (f64, f64) f64,
 ) ExecError!?Value {
     try args.expectMinCount(2);
     const first = try args.at(0).resolve();
-    var accumulator = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "Expected a number, got {s}", .{first.typeName()});
+    var accumulator = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ name, first.typeName() });
 
     for (1..args.count()) |i| {
         const value = try args.at(i).resolve();
-        const operand = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "Expected a number, got {s}", .{value.typeName()});
+        const operand = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ name, value.typeName() });
 
         accumulator = switch (Number.pair(accumulator, operand)) {
             .ints => |both| .{ .int = int_op(both.left, both.right) },
@@ -65,15 +66,16 @@ pub fn numericFold(
 
 pub fn intFold(
     args: Args,
+    name: []const u8,
     int_op: *const fn (i64, i64) i64,
 ) ExecError!?Value {
     try args.expectMinCount(2);
     const first = try args.at(0).resolve();
-    var accumulator = first.asInt() orelse return args.env.failFmt(.type_mismatch, "Expected an integer, got {s}", .{first.typeName()});
+    var accumulator = first.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ name, first.typeName() });
 
     for (1..args.count()) |i| {
         const operand = try args.at(i).resolve();
-        const operand_int = operand.asInt() orelse return args.env.failFmt(.type_mismatch, "Expected an integer, got {s}", .{operand.typeName()});
+        const operand_int = operand.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ name, operand.typeName() });
         accumulator = int_op(accumulator, operand_int);
     }
     return .{ .int = accumulator };
@@ -81,15 +83,16 @@ pub fn intFold(
 
 pub fn checkedIntFold(
     args: Args,
+    name: []const u8,
     int_op: *const fn (i64, i64) ?i64,
 ) ExecError!?Value {
     try args.expectMinCount(2);
     const first = try args.at(0).resolve();
-    var accumulator = first.asInt() orelse return args.env.failFmt(.type_mismatch, "Expected an integer, got {s}", .{first.typeName()});
+    var accumulator = first.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ name, first.typeName() });
 
     for (1..args.count()) |i| {
         const operand = try args.at(i).resolve();
-        const operand_int = operand.asInt() orelse return args.env.failFmt(.type_mismatch, "Expected an integer, got {s}", .{operand.typeName()});
+        const operand_int = operand.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ name, operand.typeName() });
         accumulator = int_op(accumulator, operand_int) orelse return null;
     }
     return .{ .int = accumulator };
@@ -97,16 +100,17 @@ pub fn checkedIntFold(
 
 pub fn numericComparison(
     args: Args,
+    name: []const u8,
     int_cmp: *const fn (i64, i64) bool,
     float_cmp: *const fn (f64, f64) bool,
 ) ExecError!?Value {
     try args.expectMinCount(2);
     const first = try args.at(0).resolve();
-    var previous = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "Expected a number, got {s}", .{first.typeName()});
+    var previous = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ name, first.typeName() });
 
     for (1..args.count()) |i| {
         const value = try args.at(i).resolve();
-        const current = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "Expected a number, got {s}", .{value.typeName()});
+        const current = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ name, value.typeName() });
 
         const passes = switch (Number.pair(previous, current)) {
             .ints => |both| int_cmp(both.left, both.right),
@@ -138,4 +142,42 @@ fn typeRank(value: Value) u8 {
         .string => 1,
         .list => 2,
     };
+}
+
+const testing = @import("testing.zig");
+
+test "helpers: every op on a shared loop names itself when an argument is the wrong kind" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const cases = [_]struct { source: []const u8, message: []const u8 }{
+        .{ .source = "+ 1 \"a\"", .message = "'+' expects numbers, got string" },
+        .{ .source = "- \"a\" 1", .message = "'-' expects numbers, got string" },
+        .{ .source = "* 1 [2]", .message = "'*' expects numbers, got list" },
+        .{ .source = "/ 1 \"a\"", .message = "'/' expects numbers, got string" },
+        .{ .source = "% 1 \"a\"", .message = "'%' expects numbers, got string" },
+        .{ .source = "** 2 \"a\"", .message = "'**' expects numbers, got string" },
+        .{ .source = "min 1 \"a\"", .message = "'min' expects numbers, got string" },
+        .{ .source = "max \"a\" 1", .message = "'max' expects numbers, got string" },
+        .{ .source = "+% 1 2.5", .message = "'+%' expects integers, got float" },
+        .{ .source = "-% 1 2.5", .message = "'-%' expects integers, got float" },
+        .{ .source = "*% 1 2.5", .message = "'*%' expects integers, got float" },
+        .{ .source = "**% 2 2.5", .message = "'**%' expects integers, got float" },
+        .{ .source = "+? 1 \"a\"", .message = "'+?' expects integers, got string" },
+        .{ .source = "-? 1 \"a\"", .message = "'-?' expects integers, got string" },
+        .{ .source = "*? 1 \"a\"", .message = "'*?' expects integers, got string" },
+        .{ .source = "**? 2 \"a\"", .message = "'**?' expects integers, got string" },
+        .{ .source = "& 1 \"a\"", .message = "'&' expects integers, got string" },
+        .{ .source = "| 1 \"a\"", .message = "'|' expects integers, got string" },
+        .{ .source = "^ 1 \"a\"", .message = "'^' expects integers, got string" },
+        .{ .source = "<< 1 \"a\"", .message = "'<<' expects integers, got string" },
+        .{ .source = ">> 1 \"a\"", .message = "'>>' expects integers, got string" },
+        .{ .source = "< 1 \"a\"", .message = "'<' expects numbers, got string" },
+        .{ .source = "<= 1 \"a\"", .message = "'<=' expects numbers, got string" },
+        .{ .source = "> 1 \"a\"", .message = "'>' expects numbers, got string" },
+        .{ .source = ">= 1 \"a\"", .message = "'>=' expects numbers, got string" },
+    };
+    for (cases) |case| {
+        try std.testing.expectEqualStrings(case.message, try testing.runtimeErrorMessage(arena.allocator(), case.source));
+    }
 }

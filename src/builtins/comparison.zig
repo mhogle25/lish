@@ -16,24 +16,29 @@ const number_variadic = [_]Param{ .{ .name = "a", .type = .number }, .{ .name = 
 const ab_variadic = [_]Param{ .{ .name = "a" }, .{ .name = "b", .arity = .variadic } };
 const ab = [_]Param{ .{ .name = "a" }, .{ .name = "b" } };
 
+const LESS_ID = "<";
+const LESS_OR_EQUAL_ID = "<=";
+const GREATER_ID = ">";
+const GREATER_OR_EQUAL_ID = ">=";
+
 pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
     const g = registry.group(allocator, "comparison");
-    try g.register("<", Operation.fromFn(lessThanOp, .{
+    try g.register(LESS_ID, Operation.fromFn(lessThanOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the arguments are strictly increasing.",
     }));
 
-    try g.register("<=", Operation.fromFn(lessThanOrEqualOp, .{
+    try g.register(LESS_OR_EQUAL_ID, Operation.fromFn(lessThanOrEqualOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the arguments are non-decreasing.",
     }));
 
-    try g.register(">", Operation.fromFn(greaterThanOp, .{
+    try g.register(GREATER_ID, Operation.fromFn(greaterThanOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the arguments are strictly decreasing.",
     }));
 
-    try g.register(">=", Operation.fromFn(greaterThanOrEqualOp, .{
+    try g.register(GREATER_OR_EQUAL_ID, Operation.fromFn(greaterThanOrEqualOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the arguments are non-increasing.",
     }));
@@ -55,7 +60,7 @@ pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void 
 }
 
 fn lessThanOp(args: Args) ExecError!?Value {
-    return helpers.numericComparison(args, cmpLtInt, cmpLtFloat);
+    return helpers.numericComparison(args, LESS_ID, cmpLtInt, cmpLtFloat);
 }
 fn cmpLtInt(left: i64, right: i64) bool {
     return left < right;
@@ -65,7 +70,7 @@ fn cmpLtFloat(left: f64, right: f64) bool {
 }
 
 fn lessThanOrEqualOp(args: Args) ExecError!?Value {
-    return helpers.numericComparison(args, cmpLeInt, cmpLeFloat);
+    return helpers.numericComparison(args, LESS_OR_EQUAL_ID, cmpLeInt, cmpLeFloat);
 }
 fn cmpLeInt(left: i64, right: i64) bool {
     return left <= right;
@@ -75,7 +80,7 @@ fn cmpLeFloat(left: f64, right: f64) bool {
 }
 
 fn greaterThanOp(args: Args) ExecError!?Value {
-    return helpers.numericComparison(args, cmpGtInt, cmpGtFloat);
+    return helpers.numericComparison(args, GREATER_ID, cmpGtInt, cmpGtFloat);
 }
 fn cmpGtInt(left: i64, right: i64) bool {
     return left > right;
@@ -85,7 +90,7 @@ fn cmpGtFloat(left: f64, right: f64) bool {
 }
 
 fn greaterThanOrEqualOp(args: Args) ExecError!?Value {
-    return helpers.numericComparison(args, cmpGeInt, cmpGeFloat);
+    return helpers.numericComparison(args, GREATER_OR_EQUAL_ID, cmpGeInt, cmpGeFloat);
 }
 fn cmpGeInt(left: i64, right: i64) bool {
     return left >= right;

@@ -12,10 +12,29 @@ const Operation = exec.Operation;
 const Param = exec.Param;
 const Allocator = std.mem.Allocator;
 
+const WRAPPING_SUFFIX = "%";
+const CHECKED_SUFFIX = "?";
+
+const ADD_ID = "+";
+const SUBTRACT_ID = "-";
+const MULTIPLY_ID = "*";
+const DIVIDE_ID = "/";
+const MODULO_ID = "%";
 const POWER_ID = "**";
-const POWER_WRAP_ID = POWER_ID ++ "%";
-const POWER_CHECKED_ID = POWER_ID ++ "?";
+const ADD_WRAP_ID = ADD_ID ++ WRAPPING_SUFFIX;
+const SUBTRACT_WRAP_ID = SUBTRACT_ID ++ WRAPPING_SUFFIX;
+const MULTIPLY_WRAP_ID = MULTIPLY_ID ++ WRAPPING_SUFFIX;
+const POWER_WRAP_ID = POWER_ID ++ WRAPPING_SUFFIX;
+const ADD_CHECKED_ID = ADD_ID ++ CHECKED_SUFFIX;
+const SUBTRACT_CHECKED_ID = SUBTRACT_ID ++ CHECKED_SUFFIX;
+const MULTIPLY_CHECKED_ID = MULTIPLY_ID ++ CHECKED_SUFFIX;
+const POWER_CHECKED_ID = POWER_ID ++ CHECKED_SUFFIX;
+const BITWISE_AND_ID = "&";
+const BITWISE_OR_ID = "|";
+const BITWISE_XOR_ID = "^";
 const BITWISE_NOT_ID = "~";
+const SHIFT_LEFT_ID = "<<";
+const SHIFT_RIGHT_ID = ">>";
 
 const number_fold = [_]Param{ .{ .name = "a", .type = .number }, .{ .name = "b", .type = .number, .arity = .variadic } };
 const int_fold = [_]Param{ .{ .name = "a", .type = .int }, .{ .name = "b", .type = .int, .arity = .variadic } };
@@ -23,27 +42,27 @@ const shift = [_]Param{ .{ .name = "base", .type = .int }, .{ .name = "dist", .t
 
 pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
     const g = registry.group(allocator, "arithmetic");
-    try g.register("+", Operation.fromFn(addOp, .{
+    try g.register(ADD_ID, Operation.fromFn(addOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },
         .description = "Sum all arguments; integer overflow saturates to the 64-bit bounds.",
     }));
 
-    try g.register("-", Operation.fromFn(subtractOp, .{
+    try g.register(SUBTRACT_ID, Operation.fromFn(subtractOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },
         .description = "Subtract the remaining arguments from the first; integer overflow saturates.",
     }));
 
-    try g.register("*", Operation.fromFn(multiplyOp, .{
+    try g.register(MULTIPLY_ID, Operation.fromFn(multiplyOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },
         .description = "Multiply all arguments; integer overflow saturates to the 64-bit bounds.",
     }));
 
-    try g.register("/", Operation.fromFn(divideOp, .{
+    try g.register(DIVIDE_ID, Operation.fromFn(divideOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },
         .description = "Divide the first argument by the rest; integer division truncates and division by zero yields 0.",
     }));
 
-    try g.register("%", Operation.fromFn(moduloOp, .{
+    try g.register(MODULO_ID, Operation.fromFn(moduloOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },
         .description = "Modulo of the first argument by the rest; modulo by zero yields 0.",
     }));
@@ -54,17 +73,17 @@ pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void 
     }));
 
     // Overflow-explicit integer variants
-    try g.register("+%", Operation.fromFn(addWrapOp, .{
+    try g.register(ADD_WRAP_ID, Operation.fromFn(addWrapOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Add integers with wraparound (modular) on overflow.",
     }));
 
-    try g.register("-%", Operation.fromFn(subtractWrapOp, .{
+    try g.register(SUBTRACT_WRAP_ID, Operation.fromFn(subtractWrapOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Subtract integers with wraparound (modular) on overflow.",
     }));
 
-    try g.register("*%", Operation.fromFn(multiplyWrapOp, .{
+    try g.register(MULTIPLY_WRAP_ID, Operation.fromFn(multiplyWrapOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Multiply integers with wraparound (modular) on overflow.",
     }));
@@ -74,17 +93,17 @@ pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void 
         .description = "Raise integers to each power with wraparound (modular) on overflow.",
     }));
 
-    try g.register("+?", Operation.fromFn(addCheckedOp, .{
+    try g.register(ADD_CHECKED_ID, Operation.fromFn(addCheckedOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Add integers, yielding $none on overflow instead of a wrong result.",
     }));
 
-    try g.register("-?", Operation.fromFn(subtractCheckedOp, .{
+    try g.register(SUBTRACT_CHECKED_ID, Operation.fromFn(subtractCheckedOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Subtract integers, yielding $none on overflow instead of a wrong result.",
     }));
 
-    try g.register("*?", Operation.fromFn(multiplyCheckedOp, .{
+    try g.register(MULTIPLY_CHECKED_ID, Operation.fromFn(multiplyCheckedOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Multiply integers, yielding $none on overflow instead of a wrong result.",
     }));
@@ -94,17 +113,17 @@ pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void 
         .description = "Raise integers to each power, yielding $none on overflow instead of a wrong result.",
     }));
 
-    try g.register("&", Operation.fromFn(bitwiseAndOp, .{
+    try g.register(BITWISE_AND_ID, Operation.fromFn(bitwiseAndOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Bitwise AND all integers.",
     }));
 
-    try g.register("|", Operation.fromFn(bitwiseOrOp, .{
+    try g.register(BITWISE_OR_ID, Operation.fromFn(bitwiseOrOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Bitwise OR all integers.",
     }));
 
-    try g.register("^", Operation.fromFn(bitwiseXorOp, .{
+    try g.register(BITWISE_XOR_ID, Operation.fromFn(bitwiseXorOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Bitwise XOR all integers.",
     }));
@@ -114,19 +133,19 @@ pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void 
         .description = "Bitwise NOT an integer.",
     }));
 
-    try g.register("<<", Operation.fromFn(shiftLeftOp, .{
+    try g.register(SHIFT_LEFT_ID, Operation.fromFn(shiftLeftOp, .{
         .signature = .{ .params = &shift, .returns = .int },
         .description = "Shift an integer's bits left by any integral amount; each amount after the first further shifts the integer.",
     }));
 
-    try g.register(">>", Operation.fromFn(shiftRightOp, .{
+    try g.register(SHIFT_RIGHT_ID, Operation.fromFn(shiftRightOp, .{
         .signature = .{ .params = &shift, .returns = .int },
         .description = "Shift an integer's bits right by any integral amount; each amount after the first further shifts the integer.",
     }));
 }
 
 fn addOp(args: Args) ExecError!?Value {
-    return helpers.numericFold(args, addInt, addFloat);
+    return helpers.numericFold(args, ADD_ID, addInt, addFloat);
 }
 
 fn addInt(left: i64, right: i64) i64 {
@@ -138,7 +157,7 @@ fn addFloat(left: f64, right: f64) f64 {
 }
 
 fn addWrapOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, addWrapInt);
+    return helpers.intFold(args, ADD_WRAP_ID, addWrapInt);
 }
 
 fn addWrapInt(left: i64, right: i64) i64 {
@@ -146,7 +165,7 @@ fn addWrapInt(left: i64, right: i64) i64 {
 }
 
 fn addCheckedOp(args: Args) ExecError!?Value {
-    return helpers.checkedIntFold(args, addCheckedInt);
+    return helpers.checkedIntFold(args, ADD_CHECKED_ID, addCheckedInt);
 }
 
 fn addCheckedInt(left: i64, right: i64) ?i64 {
@@ -154,7 +173,7 @@ fn addCheckedInt(left: i64, right: i64) ?i64 {
 }
 
 fn subtractOp(args: Args) ExecError!?Value {
-    return helpers.numericFold(args, subInt, subFloat);
+    return helpers.numericFold(args, SUBTRACT_ID, subInt, subFloat);
 }
 
 fn subInt(left: i64, right: i64) i64 {
@@ -166,7 +185,7 @@ fn subFloat(left: f64, right: f64) f64 {
 }
 
 fn subtractWrapOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, subWrapInt);
+    return helpers.intFold(args, SUBTRACT_WRAP_ID, subWrapInt);
 }
 
 fn subWrapInt(left: i64, right: i64) i64 {
@@ -174,7 +193,7 @@ fn subWrapInt(left: i64, right: i64) i64 {
 }
 
 fn subtractCheckedOp(args: Args) ExecError!?Value {
-    return helpers.checkedIntFold(args, subCheckedInt);
+    return helpers.checkedIntFold(args, SUBTRACT_CHECKED_ID, subCheckedInt);
 }
 
 fn subCheckedInt(left: i64, right: i64) ?i64 {
@@ -182,7 +201,7 @@ fn subCheckedInt(left: i64, right: i64) ?i64 {
 }
 
 fn multiplyOp(args: Args) ExecError!?Value {
-    return helpers.numericFold(args, mulInt, mulFloat);
+    return helpers.numericFold(args, MULTIPLY_ID, mulInt, mulFloat);
 }
 
 fn mulInt(left: i64, right: i64) i64 {
@@ -194,7 +213,7 @@ fn mulFloat(left: f64, right: f64) f64 {
 }
 
 fn multiplyWrapOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, mulWrapInt);
+    return helpers.intFold(args, MULTIPLY_WRAP_ID, mulWrapInt);
 }
 
 fn mulWrapInt(left: i64, right: i64) i64 {
@@ -202,7 +221,7 @@ fn mulWrapInt(left: i64, right: i64) i64 {
 }
 
 fn multiplyCheckedOp(args: Args) ExecError!?Value {
-    return helpers.checkedIntFold(args, mulCheckedInt);
+    return helpers.checkedIntFold(args, MULTIPLY_CHECKED_ID, mulCheckedInt);
 }
 
 fn mulCheckedInt(left: i64, right: i64) ?i64 {
@@ -210,7 +229,7 @@ fn mulCheckedInt(left: i64, right: i64) ?i64 {
 }
 
 fn divideOp(args: Args) ExecError!?Value {
-    return helpers.numericFold(args, divInt, divFloat);
+    return helpers.numericFold(args, DIVIDE_ID, divInt, divFloat);
 }
 
 fn divInt(left: i64, right: i64) i64 {
@@ -224,7 +243,7 @@ fn divFloat(left: f64, right: f64) f64 {
 }
 
 fn moduloOp(args: Args) ExecError!?Value {
-    return helpers.numericFold(args, modInt, modFloat);
+    return helpers.numericFold(args, MODULO_ID, modInt, modFloat);
 }
 
 fn modInt(left: i64, right: i64) i64 {
@@ -238,39 +257,19 @@ fn modFloat(left: f64, right: f64) f64 {
 }
 
 fn powerOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(2);
-    const first = try args.at(0).resolve();
-    var accumulator = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ POWER_ID, first.typeName() });
+    return helpers.numericFold(args, POWER_ID, intPowSat, powFloat);
+}
 
-    for (1..args.count()) |i| {
-        const value = try args.at(i).resolve();
-        const operand = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ POWER_ID, value.typeName() });
-
-        accumulator = switch (Number.pair(accumulator, operand)) {
-            .ints => |both| .{ .int = intPowSat(both.left, both.right) },
-            .floats => |both| .{ .float = std.math.pow(f64, both.left, both.right) },
-        };
-    }
-
-    return accumulator.toValue();
+fn powFloat(base: f64, exponent: f64) f64 {
+    return std.math.pow(f64, base, exponent);
 }
 
 fn powerWrapOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, intPowWrap);
+    return helpers.intFold(args, POWER_WRAP_ID, intPowWrap);
 }
 
 fn powerCheckedOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(2);
-    const first = try args.at(0).resolve();
-    var accumulator = first.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ POWER_CHECKED_ID, first.typeName() });
-
-    for (1..args.count()) |i| {
-        const operand = try args.at(i).resolve();
-        const exponent = operand.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ POWER_CHECKED_ID, operand.typeName() });
-        accumulator = intPowChecked(accumulator, exponent) orelse return null;
-    }
-
-    return .{ .int = accumulator };
+    return helpers.checkedIntFold(args, POWER_CHECKED_ID, intPowChecked);
 }
 
 fn intPowNegExp(base: i64, exp: i64) i64 {
@@ -317,7 +316,7 @@ fn intPowWrap(base: i64, exp: i64) i64 {
 }
 
 fn bitwiseAndOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, andInt);
+    return helpers.intFold(args, BITWISE_AND_ID, andInt);
 }
 
 fn andInt(left: i64, right: i64) i64 {
@@ -325,7 +324,7 @@ fn andInt(left: i64, right: i64) i64 {
 }
 
 fn bitwiseOrOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, orInt);
+    return helpers.intFold(args, BITWISE_OR_ID, orInt);
 }
 
 fn orInt(left: i64, right: i64) i64 {
@@ -333,7 +332,7 @@ fn orInt(left: i64, right: i64) i64 {
 }
 
 fn bitwiseXorOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, xorInt);
+    return helpers.intFold(args, BITWISE_XOR_ID, xorInt);
 }
 
 fn xorInt(left: i64, right: i64) i64 {
@@ -348,11 +347,11 @@ fn bitwiseNotOp(args: Args) ExecError!?Value {
 }
 
 fn shiftLeftOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, shlInt);
+    return helpers.intFold(args, SHIFT_LEFT_ID, shlInt);
 }
 
 fn shiftRightOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, shrInt);
+    return helpers.intFold(args, SHIFT_RIGHT_ID, shrInt);
 }
 
 fn shlInt(base: i64, dist: i64) i64 {

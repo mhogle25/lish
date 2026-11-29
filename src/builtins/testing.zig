@@ -44,6 +44,23 @@ pub fn evalWithStdlib(alloc: Allocator, source: []const u8) ExecError!?Value {
     };
 }
 
+pub fn runtimeErrorMessage(alloc: Allocator, source: []const u8) ![]const u8 {
+    var registry = Registry.init(alloc);
+    try builtins.registerAll(&registry, alloc);
+    var env = makeTestEnv(alloc, &registry);
+
+    const ast_root = try parser.parse(alloc, source);
+    const unit = switch (try validation.validate(alloc, ast_root)) {
+        .ok => |unit| unit,
+        .err => return error.TestUnexpectedResult,
+    };
+    _ = runUnit(&env, unit) catch |err| switch (err) {
+        error.RuntimeError => return (env.runtime_error orelse return error.TestUnexpectedResult).message,
+        else => return err,
+    };
+    return error.TestUnexpectedResult;
+}
+
 fn runUnit(env: *exec.Env, unit: exec.Unit) ExecError!?Value {
     const frame = try env.enterUnit(unit.unit_id, unit.site_count);
     defer env.exitUnit(frame);
