@@ -242,7 +242,7 @@ fn expectInteger(session: *Session, source: []const u8, expected: i64) !void {
     }
 }
 
-test "session: sessions in sibling layers share one frozen base, each with its own names" {
+test "session: sessions in two children of one frozen parent each keep their own names" {
     const allocator = std.testing.allocator;
     var base = Registry.init(allocator);
     defer base.deinit(allocator);

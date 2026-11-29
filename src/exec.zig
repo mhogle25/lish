@@ -690,16 +690,16 @@ pub const Registry = struct {
     }
 
     pub fn getOperation(self: *const Registry, id: []const u8) ?Operation {
-        var layer: ?*const Registry = self;
-        while (layer) |current| : (layer = current.parent) {
+        var registry: ?*const Registry = self;
+        while (registry) |current| : (registry = current.parent) {
             if (current.operations.get(id)) |operation| return operation;
         }
         return null;
     }
 
     pub fn getMacro(self: *const Registry, id: []const u8) ?*const Macro {
-        var layer: ?*const Registry = self;
-        while (layer) |current| : (layer = current.parent) {
+        var registry: ?*const Registry = self;
+        while (registry) |current| : (registry = current.parent) {
             if (current.macros.get(id)) |macro| return macro;
         }
         return null;
@@ -707,26 +707,26 @@ pub const Registry = struct {
 
     pub fn operationCount(self: *const Registry) usize {
         var count: usize = 0;
-        var layer: ?*const Registry = self;
-        while (layer) |current| : (layer = current.parent) count += current.operations.count();
+        var registry: ?*const Registry = self;
+        while (registry) |current| : (registry = current.parent) count += current.operations.count();
         return count;
     }
 
     pub fn macroCount(self: *const Registry) usize {
         var count: usize = 0;
-        var layer: ?*const Registry = self;
-        while (layer) |current| : (layer = current.parent) count += current.macros.count();
+        var registry: ?*const Registry = self;
+        while (registry) |current| : (registry = current.parent) count += current.macros.count();
         return count;
     }
 
     /// Every op this registry can call, its own and its ancestors'. Each name comes once.
     pub fn operationIterator(self: *const Registry) OperationIterator {
-        return .{ .layer = self, .entries = self.operations.iterator() };
+        return .{ .registry = self, .entries = self.operations.iterator() };
     }
 
     /// Every macro this registry can call, its own and its ancestors'. Each name comes once.
     pub fn macroIterator(self: *const Registry) MacroIterator {
-        return .{ .layer = self, .entries = self.macros.iterator() };
+        return .{ .registry = self, .entries = self.macros.iterator() };
     }
 
     pub fn registerOperation(self: *Registry, allocator: Allocator, id: []const u8, operation: Operation) RegisterOperationError!void {
@@ -808,22 +808,22 @@ pub const Registry = struct {
     }
 };
 
-pub const OperationIterator = LayeredIterator(Operation, "operations");
-pub const MacroIterator = LayeredIterator(*const Macro, "macros");
+pub const OperationIterator = NameIterator(Operation, "operations");
+pub const MacroIterator = NameIterator(*const Macro, "macros");
 
 /// Walks one of a registry's maps, then the same map in each parent in turn.
-fn LayeredIterator(comptime Definition: type, comptime map_name: []const u8) type {
+fn NameIterator(comptime Definition: type, comptime map_name: []const u8) type {
     return struct {
         const Map = std.StringHashMapUnmanaged(Definition);
 
-        layer: *const Registry,
+        registry: *const Registry,
         entries: Map.Iterator,
 
         pub fn next(self: *@This()) ?Map.Entry {
             while (true) {
                 if (self.entries.next()) |entry| return entry;
-                const parent = self.layer.parent orelse return null;
-                self.layer = parent;
+                const parent = self.registry.parent orelse return null;
+                self.registry = parent;
                 self.entries = @field(parent, map_name).iterator();
             }
         }
@@ -1731,7 +1731,7 @@ fn frozenBaseWithAddAndTwice(alloc: Allocator) !Registry {
     return base;
 }
 
-test "layers: a child finds its parent's ops and macros, and a parent never sees its child's" {
+test "registry: a child finds its parent's ops and macros, and a parent never sees its child's" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();
@@ -1746,7 +1746,7 @@ test "layers: a child finds its parent's ops and macros, and a parent never sees
     try std.testing.expect(base.getOperation("attack") == null);
 }
 
-test "layers: siblings each keep their own name, and a grandchild sees all three layers" {
+test "registry: siblings each keep their own name, and a grandchild sees all three registries" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();
@@ -1768,7 +1768,7 @@ test "layers: siblings each keep their own name, and a grandchild sees all three
     try std.testing.expect(goblin.getOperation("rally") == null);
 }
 
-test "layers: a name from any layer above can't be taken, and the refused name is recorded" {
+test "registry: a name from a parent or any registry above it can't be taken, and the refused name is recorded" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();
@@ -1788,7 +1788,7 @@ test "layers: a name from any layer above can't be taken, and the refused name i
     try std.testing.expectEqualStrings("Test op: add two integers.", grandchild.getOperation("add").?.description);
 }
 
-test "layers: a frozen registry takes no new names, and only a frozen one can have children" {
+test "registry: a frozen registry takes no new names, and only a frozen one can have children" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();
@@ -1806,7 +1806,7 @@ test "layers: a frozen registry takes no new names, and only a frozen one can ha
     _ = try Registry.initChild(alloc, &registry);
 }
 
-test "layers: a refused macro group leaves a frozen registry's remembered lookups alone" {
+test "registry: a refused macro group leaves a frozen registry's remembered lookups alone" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();
@@ -1821,7 +1821,7 @@ test "layers: a refused macro group leaves a frozen registry's remembered lookup
     try std.testing.expectEqual(@as(u32, 1), registry.resolution.map.count());
 }
 
-test "layers: listing a child gives every name up the chain exactly once" {
+test "registry: listing a child gives every name up the chain exactly once" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const alloc = arena.allocator();
@@ -1853,7 +1853,7 @@ fn expectListed(alloc: Allocator, iterator: anytype, expected: []const []const u
     for (expected) |name| try std.testing.expect(seen.contains(name));
 }
 
-test "layers: freeing a child leaves its parent whole" {
+test "registry: freeing a child leaves its parent whole" {
     const allocator = std.testing.allocator;
     var base = Registry.init(allocator);
     defer base.deinit(allocator);

@@ -99,17 +99,17 @@ pub fn runSession(allocator: std.mem.Allocator, io: std.Io) !void {
 }
 ```
 
-A session either builds its own registry from fragments (`.registry = .{ .build = ... }`) or runs in one you pass (`.registry = .{ .use = &registry }`), such as a layer (see below). The resolution cache's size belongs to the registry: build it with `Registry.initCapacity` and pass it with `.use`.
+A session either builds its own registry from fragments (`.registry = .{ .build = ... }`) or runs in one you pass (`.registry = .{ .use = &registry }`), such as a child registry (see below). The resolution cache's size belongs to the registry: build it with `Registry.initCapacity` and pass it with `.use`.
 
-## Layers
+## Parent and child registries
 
-A registry can have a parent. A name it doesn't have is looked up in its parent, then in that one's parent, so a big shared vocabulary is built once, and each layer on top holds only its own names. A session or an `Env` can run in any layer.
+A registry can have a parent. A name it doesn't have is looked up in its parent, then in that one's parent, so a big shared vocabulary is built once, and each child holds only its own names. A session or an `Env` can run in any of them.
 
 ```zig
 const std = @import("std");
 const lish = @import("lish");
 
-pub fn runInLayers(allocator: std.mem.Allocator, io: std.Io, goblin_ops: lish.RegistryFragment) !void {
+pub fn runInChildRegistry(allocator: std.mem.Allocator, io: std.Io, goblin_ops: lish.RegistryFragment) !void {
     var base = lish.Registry.init(allocator);
     defer base.deinit(allocator);
     try lish.loadFragments(&base, allocator, &.{ &lish.builtins.registerAll, &lish.stdlib.register });
@@ -126,10 +126,10 @@ pub fn runInLayers(allocator: std.mem.Allocator, io: std.Io, goblin_ops: lish.Re
 ```
 
 - Freeze a registry before giving it children: `initChild` refuses an unfrozen parent with `error.ParentNotFrozen`. A frozen registry takes no new ops or macros (`error.RegistryFrozen`), so any number of children can share it.
-- A layer can't take a name that any layer above it has. It gets the same errors as a name repeated in one registry. Siblings never see each other, so two children of one base can each have their own `attack`.
+- A child can't take a name that its parent, or any registry above that, already has. It gets the same errors as a name repeated in one registry. Siblings never see each other, so two children of one parent can each have their own `attack`.
 - A parent must outlive its children, and a registry passed with `.use` must outlive the session. `session.deinit` leaves it alone.
-- Running code updates its layer's memory of what each call resolved to, so two threads shouldn't run in the same layer at once. Give each thread its own child.
-- `operationIterator`, `macroIterator`, `operationCount` and `macroCount` cover a layer together with every layer above it.
+- Running code updates the memory of what each call resolved to in the registry it runs in, so two threads shouldn't run in the same registry at once. Give each thread its own child.
+- `operationIterator`, `macroIterator`, `operationCount` and `macroCount` cover a registry together with all of its parents.
 
 ## Loading Macros
 
