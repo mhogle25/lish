@@ -115,7 +115,7 @@ const lish = @import("lish");
 pub fn boundedSession(allocator: std.mem.Allocator, io: std.Io) !lish.Session {
     return lish.Session.init(allocator, .{
         .io = io,
-        .fragments = &.{&lish.builtins.registerAll},
+        .registry = .{ .build = &.{&lish.builtins.registerAll} },
         .bounds = .{
             .max_call_depth = 256,
             .fuel = 100_000,

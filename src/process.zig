@@ -134,7 +134,8 @@ fn executeUnit(env: *Env, unit: Unit, scope: ?*const Scope) (Allocator.Error)!Pr
 pub fn loadMacroModule(
     registry: *Registry,
     source: []const u8,
-) Allocator.Error!MacroLoadResult {
+) exec_mod.RegisterMacrosError!MacroLoadResult {
+    if (registry.frozen) return error.RegistryFrozen;
     const alloc = registry.macroAllocator();
 
     // The macros keep this copy, so a file's buffer can be freed after loading.
@@ -169,9 +170,10 @@ fn refusalErrors(allocator: Allocator, refusals: []const MacroRefusal) Allocator
     return errors;
 }
 
-pub const LoadBuiltError = Allocator.Error || serializer_mod.SerializeError;
+pub const LoadBuiltError = exec_mod.RegisterMacrosError || serializer_mod.SerializeError;
 
 pub fn loadBuiltMacros(registry: *Registry, macros: []const AstMacro) LoadBuiltError!MacroLoadResult {
+    if (registry.frozen) return error.RegistryFrozen;
     var text: std.Io.Writer.Allocating = .init(registry.macroAllocator());
     serializer_mod.serializeMacroModule(macros, &text.writer) catch |err| switch (err) {
         error.WriteFailed => return error.OutOfMemory,
@@ -181,7 +183,7 @@ pub fn loadBuiltMacros(registry: *Registry, macros: []const AstMacro) LoadBuiltE
 }
 
 /// Panics on any problem: text fixed at build time is only broken if lish is.
-pub fn loadMacroBundle(registry: *Registry, comptime source: []const u8) Allocator.Error!void {
+pub fn loadMacroBundle(registry: *Registry, comptime source: []const u8) exec_mod.RegisterMacrosError!void {
     switch (try loadMacroModule(registry, source)) {
         .ok => {},
         .validation_err => |errors| std.debug.panic("bundled macros failed to load:{f}", .{BundleProblems{ .problems = errors }}),
@@ -222,7 +224,8 @@ pub fn loadLishFile(
     return processRaw(env, source, scope);
 }
 
-pub fn loadMacroPath(io: std.Io, allocator: Allocator, registry: *Registry, path: []const u8) Allocator.Error!MacroPathResult {
+pub fn loadMacroPath(io: std.Io, allocator: Allocator, registry: *Registry, path: []const u8) exec_mod.RegisterMacrosError!MacroPathResult {
+    if (registry.frozen) return error.RegistryFrozen;
     var problems: std.ArrayList(MacroFileProblem) = .empty;
     errdefer {
         freeProblemContents(allocator, problems.items);
@@ -233,7 +236,7 @@ pub fn loadMacroPath(io: std.Io, allocator: Allocator, registry: *Registry, path
     return .{ .loaded_count = loaded_count, .problems = try problems.toOwnedSlice(allocator) };
 }
 
-fn loadPathInto(io: std.Io, allocator: Allocator, registry: *Registry, path: []const u8, problems: *std.ArrayList(MacroFileProblem)) Allocator.Error!usize {
+fn loadPathInto(io: std.Io, allocator: Allocator, registry: *Registry, path: []const u8, problems: *std.ArrayList(MacroFileProblem)) exec_mod.RegisterMacrosError!usize {
     var dir = std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch |err| switch (err) {
         error.NotDir => return loadFileInto(io, allocator, registry, path, problems),
         else => {
@@ -276,7 +279,7 @@ fn nameLessThan(_: void, left: []const u8, right: []const u8) bool {
     return std.mem.lessThan(u8, left, right);
 }
 
-fn loadFileInto(io: std.Io, allocator: Allocator, registry: *Registry, path: []const u8, problems: *std.ArrayList(MacroFileProblem)) Allocator.Error!usize {
+fn loadFileInto(io: std.Io, allocator: Allocator, registry: *Registry, path: []const u8, problems: *std.ArrayList(MacroFileProblem)) exec_mod.RegisterMacrosError!usize {
     const text = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(MACRO_FILE_MAX_SIZE)) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => |reason| {
@@ -838,6 +841,22 @@ test "let: deferred param captures let scope as a closure" {
         .ok => |maybe_value| try std.testing.expectEqual(@as(i64, 105), maybe_value.?.int),
         .validation_err, .runtime_err => return error.TestUnexpectedResult,
     }
+}
+
+test "macro loaders: a frozen registry refuses the text before storing any of it" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    const greet = try buildGreetMacro(ast_builder.AstBuilder.init(alloc));
+    var registry = Registry.init(alloc);
+    registry.freeze();
+    const stored_before = registry.macro_arena.queryCapacity();
+
+    try std.testing.expectError(error.RegistryFrozen, loadMacroModule(&registry, "double x | * :x 2 ;"));
+    try std.testing.expectError(error.RegistryFrozen, loadBuiltMacros(&registry, &.{greet}));
+    try std.testing.expectError(error.RegistryFrozen, loadMacroPath(std.testing.io, alloc, &registry, "no/such/path"));
+    try std.testing.expectEqual(stored_before, registry.macro_arena.queryCapacity());
 }
 
 test "loadMacroBundle: loads macro text compiled into the program" {

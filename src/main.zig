@@ -240,7 +240,7 @@ fn runLish(
 
     var session = try lish.Session.init(allocator, .{
         .io = io,
-        .fragments = &.{ &lish.builtins.registerAll, &lish.random.registerAll, &lish.stdlib.register },
+        .registry = .{ .build = &.{ &lish.builtins.registerAll, &lish.random.registerAll, &lish.stdlib.register } },
         .stdout = stdout,
         .stderr = stderr,
         .bounds = repl_config.bounds,
@@ -292,7 +292,7 @@ fn loadReplConfig(init: std.process.Init, stderr: *std.Io.Writer, config: *repl_
     }
 }
 
-fn loadMacros(session: *lish.Session, allocator: Allocator, stderr: *std.Io.Writer, path: []const u8, color: bool) Allocator.Error!void {
+fn loadMacros(session: *lish.Session, allocator: Allocator, stderr: *std.Io.Writer, path: []const u8, color: bool) lish.exec.RegisterMacrosError!void {
     const result = try session.loadMacroPath(path);
     defer result.deinit(allocator);
 

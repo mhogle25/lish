@@ -30,16 +30,20 @@ pub const EvalReset = enum {
     manual,
 };
 
+pub const RegistrySource = union(enum) {
+    /// The session builds its own registry from these fragments.
+    build: []const RegistryFragment,
+    /// The session runs in this registry, which must outlive it.
+    use: *Registry,
+};
+
 pub const SessionConfig = struct {
     io: std.Io,
-    fragments: []const RegistryFragment = &.{},
+    registry: RegistrySource = .{ .build = &.{} },
     /// When set and a fragment's registration is refused, receives the refused name.
     refused_name: ?*?[]const u8 = null,
     /// Parsed inputs kept for reuse; 0 disables the cache.
     expression_cache_capacity: usize = 256,
-    /// Capacity (in units) of the registry's resolution cache. Size it above the
-    /// distinct units a single evaluation keeps on the stack at once; 0 disables it.
-    resolution_cache_capacity: usize = exec_mod.DEFAULT_RESOLUTION_CAPACITY,
     stdout: ?*std.Io.Writer = null,
     stderr: ?*std.Io.Writer = null,
     bounds: exec_mod.Bounds = .{},
@@ -51,7 +55,8 @@ pub const SessionConfig = struct {
 
 pub const Session = struct {
     io: std.Io,
-    registry: Registry,
+    registry: *Registry,
+    owns_registry: bool,
     env: Env,
     expression_cache: ExpressionCache,
     parse_arena: std.heap.ArenaAllocator, // persistent: cached parses
@@ -64,12 +69,12 @@ pub const Session = struct {
     running: bool,
 
     pub fn init(allocator: Allocator, config: SessionConfig) !Session {
-        var registry = Registry.initCapacity(allocator, config.resolution_cache_capacity);
-        errdefer registry.deinit(allocator);
-        process_mod.loadFragments(&registry, allocator, config.fragments) catch |err| {
-            if (config.refused_name) |destination| destination.* = registry.refused_name;
-            return err;
+        const registry = switch (config.registry) {
+            .use => |registry| registry,
+            .build => |fragments| try buildRegistry(allocator, fragments, config.refused_name),
         };
+        const owns_registry = config.registry == .build;
+        errdefer if (owns_registry) destroyRegistry(allocator, registry);
 
         var expression_cache = try ExpressionCache.init(allocator, config.expression_cache_capacity);
         errdefer expression_cache.deinit();
@@ -77,8 +82,9 @@ pub const Session = struct {
         return .{
             .io = config.io,
             .registry = registry,
+            .owns_registry = owns_registry,
             .env = .{
-                .registry = undefined, // set in execute() via self pointer
+                .registry = registry,
                 .allocator = undefined, // set in execute() via self.arena
                 .io = config.io,
                 .stdout = config.stdout,
@@ -100,7 +106,7 @@ pub const Session = struct {
         self.expression_cache.deinit();
         self.parse_arena.deinit();
         self.eval_arena.deinit();
-        self.registry.deinit(self.session_allocator);
+        if (self.owns_registry) destroyRegistry(self.session_allocator, self.registry);
     }
 
     pub fn execute(self: *Session, input: []const u8) Allocator.Error!ProcessResult {
@@ -126,7 +132,6 @@ pub const Session = struct {
             self.reclaimEvalArena();
         }
         self.eval_quota = .{ .backing = self.eval_arena.allocator(), .env = &self.env };
-        self.env.registry = &self.registry;
         self.env.allocator = self.eval_quota.allocator();
         self.env.runtime_error = null;
         self.env.call_depth = 0;
@@ -135,8 +140,8 @@ pub const Session = struct {
         self.env.memory_budget_tripped = false;
     }
 
-    pub fn loadMacroPath(self: *Session, path: []const u8) Allocator.Error!MacroPathResult {
-        return process_mod.loadMacroPath(self.io, self.session_allocator, &self.registry, path);
+    pub fn loadMacroPath(self: *Session, path: []const u8) exec_mod.RegisterMacrosError!MacroPathResult {
+        return process_mod.loadMacroPath(self.io, self.session_allocator, self.registry, path);
     }
 
     pub fn clearCache(self: *Session) void {
@@ -160,6 +165,24 @@ pub const Session = struct {
         _ = self.parse_arena.reset(.retain_capacity);
     }
 };
+
+fn buildRegistry(allocator: Allocator, fragments: []const RegistryFragment, refused_name: ?*?[]const u8) exec_mod.RegisterOperationError!*Registry {
+    const registry = try allocator.create(Registry);
+    errdefer allocator.destroy(registry);
+    registry.* = Registry.init(allocator);
+    errdefer registry.deinit(allocator);
+
+    process_mod.loadFragments(registry, allocator, fragments) catch |err| {
+        if (refused_name) |destination| destination.* = registry.refused_name;
+        return err;
+    };
+    return registry;
+}
+
+fn destroyRegistry(allocator: Allocator, registry: *Registry) void {
+    registry.deinit(allocator);
+    allocator.destroy(registry);
+}
 
 const builtins = @import("builtins.zig");
 const stdlib = @import("stdlib.zig");
@@ -196,12 +219,64 @@ fn reenterWithScopeOp(args: exec_mod.Args) exec_mod.ExecError!?Value {
 fn initReentrantSession() !Session {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
     });
     try session.registry.registerOperation(std.testing.allocator, "reenter-holding", exec_mod.Operation.fromFn(reenterHoldingOp, reentry_meta));
     try session.registry.registerOperation(std.testing.allocator, "reenter-reporting", exec_mod.Operation.fromFn(reenterReportingOp, reentry_meta));
     try session.registry.registerOperation(std.testing.allocator, "reenter-with-scope", exec_mod.Operation.fromFn(reenterWithScopeOp, reentry_meta));
     return session;
+}
+
+fn sevenOp(_: exec_mod.Args) exec_mod.ExecError!?Value {
+    return .{ .int = 7 };
+}
+
+fn threeOp(_: exec_mod.Args) exec_mod.ExecError!?Value {
+    return .{ .int = 3 };
+}
+
+fn expectInteger(session: *Session, source: []const u8, expected: i64) !void {
+    switch (try session.execute(source)) {
+        .ok => |value| try std.testing.expectEqual(expected, (value orelse return error.TestExpectedValue).int),
+        .validation_err, .runtime_err => return error.TestUnexpectedResult,
+    }
+}
+
+test "session: sessions in sibling layers share one frozen base, each with its own names" {
+    const allocator = std.testing.allocator;
+    var base = Registry.init(allocator);
+    defer base.deinit(allocator);
+    try builtins.registerAll(&base, allocator);
+    try stdlib.register(&base, allocator);
+    base.freeze();
+
+    const attack_meta: exec_mod.Operation.Meta = .{ .signature = .{ .params = &.{}, .returns = .int }, .description = "Attack strength." };
+    var goblin = try Registry.initChild(allocator, &base);
+    defer goblin.deinit(allocator);
+    try goblin.registerOperation(allocator, "attack", exec_mod.Operation.fromFn(sevenOp, attack_meta));
+    var slime = try Registry.initChild(allocator, &base);
+    defer slime.deinit(allocator);
+    try slime.registerOperation(allocator, "attack", exec_mod.Operation.fromFn(threeOp, attack_meta));
+
+    var goblin_session = try Session.init(allocator, .{ .io = std.testing.io, .registry = .{ .use = &goblin } });
+    defer goblin_session.deinit();
+    var slime_session = try Session.init(allocator, .{ .io = std.testing.io, .registry = .{ .use = &slime } });
+    defer slime_session.deinit();
+
+    for (0..2) |_| {
+        try expectInteger(&goblin_session, "+ (attack) (clamp01 2)", 8);
+        try expectInteger(&slime_session, "+ (attack) (clamp01 2)", 4);
+    }
+}
+
+test "session: a session in a frozen registry can't load macro files into it" {
+    var base = Registry.init(std.testing.allocator);
+    defer base.deinit(std.testing.allocator);
+    base.freeze();
+
+    var session = try Session.init(std.testing.allocator, .{ .io = std.testing.io, .registry = .{ .use = &base } });
+    defer session.deinit();
+    try std.testing.expectError(error.RegistryFrozen, session.loadMacroPath("no/such/path"));
 }
 
 test "session: a refused fragment fails init, hands out the refused name, and frees what it built" {
@@ -210,7 +285,7 @@ test "session: a refused fragment fails init, hands out the refused name, and fr
     var refused_name: ?[]const u8 = null;
     try std.testing.expectError(error.OperationAlreadyDefined, Session.init(std.testing.allocator, .{
         .io = std.testing.io,
-        .fragments = fragments,
+        .registry = .{ .build = fragments },
         .refused_name = &refused_name,
     }));
     const name = refused_name orelse return error.TestExpectedRefusedName;
@@ -223,16 +298,19 @@ test "session: a refused fragment fails init, hands out the refused name, and fr
 
     try std.testing.expectError(error.OperationAlreadyDefined, Session.init(std.testing.allocator, .{
         .io = std.testing.io,
-        .fragments = fragments,
+        .registry = .{ .build = fragments },
     }));
 }
 
 test "session: both caches at capacity 0 still execute correctly, repeatedly" {
+    var registry = Registry.initCapacity(std.testing.allocator, 0);
+    defer registry.deinit(std.testing.allocator);
+    try builtins.registerAll(&registry, std.testing.allocator);
+
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .use = &registry },
         .expression_cache_capacity = 0,
-        .resolution_cache_capacity = 0,
     });
     defer session.deinit();
 
@@ -250,7 +328,7 @@ test "session: both caches at capacity 0 still execute correctly, repeatedly" {
 test "session: basic execute" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
     });
     defer session.deinit();
 
@@ -267,7 +345,7 @@ test "session: basic execute" {
 test "session: multiple executions reuse cache" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
     });
     defer session.deinit();
 
@@ -291,7 +369,7 @@ test "session: multiple executions reuse cache" {
 test "session: a worked-out op or macro name calls the same thing as a written one, run after run" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{ &builtins.registerAll, &stdlib.register },
+        .registry = .{ .build = &.{ &builtins.registerAll, &stdlib.register } },
     });
     defer session.deinit();
 
@@ -315,7 +393,7 @@ test "session: a worked-out op or macro name calls the same thing as a written o
 test "session: a remembered op or macro call gives the right answer on every pass of a loop" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{ &builtins.registerAll, &stdlib.register },
+        .registry = .{ .build = &.{ &builtins.registerAll, &stdlib.register } },
     });
     defer session.deinit();
 
@@ -342,7 +420,7 @@ test "session: a remembered op or macro call gives the right answer on every pas
 test "session: an unknown name, written or worked out, is an error naming it, run after run" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
     });
     defer session.deinit();
 
@@ -365,7 +443,7 @@ test "session: an unknown name, written or worked out, is an error naming it, ru
 test "session: runtime error does not break subsequent executions" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
     });
     defer session.deinit();
 
@@ -385,7 +463,7 @@ test "session: runtime error does not break subsequent executions" {
 test "session: clear cache" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
     });
     defer session.deinit();
 
@@ -399,7 +477,7 @@ test "session: clear cache" {
 test "session: eval arena is reclaimed across executions" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
     });
     defer session.deinit();
 
@@ -413,7 +491,7 @@ test "session: eval arena is reclaimed across executions" {
 test "session: manual eval reset keeps results alive across executions" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
         .eval_reset = .manual,
     });
     defer session.deinit();
@@ -433,7 +511,7 @@ test "session: eval arena shrinks back to the retain limit after a big run" {
     const limit = 256 * 1024;
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
         .eval_retain_limit = limit,
     });
     defer session.deinit();
@@ -448,7 +526,7 @@ test "session: eval arena shrinks back to the retain limit after a big run" {
 test "session: null retain limit keeps the high-water mark" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
         .eval_retain_limit = null,
     });
     defer session.deinit();
@@ -463,7 +541,7 @@ test "session: null retain limit keeps the high-water mark" {
 test "session: max_eval_bytes turns gradual runaway allocation into a runtime error" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
         .bounds = .{ .max_eval_bytes = 64 * 1024 },
     });
     defer session.deinit();
@@ -481,7 +559,7 @@ test "session: max_eval_bytes turns gradual runaway allocation into a runtime er
 test "session: max_eval_bytes denies one oversized allocation cleanly" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
         .bounds = .{ .max_eval_bytes = 64 * 1024 },
     });
     defer session.deinit();
@@ -496,7 +574,7 @@ test "session: max_eval_bytes denies one oversized allocation cleanly" {
 test "session: null max_eval_bytes leaves big evaluations alone" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
     });
     defer session.deinit();
 
@@ -539,7 +617,7 @@ test "session: executeWithScope() from inside an op is refused too" {
 test "session: a runtime error does not leave the session marked as running" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .registry = .{ .build = &.{&builtins.registerAll} },
     });
     defer session.deinit();
 

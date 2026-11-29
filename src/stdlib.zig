@@ -23,7 +23,7 @@ test "stdlib: registers its macros into an empty registry, and nothing else" {
     try register(&registry, alloc);
     try std.testing.expect(registry.getMacro("square") != null);
     try std.testing.expect(registry.getMacro("clamp01") != null);
-    try std.testing.expectEqual(@as(usize, 0), registry.operations.count());
+    try std.testing.expectEqual(@as(usize, 0), registry.operationCount());
 }
 
 const builtins = @import("builtins.zig");
@@ -34,10 +34,30 @@ test "stdlib: registers alongside every built-in op and the random ops with no c
     var refused_name: ?[]const u8 = null;
     var session = try session_mod.Session.init(std.testing.allocator, .{
         .io = std.testing.io,
-        .fragments = &.{ &builtins.registerAll, &random.registerAll, &register },
+        .registry = .{ .build = &.{ &builtins.registerAll, &random.registerAll, &register } },
         .refused_name = &refused_name,
     });
     defer session.deinit();
 
     try std.testing.expectEqual(@as(?[]const u8, null), refused_name);
+}
+
+test "stdlib: a frozen registry refuses it, and a child of one runs its macros" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    var base = Registry.init(alloc);
+    try builtins.registerAll(&base, alloc);
+    try register(&base, alloc);
+    base.freeze();
+    try std.testing.expectError(error.RegistryFrozen, register(&base, alloc));
+
+    var child = try Registry.initChild(alloc, &base);
+    var session = try session_mod.Session.init(std.testing.allocator, .{ .io = std.testing.io, .registry = .{ .use = &child } });
+    defer session.deinit();
+    switch (try session.execute("clamp01 2")) {
+        .ok => |value| try std.testing.expectEqual(@as(i64, 1), (value orelse return error.TestExpectedValue).int),
+        .validation_err, .runtime_err => return error.TestUnexpectedResult,
+    }
 }

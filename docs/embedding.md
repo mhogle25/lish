@@ -86,7 +86,7 @@ pub fn runSession(allocator: std.mem.Allocator, io: std.Io) !void {
 
     var session = try lish.Session.init(allocator, .{
         .io = io,
-        .fragments = &.{ &lish.builtins.registerAll, &lish.stdlib.register },
+        .registry = .{ .build = &.{ &lish.builtins.registerAll, &lish.stdlib.register } },
         // LRU cache capacity for parsed expressions (default: 256, 0 disables it)
         .expression_cache_capacity = 512,
         .stdout = &stdout_writer.interface,
@@ -98,6 +98,38 @@ pub fn runSession(allocator: std.mem.Allocator, io: std.Io) !void {
     _ = try session.execute("+ 1 2");
 }
 ```
+
+A session either builds its own registry from fragments (`.registry = .{ .build = ... }`) or runs in one you pass (`.registry = .{ .use = &registry }`), such as a layer (see below). The resolution cache's size belongs to the registry: build it with `Registry.initCapacity` and pass it with `.use`.
+
+## Layers
+
+A registry can have a parent. A name it doesn't have is looked up in its parent, then in that one's parent, so a big shared vocabulary is built once, and each layer on top holds only its own names. A session or an `Env` can run in any layer.
+
+```zig
+const std = @import("std");
+const lish = @import("lish");
+
+pub fn runInLayers(allocator: std.mem.Allocator, io: std.Io, goblin_ops: lish.RegistryFragment) !void {
+    var base = lish.Registry.init(allocator);
+    defer base.deinit(allocator);
+    try lish.loadFragments(&base, allocator, &.{ &lish.builtins.registerAll, &lish.stdlib.register });
+    base.freeze();
+
+    var goblin = try lish.Registry.initChild(allocator, &base);
+    defer goblin.deinit(allocator);
+    try lish.loadFragments(&goblin, allocator, &.{goblin_ops});
+
+    var session = try lish.Session.init(allocator, .{ .io = io, .registry = .{ .use = &goblin } });
+    defer session.deinit();
+    _ = try session.execute("clamp01 2");
+}
+```
+
+- Freeze a registry before giving it children: `initChild` refuses an unfrozen parent with `error.ParentNotFrozen`. A frozen registry takes no new ops or macros (`error.RegistryFrozen`), so any number of children can share it.
+- A layer can't take a name that any layer above it has. It gets the same errors as a name repeated in one registry. Siblings never see each other, so two children of one base can each have their own `attack`.
+- A parent must outlive its children, and a registry passed with `.use` must outlive the session. `session.deinit` leaves it alone.
+- Running code updates its layer's memory of what each call resolved to, so two threads shouldn't run in the same layer at once. Give each thread its own child.
+- `operationIterator`, `macroIterator`, `operationCount` and `macroCount` cover a layer together with every layer above it.
 
 ## Loading Macros
 
@@ -151,7 +183,7 @@ zig build run -- -m macros/math.lishmacro
 
 ## The bundled stdlib
 
-lish ships a small standard-library macro file (`src/stdlib.lishmacro`) compiled into the binary. It's an optional fragment, like `random`: `builtins.registerAll` and `builtins.registerCore` register operations only, and an environment has the stdlib macros only if it adds `lish.stdlib.register` (to a session's `.fragments`, or called on a registry directly).
+lish ships a small standard-library macro file (`src/stdlib.lishmacro`) compiled into the binary. It's an optional fragment, like `random`: `builtins.registerAll` and `builtins.registerCore` register operations only, and an environment has the stdlib macros only if it adds `lish.stdlib.register` (to the fragments a session builds its registry from, or called on a registry directly).
 
 Registering the stdlib into a registry that already has it is refused like any repeated macro name. It's bundled text, so `lish.stdlib.register` panics with any problem instead of returning it: a problem there means lish itself, or the way it's being set up, is broken. Macro text compiled into your own program can be loaded the same way with `lish.loadMacroBundle(&registry, source)`. Its `source` must be known at compile time (a string literal, a constant, `@embedFile`), so a file read at runtime can't be passed; load those with `loadMacroModule` or `loadMacroPath`, which return their problems.
 
@@ -334,7 +366,7 @@ pub fn loadSettingsOp(args: lish.Args) lish.exec.ExecError!?lish.Value {
     var registry = lish.Registry.init(arena.allocator());
     lish.builtins.registerAll(&registry, arena.allocator()) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
-        error.OperationAlreadyDefined, error.NameIsMacro => return args.env.fail(.internal, "the settings environment could not be set up"),
+        else => return args.env.fail(.internal, "the settings environment could not be set up"),
     };
     var env = lish.Env{ .registry = &registry, .allocator = arena.allocator() };
 

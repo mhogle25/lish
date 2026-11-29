@@ -82,8 +82,8 @@ pub fn serializeOperations(writer: *std.Io.Writer, registry: *const Registry, al
     defer arena.deinit();
     const memory = arena.allocator();
 
-    const entries = try memory.alloc(OperationEntry, registry.operations.count());
-    var operations = registry.operations.iterator();
+    const entries = try memory.alloc(OperationEntry, registry.operationCount());
+    var operations = registry.operationIterator();
     var index: usize = 0;
     while (operations.next()) |operation| : (index += 1) {
         entries[index] = try operationEntry(memory, operation.key_ptr.*, operation.value_ptr.*);
@@ -97,8 +97,8 @@ pub fn serializeMacros(writer: *std.Io.Writer, registry: *const Registry, alloca
     defer arena.deinit();
     const memory = arena.allocator();
 
-    const entries = try memory.alloc(MacroEntry, registry.macros.count());
-    var macros = registry.macros.iterator();
+    const entries = try memory.alloc(MacroEntry, registry.macroCount());
+    var macros = registry.macroIterator();
     var index: usize = 0;
     while (macros.next()) |macro| : (index += 1) {
         var signature: std.Io.Writer.Allocating = .init(memory);
@@ -191,6 +191,34 @@ test "introspect: serializeOperations writes every op as JSON, sorted by name, w
     try std.testing.expectEqualStrings("number", items.get("type").?.string);
     try std.testing.expectEqualStrings("value", items.get("role").?.string);
     try std.testing.expectEqualStrings("variadic", items.get("arity").?.string);
+}
+
+test "introspect: a child's dumps include every op and macro up the chain" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var base = Registry.init(allocator);
+    try base.registerOperation(allocator, "alpha", Operation.fromFn(noopOp, .{ .signature = .{ .params = comptime &.{}, .returns = .none }, .description = "In the base." }));
+    _ = try process.loadMacroModule(&base, "double x | * :x 2 ;");
+    base.freeze();
+    var child = try Registry.initChild(allocator, &base);
+    try child.registerOperation(allocator, "beta", Operation.fromFn(noopOp, .{ .signature = .{ .params = comptime &.{}, .returns = .none }, .description = "In the child." }));
+    _ = try process.loadMacroModule(&child, "triple x | * :x 3 ;");
+
+    var operations_output: std.Io.Writer.Allocating = .init(allocator);
+    try serializeOperations(&operations_output.writer, &child, allocator);
+    const ops = (try std.json.parseFromSliceLeaky(std.json.Value, allocator, operations_output.written(), .{})).array.items;
+    try std.testing.expectEqual(@as(usize, 2), ops.len);
+    try std.testing.expectEqualStrings("alpha", ops[0].object.get("name").?.string);
+    try std.testing.expectEqualStrings("beta", ops[1].object.get("name").?.string);
+
+    var macros_output: std.Io.Writer.Allocating = .init(allocator);
+    try serializeMacros(&macros_output.writer, &child, allocator);
+    const macros = (try std.json.parseFromSliceLeaky(std.json.Value, allocator, macros_output.written(), .{})).array.items;
+    try std.testing.expectEqual(@as(usize, 2), macros.len);
+    try std.testing.expectEqualStrings("double", macros[0].object.get("name").?.string);
+    try std.testing.expectEqualStrings("triple", macros[1].object.get("name").?.string);
 }
 
 test "introspect: serializeMacros writes every macro's derived signature and docstring, sorted by name" {

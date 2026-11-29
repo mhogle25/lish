@@ -620,9 +620,11 @@ pub const GroupRegistrar = struct {
 /// evaluation pins at once (root + macros on the stack), so steady state evicts nothing.
 pub const DEFAULT_RESOLUTION_CAPACITY: usize = 256;
 
-pub const RegisterMacroError = Allocator.Error || error{ DuplicateParameterName, NameIsOperation, MacroAlreadyDefined };
+pub const RegisterMacroError = Allocator.Error || error{ DuplicateParameterName, NameIsOperation, MacroAlreadyDefined, RegistryFrozen };
 
-pub const RegisterOperationError = Allocator.Error || error{ OperationAlreadyDefined, NameIsMacro };
+pub const RegisterMacrosError = Allocator.Error || error{RegistryFrozen};
+
+pub const RegisterOperationError = Allocator.Error || error{ OperationAlreadyDefined, NameIsMacro, RegistryFrozen };
 
 pub const MacroRefusal = struct {
     macro: *const Macro,
@@ -645,6 +647,10 @@ pub const Registry = struct {
     resolution: cache.ResolutionCache,
     /// The name of the op whose registration was last refused; null until one is.
     refused_name: ?[]const u8 = null,
+    /// Where a name not found here is looked up next; it must outlive this registry.
+    parent: ?*const Registry = null,
+    /// A frozen registry takes no new names, and only a frozen one can have children.
+    frozen: bool = false,
 
     pub fn init(allocator: Allocator) Registry {
         return initCapacity(allocator, DEFAULT_RESOLUTION_CAPACITY);
@@ -657,7 +663,21 @@ pub const Registry = struct {
             .macro_arena = std.heap.ArenaAllocator.init(allocator),
             .resolution = cache.ResolutionCache.init(allocator, resolution_capacity),
             .refused_name = null,
+            .parent = null,
+            .frozen = false,
         };
+    }
+
+    pub fn initChild(allocator: Allocator, parent: *const Registry) error{ParentNotFrozen}!Registry {
+        if (!parent.frozen) return error.ParentNotFrozen;
+
+        var child = init(allocator);
+        child.parent = parent;
+        return child;
+    }
+
+    pub fn freeze(self: *Registry) void {
+        self.frozen = true;
     }
 
     // TODO: fine-grained, pin-safe invalidation (a `name -> units` reverse index) if ops ever load ops/macros during eval
@@ -670,25 +690,57 @@ pub const Registry = struct {
     }
 
     pub fn getOperation(self: *const Registry, id: []const u8) ?Operation {
-        return self.operations.get(id);
+        var layer: ?*const Registry = self;
+        while (layer) |current| : (layer = current.parent) {
+            if (current.operations.get(id)) |operation| return operation;
+        }
+        return null;
     }
 
     pub fn getMacro(self: *const Registry, id: []const u8) ?*const Macro {
-        return self.macros.get(id);
+        var layer: ?*const Registry = self;
+        while (layer) |current| : (layer = current.parent) {
+            if (current.macros.get(id)) |macro| return macro;
+        }
+        return null;
+    }
+
+    pub fn operationCount(self: *const Registry) usize {
+        var count: usize = 0;
+        var layer: ?*const Registry = self;
+        while (layer) |current| : (layer = current.parent) count += current.operations.count();
+        return count;
+    }
+
+    pub fn macroCount(self: *const Registry) usize {
+        var count: usize = 0;
+        var layer: ?*const Registry = self;
+        while (layer) |current| : (layer = current.parent) count += current.macros.count();
+        return count;
+    }
+
+    /// Every op this registry can call, its own and its ancestors'. Each name comes once.
+    pub fn operationIterator(self: *const Registry) OperationIterator {
+        return .{ .layer = self, .entries = self.operations.iterator() };
+    }
+
+    /// Every macro this registry can call, its own and its ancestors'. Each name comes once.
+    pub fn macroIterator(self: *const Registry) MacroIterator {
+        return .{ .layer = self, .entries = self.macros.iterator() };
     }
 
     pub fn registerOperation(self: *Registry, allocator: Allocator, id: []const u8, operation: Operation) RegisterOperationError!void {
-        if (self.macros.contains(id)) {
+        if (self.frozen) return error.RegistryFrozen;
+        if (self.getMacro(id) != null) {
             self.refused_name = id;
             return error.NameIsMacro;
         }
-
-        const entry = try self.operations.getOrPut(allocator, id);
-        if (entry.found_existing) {
+        if (self.getOperation(id) != null) {
             self.refused_name = id;
             return error.OperationAlreadyDefined;
         }
-        entry.value_ptr.* = operation;
+
+        try self.operations.put(allocator, id, operation);
         self.clearResolution();
     }
 
@@ -697,17 +749,19 @@ pub const Registry = struct {
     }
 
     pub fn registerMacro(self: *Registry, id: []const u8, macro: *const Macro) RegisterMacroError!void {
+        if (self.frozen) return error.RegistryFrozen;
         if (macro.hasRepeatedParameter()) return error.DuplicateParameterName;
-        if (self.operations.contains(id)) return error.NameIsOperation;
+        if (self.getOperation(id) != null) return error.NameIsOperation;
+        if (self.getMacro(id) != null) return error.MacroAlreadyDefined;
 
-        const entry = try self.macros.getOrPut(self.macroAllocator(), id);
-        if (entry.found_existing) return error.MacroAlreadyDefined;
-        entry.value_ptr.* = macro;
+        try self.macros.put(self.macroAllocator(), id, macro);
         self.clearResolution();
     }
 
     /// All of `macros` are registered, or none are.
-    pub fn registerMacros(self: *Registry, allocator: Allocator, macros: []const Macro) Allocator.Error!MacroGroupResult {
+    pub fn registerMacros(self: *Registry, allocator: Allocator, macros: []const Macro) RegisterMacrosError!MacroGroupResult {
+        if (self.frozen) return error.RegistryFrozen;
+
         var refusals: std.ArrayList(MacroRefusal) = .empty;
         errdefer {
             refusals.deinit(allocator);
@@ -718,6 +772,7 @@ pub const Registry = struct {
             self.registerMacro(macro.id, macro) catch |err| {
                 const reason: MacroRefusal.Reason = switch (err) {
                     error.OutOfMemory => return error.OutOfMemory,
+                    error.RegistryFrozen => return error.RegistryFrozen,
                     error.DuplicateParameterName => .repeated_parameter,
                     error.NameIsOperation => .name_is_operation,
                     error.MacroAlreadyDefined => .name_already_defined,
@@ -752,6 +807,28 @@ pub const Registry = struct {
         return null;
     }
 };
+
+pub const OperationIterator = LayeredIterator(Operation, "operations");
+pub const MacroIterator = LayeredIterator(*const Macro, "macros");
+
+/// Walks one of a registry's maps, then the same map in each parent in turn.
+fn LayeredIterator(comptime Definition: type, comptime map_name: []const u8) type {
+    return struct {
+        const Map = std.StringHashMapUnmanaged(Definition);
+
+        layer: *const Registry,
+        entries: Map.Iterator,
+
+        pub fn next(self: *@This()) ?Map.Entry {
+            while (true) {
+                if (self.entries.next()) |entry| return entry;
+                const parent = self.layer.parent orelse return null;
+                self.layer = parent;
+                self.entries = @field(parent, map_name).iterator();
+            }
+        }
+    };
+}
 
 // Runtime resource limits
 
@@ -1645,6 +1722,150 @@ test "registry: a group refused partway keeps what it registered before the refu
     try std.testing.expectEqualStrings("add", registry.refused_name.?);
     try std.testing.expect(registry.getOperation("fresh") != null);
     try std.testing.expect(registry.getOperation("never") == null);
+}
+
+fn frozenBaseWithAddAndTwice(alloc: Allocator) !Registry {
+    var base = try registryWithAddOp(alloc);
+    try base.registerMacro("twice", try makeTestMacro(alloc, "twice", &.{}));
+    base.freeze();
+    return base;
+}
+
+test "layers: a child finds its parent's ops and macros, and a parent never sees its child's" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var base = try frozenBaseWithAddAndTwice(alloc);
+
+    var child = try Registry.initChild(alloc, &base);
+    try child.registerOperation(alloc, "attack", testOperation("Only the child has it."));
+
+    try std.testing.expectEqualStrings("Test op: add two integers.", child.getOperation("add").?.description);
+    try std.testing.expectEqual(base.getMacro("twice"), child.getMacro("twice"));
+    try std.testing.expect(child.resolveId("attack") != null);
+    try std.testing.expect(base.getOperation("attack") == null);
+}
+
+test "layers: siblings each keep their own name, and a grandchild sees all three layers" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var base = try frozenBaseWithAddAndTwice(alloc);
+
+    var goblin = try Registry.initChild(alloc, &base);
+    var slime = try Registry.initChild(alloc, &base);
+    try goblin.registerOperation(alloc, "attack", testOperation("Goblin attack."));
+    try slime.registerOperation(alloc, "attack", testOperation("Slime attack."));
+    try std.testing.expectEqualStrings("Goblin attack.", goblin.getOperation("attack").?.description);
+    try std.testing.expectEqualStrings("Slime attack.", slime.getOperation("attack").?.description);
+
+    goblin.freeze();
+    var chief = try Registry.initChild(alloc, &goblin);
+    try chief.registerOperation(alloc, "rally", testOperation("Only the chief has it."));
+    try std.testing.expect(chief.getOperation("add") != null);
+    try std.testing.expect(chief.getMacro("twice") != null);
+    try std.testing.expectEqualStrings("Goblin attack.", chief.getOperation("attack").?.description);
+    try std.testing.expect(goblin.getOperation("rally") == null);
+}
+
+test "layers: a name from any layer above can't be taken, and the refused name is recorded" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var base = try frozenBaseWithAddAndTwice(alloc);
+    var child = try Registry.initChild(alloc, &base);
+
+    try std.testing.expectError(error.OperationAlreadyDefined, child.registerOperation(alloc, "add", testOperation("A second add.")));
+    try std.testing.expectEqualStrings("add", child.refused_name.?);
+    try std.testing.expectError(error.NameIsMacro, child.registerOperation(alloc, "twice", testOperation("An op named twice.")));
+    try std.testing.expectEqualStrings("twice", child.refused_name.?);
+    try std.testing.expectError(error.NameIsOperation, child.registerMacro("add", try makeTestMacro(alloc, "add", &.{})));
+    try std.testing.expectError(error.MacroAlreadyDefined, child.registerMacro("twice", try makeTestMacro(alloc, "twice", &.{})));
+
+    child.freeze();
+    var grandchild = try Registry.initChild(alloc, &child);
+    try std.testing.expectError(error.OperationAlreadyDefined, grandchild.registerOperation(alloc, "add", testOperation("A third add.")));
+    try std.testing.expectEqualStrings("Test op: add two integers.", grandchild.getOperation("add").?.description);
+}
+
+test "layers: a frozen registry takes no new names, and only a frozen one can have children" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var registry = try registryWithAddOp(alloc);
+    try std.testing.expectError(error.ParentNotFrozen, Registry.initChild(alloc, &registry));
+
+    registry.freeze();
+    try std.testing.expectError(error.RegistryFrozen, registry.registerOperation(alloc, "late", testOperation("Too late.")));
+    try std.testing.expectEqual(@as(?[]const u8, null), registry.refused_name);
+    try std.testing.expectError(error.RegistryFrozen, registry.registerMacro("late", try makeTestMacro(alloc, "late", &.{})));
+    const group = [_]Macro{(try makeTestMacro(alloc, "late", &.{})).*};
+    try std.testing.expectError(error.RegistryFrozen, registry.registerMacros(alloc, &group));
+    try std.testing.expect(registry.resolveId("late") == null);
+
+    _ = try Registry.initChild(alloc, &registry);
+}
+
+test "layers: a refused macro group leaves a frozen registry's remembered lookups alone" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    var registry = Registry.init(alloc);
+    _ = try registry.resolution.enter(42, 1);
+    registry.resolution.unpin(42);
+    registry.freeze();
+
+    const group = [_]Macro{(try makeTestMacro(alloc, "late", &.{})).*};
+    try std.testing.expectError(error.RegistryFrozen, registry.registerMacros(alloc, &group));
+    try std.testing.expectEqual(@as(u32, 1), registry.resolution.map.count());
+}
+
+test "layers: listing a child gives every name up the chain exactly once" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var base = try frozenBaseWithAddAndTwice(alloc);
+
+    var child = try Registry.initChild(alloc, &base);
+    try child.registerOperation(alloc, "attack", testOperation("Only the child has it."));
+    try child.registerMacro("volley", try makeTestMacro(alloc, "volley", &.{}));
+
+    try std.testing.expectEqual(@as(usize, 2), child.operationCount());
+    try std.testing.expectEqual(@as(usize, 2), child.macroCount());
+    try expectListed(alloc, child.operationIterator(), &.{ "add", "attack" });
+    try expectListed(alloc, child.macroIterator(), &.{ "twice", "volley" });
+
+    const empty = try Registry.initChild(alloc, &base);
+    try expectListed(alloc, empty.operationIterator(), &.{"add"});
+    try expectListed(alloc, base.operationIterator(), &.{"add"});
+}
+
+/// `iterator` is an `OperationIterator` or a `MacroIterator`.
+fn expectListed(alloc: Allocator, iterator: anytype, expected: []const []const u8) !void {
+    var entries = iterator;
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    while (entries.next()) |entry| {
+        const result = try seen.getOrPut(alloc, entry.key_ptr.*);
+        try std.testing.expect(!result.found_existing);
+    }
+    try std.testing.expectEqual(expected.len, seen.count());
+    for (expected) |name| try std.testing.expect(seen.contains(name));
+}
+
+test "layers: freeing a child leaves its parent whole" {
+    const allocator = std.testing.allocator;
+    var base = Registry.init(allocator);
+    defer base.deinit(allocator);
+    try base.registerOperation(allocator, "add", testOperation("The base's add."));
+    base.freeze();
+
+    var child = try Registry.initChild(allocator, &base);
+    try child.registerOperation(allocator, "attack", testOperation("The child's attack."));
+    child.deinit(allocator);
+
+    try std.testing.expectEqualStrings("The base's add.", base.getOperation("add").?.description);
+    try std.testing.expectEqual(@as(usize, 1), base.operationCount());
 }
 
 test "registry: registerMacros registers a whole group, or none of it" {

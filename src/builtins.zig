@@ -86,12 +86,12 @@ test "builtins: registerCore and registerAll register operations and no stdlib m
     try registerCore(&core, alloc);
     try std.testing.expect(core.getOperation("+") != null);
     try std.testing.expect(core.getOperation("say") == null);
-    try std.testing.expectEqual(@as(usize, 0), core.macros.count());
+    try std.testing.expectEqual(@as(usize, 0), core.macroCount());
 
     var all = Registry.init(alloc);
     try registerAll(&all, alloc);
     try std.testing.expect(all.getOperation("say") != null);
-    try std.testing.expectEqual(@as(usize, 0), all.macros.count());
+    try std.testing.expectEqual(@as(usize, 0), all.macroCount());
 
     try stdlib.register(&all, alloc);
     try std.testing.expect(all.getMacro("clamp") != null);
@@ -100,7 +100,7 @@ test "builtins: registerCore and registerAll register operations and no stdlib m
 test "builtins: one public group works as a session's only fragment" {
     var session = try session_mod.Session.init(std.testing.allocator, .{
         .io = std.testing.io,
-        .fragments = &.{&arithmetic.register},
+        .registry = .{ .build = &.{&arithmetic.register} },
     });
     defer session.deinit();
 

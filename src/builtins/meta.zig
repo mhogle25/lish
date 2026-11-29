@@ -62,17 +62,17 @@ fn opsOp(args: Args) ExecError!?Value {
     const registry = args.env.registry;
 
     var names = std.ArrayList(?Value).empty;
-    try names.ensureTotalCapacity(alloc, registry.operations.count() + registry.macros.count());
+    try names.ensureTotalCapacity(alloc, registry.operationCount() + registry.macroCount());
 
-    var op_iter = registry.operations.keyIterator();
-    while (op_iter.next()) |key| {
-        const owned = try alloc.dupe(u8, key.*);
+    var operations = registry.operationIterator();
+    while (operations.next()) |entry| {
+        const owned = try alloc.dupe(u8, entry.key_ptr.*);
         names.appendAssumeCapacity(.{ .string = owned });
     }
 
-    var macro_iter = registry.macros.keyIterator();
-    while (macro_iter.next()) |key| {
-        const owned = try alloc.dupe(u8, key.*);
+    var macros = registry.macroIterator();
+    while (macros.next()) |entry| {
+        const owned = try alloc.dupe(u8, entry.key_ptr.*);
         names.appendAssumeCapacity(.{ .string = owned });
     }
 
@@ -80,6 +80,39 @@ fn opsOp(args: Args) ExecError!?Value {
 }
 
 const testing = @import("testing.zig");
+const builtins = @import("../builtins.zig");
+const process = @import("../process.zig");
+
+fn attackOp(_: Args) ExecError!?Value {
+    return null;
+}
+
+test "ops: in a child, lists every name up the chain exactly once" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    var base = Registry.init(alloc);
+    try builtins.registerAll(&base, alloc);
+    base.freeze();
+    var child = try Registry.initChild(alloc, &base);
+    try child.registerOperation(alloc, "attack", Operation.fromFn(attackOp, .{ .signature = .{ .params = &.{}, .returns = .none }, .description = "Only the child has it." }));
+
+    var env = exec.Env{ .registry = &child, .allocator = alloc };
+    const names = switch (try process.processRaw(&env, "ops", null)) {
+        .ok => |value| (value orelse return error.TestExpectedValue).list,
+        .validation_err, .runtime_err => return error.TestUnexpectedResult,
+    };
+    try std.testing.expectEqual(base.operationCount() + 1, names.len);
+
+    var seen: std.StringHashMapUnmanaged(void) = .empty;
+    for (names) |name| {
+        const result = try seen.getOrPut(alloc, (name orelse return error.TestExpectedValue).string);
+        try std.testing.expect(!result.found_existing);
+    }
+    try std.testing.expect(seen.contains("attack"));
+    try std.testing.expect(seen.contains("+"));
+}
 
 test "known: built-in op" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
@@ -165,8 +198,6 @@ test "ops: includes registered macros" {
 
     const parser = @import("../parser.zig");
     const validation = @import("../validation.zig");
-    const process = @import("../process.zig");
-    const builtins = @import("../builtins.zig");
 
     var registry = Registry.init(alloc);
     builtins.registerAll(&registry, alloc) catch return error.OutOfMemory;
@@ -194,8 +225,6 @@ test "known: registered macro" {
 
     const parser = @import("../parser.zig");
     const validation = @import("../validation.zig");
-    const process = @import("../process.zig");
-    const builtins = @import("../builtins.zig");
 
     var registry = Registry.init(alloc);
     builtins.registerAll(&registry, alloc) catch return error.OutOfMemory;
