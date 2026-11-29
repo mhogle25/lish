@@ -24,145 +24,122 @@ const val = @import("value.zig");
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Param = exec.Param;
-const Macro = exec.Macro;
 const LishType = val.LishType;
 const Allocator = std.mem.Allocator;
 
-const Entry = struct {
+const JSON_OPTIONS: std.json.Stringify.Options = .{ .whitespace = .indent_2, .emit_null_optional_fields = false };
+
+const OperationEntry = struct {
     name: []const u8,
-    op: Operation,
+    category: ?[]const u8,
+    signature: []const u8,
+    description: []const u8,
+    returns: TypeEntry,
+    binding_pairs: ?bool,
+    params: []const ParamEntry,
 };
 
-fn lessByName(_: void, a: Entry, b: Entry) bool {
-    return std.mem.order(u8, a.name, b.name) == .lt;
-}
+const ParamEntry = struct {
+    name: []const u8,
+    type: TypeEntry,
+    role: Param.Role,
+    arity: Param.Arity,
+};
 
 const MacroEntry = struct {
     name: []const u8,
-    macro: *const Macro,
+    signature: []const u8,
+    description: []const u8,
 };
 
-fn macroLessByName(_: void, a: MacroEntry, b: MacroEntry) bool {
-    return std.mem.order(u8, a.name, b.name) == .lt;
-}
+/// A plain type is written as its name; `literal` and `one_of` as objects.
+const TypeEntry = struct {
+    lish_type: LishType,
 
-fn writeParams(writer: *std.Io.Writer, params: []const Param) !void {
-    try writer.writeAll(", \"params\": [");
-    for (params, 0..) |param, i| {
-        try writer.writeAll(if (i == 0) " { \"name\": " else ", { \"name\": ");
-        try writeJsonString(writer, param.name);
-        try writer.writeAll(", \"type\": ");
-        try writeType(writer, param.type);
-        try writer.writeAll(", \"role\": ");
-        try writeJsonString(writer, @tagName(param.role));
-        try writer.writeAll(", \"arity\": ");
-        try writeJsonString(writer, @tagName(param.arity));
-        try writer.writeAll(" }");
-    }
-    try writer.writeAll(if (params.len == 0) "]" else " ]");
-}
-
-fn writeJsonString(writer: *std.Io.Writer, text: []const u8) !void {
-    try writer.writeByte('"');
-    for (text) |c| switch (c) {
-        '"' => try writer.writeAll("\\\""),
-        '\\' => try writer.writeAll("\\\\"),
-        '\n' => try writer.writeAll("\\n"),
-        '\t' => try writer.writeAll("\\t"),
-        '\r' => try writer.writeAll("\\r"),
-        else => try writer.writeByte(c),
-    };
-    try writer.writeByte('"');
-}
-
-fn writeType(writer: *std.Io.Writer, lish_type: LishType) !void {
-    switch (lish_type) {
-        .literal => |text| {
-            try writer.writeAll("{ \"literal\": ");
-            try writeJsonString(writer, text);
-            try writer.writeAll(" }");
-        },
-        .one_of => |members| {
-            try writer.writeAll("{ \"one_of\": [");
-            for (members, 0..) |member, i| {
-                try writer.writeAll(if (i == 0) " " else ", ");
-                try writeType(writer, member);
-            }
-            try writer.writeAll(" ] }");
-        },
-        else => try writeJsonString(writer, @tagName(lish_type)),
-    }
-}
-
-pub fn serializeOperations(
-    writer: *std.Io.Writer,
-    registry: *const Registry,
-    allocator: Allocator,
-) !void {
-    var entries: std.ArrayList(Entry) = .empty;
-    defer entries.deinit(allocator);
-
-    var it = registry.operations.iterator();
-    while (it.next()) |op| {
-        try entries.append(allocator, .{ .name = op.key_ptr.*, .op = op.value_ptr.* });
-    }
-    std.mem.sort(Entry, entries.items, {}, lessByName);
-
-    try writer.writeAll("[\n");
-    for (entries.items, 0..) |entry, i| {
-        try writer.writeAll("    { \"name\": ");
-        try writeJsonString(writer, entry.name);
-        if (entry.op.category) |category| {
-            try writer.writeAll(", \"category\": ");
-            try writeJsonString(writer, category);
+    pub fn jsonStringify(self: TypeEntry, writer: *std.json.Stringify) std.json.Stringify.Error!void {
+        switch (self.lish_type) {
+            .literal => |text| {
+                try writer.beginObject();
+                try writer.objectField("literal");
+                try writer.write(text);
+                try writer.endObject();
+            },
+            .one_of => |members| {
+                try writer.beginObject();
+                try writer.objectField("one_of");
+                try writer.beginArray();
+                for (members) |member| try writer.write(TypeEntry{ .lish_type = member });
+                try writer.endArray();
+                try writer.endObject();
+            },
+            else => try writer.write(@tagName(self.lish_type)),
         }
-        try writer.writeAll(", \"signature\": ");
-        var sig_buf: [512]u8 = undefined;
-        var sig_writer = std.Io.Writer.fixed(&sig_buf);
-        try entry.op.signature.render(&sig_writer, entry.name);
-        try writeJsonString(writer, sig_writer.buffered());
-        try writer.writeAll(", \"description\": ");
-        try writeJsonString(writer, entry.op.description);
-        try writer.writeAll(", \"returns\": ");
-        try writeType(writer, entry.op.signature.returns);
-        if (entry.op.signature.binding_pairs) try writer.writeAll(", \"binding_pairs\": true");
-        try writeParams(writer, entry.op.signature.params);
-        try writer.writeAll(if (i + 1 < entries.items.len) " },\n" else " }\n");
     }
-    try writer.writeAll("]\n");
+};
+
+pub fn serializeOperations(writer: *std.Io.Writer, registry: *const Registry, allocator: Allocator) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+
+    const entries = try memory.alloc(OperationEntry, registry.operations.count());
+    var operations = registry.operations.iterator();
+    var index: usize = 0;
+    while (operations.next()) |operation| : (index += 1) {
+        entries[index] = try operationEntry(memory, operation.key_ptr.*, operation.value_ptr.*);
+    }
+    std.mem.sort(OperationEntry, entries, {}, operationLessThan);
+    try writeJson(writer, entries);
 }
 
-pub fn serializeMacros(
-    writer: *std.Io.Writer,
-    registry: *const Registry,
-    allocator: Allocator,
-) !void {
-    var entries: std.ArrayList(MacroEntry) = .empty;
-    defer entries.deinit(allocator);
+pub fn serializeMacros(writer: *std.Io.Writer, registry: *const Registry, allocator: Allocator) !void {
+    var arena = std.heap.ArenaAllocator.init(allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
 
-    var it = registry.macros.iterator();
-    while (it.next()) |entry| {
-        try entries.append(allocator, .{ .name = entry.key_ptr.*, .macro = entry.value_ptr.* });
+    const entries = try memory.alloc(MacroEntry, registry.macros.count());
+    var macros = registry.macros.iterator();
+    var index: usize = 0;
+    while (macros.next()) |macro| : (index += 1) {
+        var signature: std.Io.Writer.Allocating = .init(memory);
+        try macro.value_ptr.*.writeSignature(&signature.writer);
+        entries[index] = .{ .name = macro.key_ptr.*, .signature = signature.written(), .description = macro.value_ptr.*.description };
     }
-    std.mem.sort(MacroEntry, entries.items, {}, macroLessByName);
+    std.mem.sort(MacroEntry, entries, {}, macroLessThan);
+    try writeJson(writer, entries);
+}
 
-    var signature: std.Io.Writer.Allocating = .init(allocator);
-    defer signature.deinit();
+fn operationEntry(memory: Allocator, name: []const u8, operation: Operation) !OperationEntry {
+    var signature: std.Io.Writer.Allocating = .init(memory);
+    try operation.signature.render(&signature.writer, name);
 
-    try writer.writeAll("[\n");
-    for (entries.items, 0..) |entry, i| {
-        signature.clearRetainingCapacity();
-        try entry.macro.writeSignature(&signature.writer);
-
-        try writer.writeAll("    { \"name\": ");
-        try writeJsonString(writer, entry.name);
-        try writer.writeAll(", \"signature\": ");
-        try writeJsonString(writer, signature.written());
-        try writer.writeAll(", \"description\": ");
-        try writeJsonString(writer, entry.macro.description);
-        try writer.writeAll(if (i + 1 < entries.items.len) " },\n" else " }\n");
+    const params = try memory.alloc(ParamEntry, operation.signature.params.len);
+    for (operation.signature.params, params) |param, *entry| {
+        entry.* = .{ .name = param.name, .type = .{ .lish_type = param.type }, .role = param.role, .arity = param.arity };
     }
-    try writer.writeAll("]\n");
+
+    return .{
+        .name = name,
+        .category = operation.category,
+        .signature = signature.written(),
+        .description = operation.description,
+        .returns = .{ .lish_type = operation.signature.returns },
+        .binding_pairs = if (operation.signature.binding_pairs) true else null,
+        .params = params,
+    };
+}
+
+fn writeJson(writer: *std.Io.Writer, value: anytype) !void {
+    try std.json.Stringify.value(value, JSON_OPTIONS, writer);
+    try writer.writeByte('\n');
+}
+
+fn operationLessThan(_: void, left: OperationEntry, right: OperationEntry) bool {
+    return std.mem.order(u8, left.name, right.name) == .lt;
+}
+
+fn macroLessThan(_: void, left: MacroEntry, right: MacroEntry) bool {
+    return std.mem.order(u8, left.name, right.name) == .lt;
 }
 
 const process = @import("process.zig");
@@ -237,4 +214,39 @@ test "introspect: serializeMacros writes every macro's derived signature and doc
     try std.testing.expectEqualStrings("run-it", run_it.get("name").?.string);
     try std.testing.expectEqualStrings("", run_it.get("description").?.string);
     try std.testing.expectEqualStrings("run-it ~body", run_it.get("signature").?.string);
+}
+
+const LONG_PARAMETER_NAME = "a_parameter_name_long_enough_that_forty_of_them_pass_512_bytes";
+
+fn manyLongParams() [40]Param {
+    var params: [40]Param = undefined;
+    for (&params) |*param| param.* = .{ .name = LONG_PARAMETER_NAME };
+    return params;
+}
+
+const many_long_params = manyLongParams();
+
+test "introspect: control characters in a description come back exactly, and a long signature is written in full" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var registry = Registry.init(allocator);
+    try registry.registerOperation(allocator, "control-chars", Operation.fromFn(noopOp, .{
+        .signature = .{ .params = comptime &.{}, .returns = .none },
+        .description = "form feed \x0c backspace \x08 start of heading \x01 end",
+    }));
+    try registry.registerOperation(allocator, "long-signature", Operation.fromFn(noopOp, .{
+        .signature = .{ .params = &many_long_params, .returns = .none },
+        .description = "Forty long parameters.",
+    }));
+
+    var output: std.Io.Writer.Allocating = .init(allocator);
+    try serializeOperations(&output.writer, &registry, allocator);
+    const ops = (try std.json.parseFromSliceLeaky(std.json.Value, allocator, output.written(), .{})).array.items;
+
+    try std.testing.expectEqualStrings("form feed \x0c backspace \x08 start of heading \x01 end", ops[0].object.get("description").?.string);
+    const signature = ops[1].object.get("signature").?.string;
+    try std.testing.expect(signature.len > 512);
+    try std.testing.expectEqual(@as(usize, 40), std.mem.count(u8, signature, LONG_PARAMETER_NAME));
 }
