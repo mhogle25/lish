@@ -459,6 +459,7 @@ fn sortbyOp(args: Args) ExecError!?Value {
     const keys = try alloc.alloc(?Value, list.len);
     const item_entry = try sort_scope.getOrPut(alloc, name);
     for (list, 0..) |item, i| {
+        try args.env.spendFuel();
         item_entry.* = .{ .value = item };
         keys[i] = try body.proc(args.env, &sort_scope);
     }
@@ -489,6 +490,10 @@ const SortWithContext = struct {
 
 fn sortwithLessThan(ctx: *SortWithContext, left: ?Value, right: ?Value) bool {
     if (ctx.sticky_err != null) return false;
+    ctx.env.spendFuel() catch |err| {
+        ctx.sticky_err = err;
+        return false;
+    };
 
     ctx.a_entry.* = .{ .value = left };
     ctx.b_entry.* = .{ .value = right };
@@ -555,7 +560,10 @@ fn fillbyOp(args: Args) ExecError!?Value {
 
         try helpers.checkListLength(args.env, @intCast(n));
         const items = try alloc.alloc(?Value, @intCast(n));
-        for (items) |*slot| slot.* = try args.at(1).get();
+        for (items) |*slot| {
+            try args.env.spendFuel();
+            slot.* = try args.at(1).get();
+        }
         return .{ .list = items };
     }
 
@@ -575,6 +583,7 @@ fn fillbyOp(args: Args) ExecError!?Value {
     const items = try alloc.alloc(?Value, @intCast(n));
     const index_entry = try iter_scope.getOrPut(alloc, name);
     for (items, 0..) |*slot, idx| {
+        try args.env.spendFuel();
         index_entry.* = .{ .value = .{ .int = @intCast(idx) } };
         slot.* = try body.proc(args.env, &iter_scope);
     }

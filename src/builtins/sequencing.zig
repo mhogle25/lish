@@ -49,7 +49,10 @@ fn loopOp(args: Args) ExecError!?Value {
         const n = try args.at(0).resolveInt(LOOP_ID);
         if (n < 0) return args.env.fail(.invalid_argument, "'" ++ LOOP_ID ++ "' count cannot be negative");
         var i: i64 = 0;
-        while (i < n) : (i += 1) _ = try args.at(1).get();
+        while (i < n) : (i += 1) {
+            try args.env.spendFuel();
+            _ = try args.at(1).get();
+        }
         return null;
     }
 
@@ -67,6 +70,7 @@ fn loopOp(args: Args) ExecError!?Value {
     const index_entry = try iter_scope.getOrPut(args.env.allocator, name);
     var i: i64 = 0;
     while (i < n) : (i += 1) {
+        try args.env.spendFuel();
         index_entry.* = .{ .value = .{ .int = i } };
         _ = try body.proc(args.env, &iter_scope);
     }
@@ -76,6 +80,7 @@ fn loopOp(args: Args) ExecError!?Value {
 fn whileOp(args: Args) ExecError!?Value {
     try args.expectCount(WHILE_ID, 2);
     while ((try args.at(0).get()) != null) {
+        try args.env.spendFuel();
         _ = try args.at(1).get();
     }
     return null;

@@ -207,3 +207,42 @@ test "builtins: every op's argument errors name the op it was registered under" 
 fn nameLessThan(_: void, left: []const u8, right: []const u8) bool {
     return std.mem.lessThan(u8, left, right);
 }
+
+fn expectFuelRunsOut(env: *exec.Env, call: []const u8, fuel: usize) !void {
+    env.runtime_error = null;
+    env.call_depth = 0;
+    env.fuel_remaining = fuel;
+    switch (try process.processRaw(env, call, null)) {
+        .runtime_err => |problem| {
+            if (problem.category != .fuel_exhausted) std.debug.print("'{s}' failed differently: {s}\n", .{ call, problem.message });
+            try std.testing.expectEqual(exec.ErrorCategory.fuel_exhausted, problem.category);
+        },
+        .ok, .validation_err => {
+            std.debug.print("'{s}' finished within {d} fuel\n", .{ call, fuel });
+            return error.TestFuelDidNotRunOut;
+        },
+    }
+}
+
+test "builtins: every turn of a built-in loop spends fuel, even when its body is a plain value" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    var registry = Registry.init(alloc);
+    try registerAll(&registry, alloc);
+    var env = exec.Env{ .registry = &registry, .allocator = alloc };
+
+    const plain_bodies = [_][]const u8{
+        "while 1 1",                     "loop 1000 1",               "loop i 1000 1",
+        "map x (range 1 1000) 1",        "for x (range 1 1000) 1",    "filter x (range 1 1000) 1",
+        "reduce a 0 x (range 1 1000) 1", "fold a 0 i 1000 1",         "all x (range 1 1000) 1",
+        "count x (range 1 1000) 1",      "sortby x (range 1 1000) 1", "sortwith a b (range 1 1000) 1",
+        "fillby 1000 1",                 "fillby i 1000 1",
+    };
+    for (plain_bodies) |call| try expectFuelRunsOut(&env, call, 500);
+
+    // Their bodies must be false to keep looping, and $none is itself a call: 1,000 turns
+    // fit in 1,500 fuel only if the turns themselves are free.
+    for ([_][]const u8{ "any x (range 1 1000) $none", "findby x (range 1 1000) $none" }) |call| try expectFuelRunsOut(&env, call, 1500);
+}

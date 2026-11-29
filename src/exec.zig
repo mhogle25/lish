@@ -851,7 +851,7 @@ pub const Bounds = struct {
     /// macro recursion before it overflows the Zig stack.
     max_call_depth: usize = 1024,
 
-    /// Maximum total `processExpression` calls per top-level evaluation.
+    /// Maximum fuel per top-level evaluation (see `Env.spendFuel`).
     /// Null = unlimited. The host resets this counter before each execute.
     fuel: ?usize = null,
 
@@ -1008,10 +1008,7 @@ pub const Env = struct {
             return self.failFmt(.recursion_depth_exceeded, "Recursion depth exceeded (max {d})", .{self.bounds.max_call_depth});
         }
 
-        if (self.fuel_remaining) |*fuel| {
-            if (fuel.* == 0) return self.fail(.fuel_exhausted, "Fuel exhausted");
-            fuel.* -= 1;
-        }
+        try self.spendFuel();
 
         if (self.bounds.max_eval_bytes) |limit| {
             if (self.eval_bytes_used > limit) {
@@ -1047,6 +1044,14 @@ pub const Env = struct {
             .op => |operation| operation.call(.{ .items = arg_thunks, .env = self, .scope = scope }),
             .macro => |macro| macro.run(arg_thunks, self, scope),
         };
+    }
+
+    /// One unit per evaluated expression and per turn of a built-in loop that runs a body.
+    pub fn spendFuel(self: *Env) error{RuntimeError}!void {
+        if (self.fuel_remaining) |*fuel| {
+            if (fuel.* == 0) return self.fail(.fuel_exhausted, "Fuel exhausted");
+            fuel.* -= 1;
+        }
     }
 
     pub fn fail(self: *Env, category: ErrorCategory, message: []const u8) error{RuntimeError} {

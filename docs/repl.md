@@ -71,7 +71,7 @@ File extensions used by lish:
 | `history-size`      | `1024`  | Maximum number of entries retained in REPL history. |
 | `macros`            | n/a     | Load `.lishmacro` macros from the given path. Accepts a single `.lishmacro` file or a directory (all `.lishmacro` files in the directory are loaded). A leading `~/` means your home folder. May be called multiple times. |
 | `max-call-depth`    | `1024`  | Maximum recursion depth (`processExpression` nesting). Prevents Zig stack overflow from runaway macros. Positive integer required. |
-| `fuel`              | `$off`  | Maximum total expression evaluations per top-level execute. Halts long-running scripts with a fuel-exhausted error. Positive integer to enable, `$off` for unlimited. |
+| `fuel`              | `$off`  | Maximum expression evaluations plus loop turns per top-level execute. Halts long-running scripts with a fuel-exhausted error. Positive integer to enable, `$off` for unlimited. |
 | `max-list-length`   | `$off`  | Maximum element count for any list constructed at runtime (`range`, `fill`, `map`, `filter`, etc.). Positive integer to enable, `$off` for unlimited. |
 | `max-string-length` | `$off`  | Maximum byte length for any string constructed at runtime (`concat`, `join`, `format`, `replace`). Positive integer to enable, `$off` for unlimited. |
 | `max-eval-bytes`    | `$off`  | Maximum total bytes one evaluation may allocate. Halts runaway allocation with a memory-exhausted error instead of growing until the OS kills the process. Positive integer to enable, `$off` for unlimited. |

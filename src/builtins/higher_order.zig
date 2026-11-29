@@ -88,6 +88,7 @@ fn mapOp(args: Args) ExecError!?Value {
     const results = try args.env.allocator.alloc(?Value, list.len);
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
     for (list, 0..) |item, i| {
+        try args.env.spendFuel();
         item_entry.* = .{ .value = item };
         results[i] = try body.proc(args.env, &iter_scope);
     }
@@ -109,6 +110,7 @@ fn forOp(args: Args) ExecError!?Value {
 
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
+        try args.env.spendFuel();
         item_entry.* = .{ .value = item };
         _ = try body.proc(args.env, &iter_scope);
     }
@@ -131,6 +133,7 @@ fn filterOp(args: Args) ExecError!?Value {
     var results = std.ArrayList(?Value).empty;
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
+        try args.env.spendFuel();
         item_entry.* = .{ .value = item };
         const result = try predicate.proc(args.env, &iter_scope);
         if (result != null) {
@@ -164,6 +167,7 @@ fn reduceOp(args: Args) ExecError!?Value {
     const item_entry = try iter_scope.getOrPut(args.env.allocator, item_name);
 
     for (list) |item| {
+        try args.env.spendFuel();
         acc_entry.* = .{ .value = accumulator };
         item_entry.* = .{ .value = item };
         accumulator = try body.proc(args.env, &iter_scope);
@@ -195,6 +199,7 @@ fn foldOp(args: Args) ExecError!?Value {
 
     var i: i64 = 0;
     while (i < n) : (i += 1) {
+        try args.env.spendFuel();
         acc_entry.* = .{ .value = accumulator };
         item_entry.* = .{ .value = .{ .int = i } };
         accumulator = try body.proc(args.env, &iter_scope);
@@ -217,6 +222,7 @@ fn anyOp(args: Args) ExecError!?Value {
 
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
+        try args.env.spendFuel();
         item_entry.* = .{ .value = item };
         const result = try predicate.proc(args.env, &iter_scope);
         if (result != null) return val.some();
@@ -239,6 +245,7 @@ fn allOp(args: Args) ExecError!?Value {
 
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
+        try args.env.spendFuel();
         item_entry.* = .{ .value = item };
         const result = try predicate.proc(args.env, &iter_scope);
         if (result == null) return null;
@@ -262,6 +269,7 @@ fn countOp(args: Args) ExecError!?Value {
     var tally: i64 = 0;
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
+        try args.env.spendFuel();
         item_entry.* = .{ .value = item };
         const result = try predicate.proc(args.env, &iter_scope);
         if (result != null) tally += 1;
@@ -283,6 +291,7 @@ fn findbyOp(args: Args) ExecError!?Value {
 
     const item_entry = try find_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
+        try args.env.spendFuel();
         item_entry.* = .{ .value = item };
         const matched = try args.items[2].proc(args.env, &find_scope);
         if (matched != null) return item;
