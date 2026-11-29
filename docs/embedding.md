@@ -191,6 +191,8 @@ The raw source is also exposed as `lish.stdlib.SOURCE` for consumers that want t
 
 The operations come in public groups (`lish.builtins.arithmetic`, `lish.builtins.strings`, and so on, one per category), each with a `register` function shaped like a fragment, so an environment can include only the groups it wants. `registerCore` is every group except `output` (`say` and `error`), and `registerAll` adds `output`.
 
+`lish.on_off` is one more optional fragment: the macros `on` and `off`, so a config file someone edits can say `(highlight $off)` instead of `(highlight $none)`. lish's REPL config adds it. Scripts use `$some` and `$none`, so they don't need it.
+
 ## Building AST Programmatically
 
 `AstBuilder` provides a fluent API for constructing lish expressions and macro definitions from Zig code, without parsing source text.

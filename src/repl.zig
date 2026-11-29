@@ -3,6 +3,7 @@ const exec_mod = @import("exec.zig");
 const value_mod = @import("value.zig");
 const builtins_mod = @import("builtins.zig");
 const stdlib_mod = @import("stdlib.zig");
+const on_off_mod = @import("on_off.zig");
 const process_mod = @import("process.zig");
 const session_mod = @import("session.zig");
 const line_editor_mod = @import("line_editor.zig");
@@ -342,10 +343,7 @@ pub fn registerConfigOps(registry: *exec_mod.Registry, config: *ReplConfig, allo
         .description = "REPL config: the input prompt string.",
     }));
 
-    try process_mod.loadMacroBundle(registry,
-        \\on | some ;
-        \\off | none ;
-    );
+    try on_off_mod.register(registry, allocator);
 }
 
 pub const ConfigLoad = union(enum) {

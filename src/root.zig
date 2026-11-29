@@ -27,6 +27,7 @@ pub const process = @import("process.zig");
 pub const session = @import("session.zig");
 pub const random = @import("random.zig");
 pub const stdlib = @import("stdlib.zig");
+pub const on_off = @import("on_off.zig");
 pub const serializer = @import("serializer.zig");
 pub const diagnostics = @import("diagnostics.zig");
 pub const ast_builder = @import("ast_builder.zig");
@@ -106,6 +107,7 @@ test {
     _ = highlight;
     _ = repl;
     _ = stdlib;
+    _ = on_off;
     _ = @import("stdlib_test.zig");
     _ = @import("boundary_test.zig");
 }
