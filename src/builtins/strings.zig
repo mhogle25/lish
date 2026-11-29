@@ -15,7 +15,7 @@ const string_param = [_]Param{.{ .name = "string", .type = .string }};
 const pattern_target = [_]Param{ .{ .name = "pattern", .type = .string }, .{ .name = "target", .type = .string } };
 const needle_haystack = [_]Param{ .{ .name = "needle" }, .{ .name = "haystack", .type = .collection } };
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "strings");
 
     // String

@@ -13,7 +13,7 @@ const Allocator = std.mem.Allocator;
 
 const x_param = [_]Param{.{ .name = "x" }};
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "types");
 
     try g.register("type", Operation.fromFn(typeOp, .{

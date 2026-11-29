@@ -13,7 +13,7 @@ const Allocator = std.mem.Allocator;
 
 const x_y = [_]Param{ .{ .name = "x", .type = .number }, .{ .name = "y", .type = .number } };
 
-pub fn registerAll(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn registerAll(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "random");
     try g.register("?", Operation.fromFn(randInclusiveOp, .{
         .signature = .{ .params = &x_y, .returns = .number },

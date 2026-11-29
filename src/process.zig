@@ -73,7 +73,7 @@ pub const MacroPathResult = struct {
 
 /// A function that registers operations into a Registry.
 /// Allows modular operation registration.
-pub const RegistryFragment = *const fn (*Registry, Allocator) Allocator.Error!void;
+pub const RegistryFragment = *const fn (*Registry, Allocator) exec_mod.RegisterOperationError!void;
 
 pub fn processRaw(
     env: *Env,
@@ -205,7 +205,7 @@ pub fn loadFragments(
     registry: *Registry,
     allocator: Allocator,
     fragments: []const RegistryFragment,
-) Allocator.Error!void {
+) exec_mod.RegisterOperationError!void {
     for (fragments) |fragment| {
         try fragment(registry, allocator);
     }

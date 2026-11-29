@@ -20,7 +20,7 @@ const ab_variadic = [_]Param{ .{ .name = "a", .type = .number }, .{ .name = "b",
 const x_param = [_]Param{.{ .name = "x", .type = .number }};
 const n_param = [_]Param{.{ .name = "n", .type = .int }};
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "math");
     try g.register(MIN_ID, Operation.fromFn(minOp, .{
         .signature = .{ .params = &ab_variadic, .returns = .number },

@@ -12,7 +12,7 @@ const Param = exec.Param;
 
 const ab_variadic = [_]Param{ .{ .name = "a" }, .{ .name = "b", .arity = .variadic } };
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "logic");
     try g.register("and", Operation.fromFn(andOp, .{
         .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = &.{ .any, .none } } },

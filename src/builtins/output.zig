@@ -12,7 +12,7 @@ const Allocator = std.mem.Allocator;
 
 const x_variadic = [_]Param{.{ .name = "x", .arity = .variadic }};
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "output");
     try g.register("say", Operation.fromFn(sayOp, .{
         .signature = .{ .params = &x_variadic, .returns = .none },

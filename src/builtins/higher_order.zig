@@ -13,7 +13,7 @@ const Allocator = std.mem.Allocator;
 
 const name_list_body = [_]Param{ .{ .name = "name", .role = .binding }, .{ .name = "list", .type = .list }, .{ .name = "body", .role = .body } };
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "higher_order");
     try g.register("map", Operation.fromFn(mapOp, .{
         .signature = .{ .params = &name_list_body, .returns = .list },

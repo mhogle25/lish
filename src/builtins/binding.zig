@@ -11,7 +11,7 @@ const Operation = exec.Operation;
 const Param = exec.Param;
 const Allocator = std.mem.Allocator;
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "binding");
     try g.register("let", Operation.fromFn(letOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "value", .arity = .variadic }, Param{ .name = "body", .role = .body } }, .returns = .any, .binding_pairs = true },

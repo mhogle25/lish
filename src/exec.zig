@@ -609,7 +609,7 @@ pub const GroupRegistrar = struct {
     allocator: Allocator,
     category: []const u8,
 
-    pub fn register(self: GroupRegistrar, id: []const u8, operation: Operation) Allocator.Error!void {
+    pub fn register(self: GroupRegistrar, id: []const u8, operation: Operation) RegisterOperationError!void {
         var op = operation;
         op.category = self.category;
         try self.registry.registerOperation(self.allocator, id, op);
@@ -621,6 +621,8 @@ pub const GroupRegistrar = struct {
 pub const DEFAULT_RESOLUTION_CAPACITY: usize = 256;
 
 pub const RegisterMacroError = Allocator.Error || error{ DuplicateParameterName, NameIsOperation, MacroAlreadyDefined };
+
+pub const RegisterOperationError = Allocator.Error || error{ OperationAlreadyDefined, NameIsMacro };
 
 pub const MacroRefusal = struct {
     macro: *const Macro,
@@ -641,6 +643,8 @@ pub const Registry = struct {
     /// Name->definition binding, kept off the AST: a pin-aware LRU of per-unit slot
     /// arrays (see `cache.ResolutionCache`), persistent across evaluations.
     resolution: cache.ResolutionCache,
+    /// The name of the op whose registration was last refused; null until one is.
+    refused_name: ?[]const u8 = null,
 
     pub fn init(allocator: Allocator) Registry {
         return initCapacity(allocator, DEFAULT_RESOLUTION_CAPACITY);
@@ -652,6 +656,7 @@ pub const Registry = struct {
             .macros = .{},
             .macro_arena = std.heap.ArenaAllocator.init(allocator),
             .resolution = cache.ResolutionCache.init(allocator, resolution_capacity),
+            .refused_name = null,
         };
     }
 
@@ -672,8 +677,18 @@ pub const Registry = struct {
         return self.macros.get(id);
     }
 
-    pub fn registerOperation(self: *Registry, allocator: Allocator, id: []const u8, operation: Operation) Allocator.Error!void {
-        try self.operations.put(allocator, id, operation);
+    pub fn registerOperation(self: *Registry, allocator: Allocator, id: []const u8, operation: Operation) RegisterOperationError!void {
+        if (self.macros.contains(id)) {
+            self.refused_name = id;
+            return error.NameIsMacro;
+        }
+
+        const entry = try self.operations.getOrPut(allocator, id);
+        if (entry.found_existing) {
+            self.refused_name = id;
+            return error.OperationAlreadyDefined;
+        }
+        entry.value_ptr.* = operation;
         self.clearResolution();
     }
 
@@ -1559,7 +1574,7 @@ test "registry: registerMacro accepts distinct parameter names" {
     try std.testing.expect(registry.macros.contains("pick"));
 }
 
-fn registryWithAddOp(alloc: Allocator) Allocator.Error!Registry {
+fn registryWithAddOp(alloc: Allocator) RegisterOperationError!Registry {
     var registry = Registry.init(alloc);
     try registry.registerOperation(alloc, "add", Operation.fromFn(testAddOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b" } }, .returns = .int },
@@ -1581,6 +1596,49 @@ test "registry: a macro can't take an op's name or a name already in use" {
     try registry.registerMacro("twice", first);
     try std.testing.expectError(error.MacroAlreadyDefined, registry.registerMacro("twice", try makeTestMacro(alloc, "twice", &.{})));
     try std.testing.expectEqual(@as(?*const Macro, first), registry.getMacro("twice"));
+}
+
+test "registry: an op can't take an op's name or a macro's name, and the first definition stays" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var registry = try registryWithAddOp(alloc);
+    try std.testing.expectEqual(@as(?[]const u8, null), registry.refused_name);
+
+    const replacement = testOperation("A second add.");
+    try std.testing.expectError(error.OperationAlreadyDefined, registry.registerOperation(alloc, "add", replacement));
+    try std.testing.expectEqualStrings("add", registry.refused_name.?);
+    try std.testing.expectEqualStrings("Test op: add two integers.", registry.getOperation("add").?.description);
+
+    const macro = try makeTestMacro(alloc, "twice", &.{});
+    try registry.registerMacro("twice", macro);
+    try std.testing.expectError(error.NameIsMacro, registry.registerOperation(alloc, "twice", replacement));
+    try std.testing.expectEqualStrings("twice", registry.refused_name.?);
+    try std.testing.expect(registry.getOperation("twice") == null);
+    try std.testing.expectEqual(@as(?*const Macro, macro), registry.getMacro("twice"));
+}
+
+fn testOperation(description: []const u8) Operation {
+    return Operation.fromFn(testAddOp, .{ .signature = .{ .params = &.{}, .returns = .int }, .description = description });
+}
+
+fn registerFreshThenTaken(registry: *Registry, allocator: Allocator) RegisterOperationError!void {
+    const g = registry.group(allocator, "test");
+    try g.register("fresh", testOperation("Registered before the refusal."));
+    try g.register("add", testOperation("Refused."));
+    try g.register("never", testOperation("Never reached."));
+}
+
+test "registry: a group refused partway keeps what it registered before the refusal" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+    var registry = try registryWithAddOp(alloc);
+
+    try std.testing.expectError(error.OperationAlreadyDefined, registerFreshThenTaken(&registry, alloc));
+    try std.testing.expectEqualStrings("add", registry.refused_name.?);
+    try std.testing.expect(registry.getOperation("fresh") != null);
+    try std.testing.expect(registry.getOperation("never") == null);
 }
 
 test "registry: registerMacros registers a whole group, or none of it" {

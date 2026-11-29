@@ -40,7 +40,7 @@ const number_fold = [_]Param{ .{ .name = "a", .type = .number }, .{ .name = "b",
 const int_fold = [_]Param{ .{ .name = "a", .type = .int }, .{ .name = "b", .type = .int, .arity = .variadic } };
 const shift = [_]Param{ .{ .name = "base", .type = .int }, .{ .name = "dist", .type = .int, .arity = .variadic } };
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "arithmetic");
     try g.register(ADD_ID, Operation.fromFn(addOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },

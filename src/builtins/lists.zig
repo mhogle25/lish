@@ -18,7 +18,7 @@ const list_param = [_]Param{.{ .name = "list", .type = .list }};
 const collection_param = [_]Param{.{ .name = "collection", .type = .collection }};
 const n_collection = [_]Param{ .{ .name = "n", .type = .int }, .{ .name = "collection", .type = .collection } };
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "lists");
 
     // List construction / traversal

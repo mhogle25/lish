@@ -10,7 +10,7 @@ const Operation = exec.Operation;
 const Param = exec.Param;
 const Allocator = std.mem.Allocator;
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "sequencing");
     try g.register("proc", Operation.fromFn(procOp, .{
         .signature = .{ .params = comptime &.{Param{ .name = "expr", .arity = .variadic }}, .returns = .any },

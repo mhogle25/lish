@@ -33,6 +33,8 @@ pub const EvalReset = enum {
 pub const SessionConfig = struct {
     io: std.Io,
     fragments: []const RegistryFragment = &.{},
+    /// When set and a fragment's registration is refused, receives the refused name.
+    refused_name: ?*?[]const u8 = null,
     /// Parsed inputs kept for reuse; 0 disables the cache.
     expression_cache_capacity: usize = 256,
     /// Capacity (in units) of the registry's resolution cache. Size it above the
@@ -63,7 +65,11 @@ pub const Session = struct {
 
     pub fn init(allocator: Allocator, config: SessionConfig) !Session {
         var registry = Registry.initCapacity(allocator, config.resolution_cache_capacity);
-        try process_mod.loadFragments(&registry, allocator, config.fragments);
+        errdefer registry.deinit(allocator);
+        process_mod.loadFragments(&registry, allocator, config.fragments) catch |err| {
+            if (config.refused_name) |destination| destination.* = registry.refused_name;
+            return err;
+        };
 
         var expression_cache = try ExpressionCache.init(allocator, config.expression_cache_capacity);
         errdefer expression_cache.deinit();
@@ -196,6 +202,29 @@ fn initReentrantSession() !Session {
     try session.registry.registerOperation(std.testing.allocator, "reenter-reporting", exec_mod.Operation.fromFn(reenterReportingOp, reentry_meta));
     try session.registry.registerOperation(std.testing.allocator, "reenter-with-scope", exec_mod.Operation.fromFn(reenterWithScopeOp, reentry_meta));
     return session;
+}
+
+test "session: a refused fragment fails init, hands out the refused name, and frees what it built" {
+    const fragments = &.{ &builtins.registerAll, &builtins.arithmetic.register };
+
+    var refused_name: ?[]const u8 = null;
+    try std.testing.expectError(error.OperationAlreadyDefined, Session.init(std.testing.allocator, .{
+        .io = std.testing.io,
+        .fragments = fragments,
+        .refused_name = &refused_name,
+    }));
+    const name = refused_name orelse return error.TestExpectedRefusedName;
+
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var arithmetic_only = Registry.init(arena.allocator());
+    try builtins.arithmetic.register(&arithmetic_only, arena.allocator());
+    try std.testing.expect(arithmetic_only.getOperation(name) != null);
+
+    try std.testing.expectError(error.OperationAlreadyDefined, Session.init(std.testing.allocator, .{
+        .io = std.testing.io,
+        .fragments = fragments,
+    }));
 }
 
 test "session: both caches at capacity 0 still execute correctly, repeatedly" {

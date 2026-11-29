@@ -10,7 +10,7 @@ const Allocator = std.mem.Allocator;
 
 pub const SOURCE = @embedFile("stdlib" ++ process.MACRO_EXTENSION);
 
-pub fn register(registry: *Registry, _: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, _: Allocator) exec.RegisterOperationError!void {
     try process.loadMacroBundle(registry, SOURCE);
 }
 
@@ -24,4 +24,20 @@ test "stdlib: registers its macros into an empty registry, and nothing else" {
     try std.testing.expect(registry.getMacro("square") != null);
     try std.testing.expect(registry.getMacro("clamp01") != null);
     try std.testing.expectEqual(@as(usize, 0), registry.operations.count());
+}
+
+const builtins = @import("builtins.zig");
+const random = @import("random.zig");
+const session_mod = @import("session.zig");
+
+test "stdlib: registers alongside every built-in op and the random ops with no clash" {
+    var refused_name: ?[]const u8 = null;
+    var session = try session_mod.Session.init(std.testing.allocator, .{
+        .io = std.testing.io,
+        .fragments = &.{ &builtins.registerAll, &random.registerAll, &register },
+        .refused_name = &refused_name,
+    });
+    defer session.deinit();
+
+    try std.testing.expectEqual(@as(?[]const u8, null), refused_name);
 }

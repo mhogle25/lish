@@ -9,7 +9,7 @@ const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Allocator = std.mem.Allocator;
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "constants");
     try g.register("some", Operation.fromFn(someOp, .{
         .signature = .{ .returns = .some },

@@ -300,9 +300,11 @@ pub fn registerMyOps(allocator: std.mem.Allocator, registry: *lish.Registry, sys
 
 A `lish.Param` is a `.name` plus three optional fields: `.role` (`.value`, `.binding` or `.body`), `.arity` (`.single`, `.optional` or `.variadic`) and `.type` (`.any` unless set).
 
+A name can only be registered once. `registerOperation` refuses a name that's already an op (`error.OperationAlreadyDefined`) or a macro (`error.NameIsMacro`), keeps the first definition, and records the name in `registry.refused_name`. Ops registered before the refusal stay registered. `Session.init` returns the error when one of its fragments is refused; to get the name, pass `.refused_name = &name` in its config, where `name` is a `?[]const u8`.
+
 An operation name can be any bare term, including operator glyphs. The built-in
-bitwise ops are named `&`, `|`, `^`, `~`, `<<`, `>>`, and a host is free to
-register or shadow ops with those names: `|` and `~` are only special inside a
+bitwise ops are named `&`, `|`, `^`, `~`, `<<`, `>>`, and a host can name its
+own ops with glyphs the same way: `|` and `~` are only special inside a
 macro *header* (the header/body separator and the deferred-parameter marker), so
 in expression position they are ordinary operator terms. The structural
 characters that can never be op names are the base walls (`( ) [ ] { } : $ " ' ;`).
@@ -330,7 +332,10 @@ pub fn loadSettingsOp(args: lish.Args) lish.exec.ExecError!?lish.Value {
     defer arena.deinit();
 
     var registry = lish.Registry.init(arena.allocator());
-    try lish.builtins.registerAll(&registry, arena.allocator());
+    lish.builtins.registerAll(&registry, arena.allocator()) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.OperationAlreadyDefined, error.NameIsMacro => return args.env.fail(.internal, "the settings environment could not be set up"),
+    };
     var env = lish.Env{ .registry = &registry, .allocator = arena.allocator() };
 
     const result = lish.loadLishFile(args.env.io.?, &env, "settings.lish", null) catch

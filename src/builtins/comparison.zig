@@ -21,7 +21,7 @@ const LESS_OR_EQUAL_ID = "<=";
 const GREATER_ID = ">";
 const GREATER_OR_EQUAL_ID = ">=";
 
-pub fn register(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "comparison");
     try g.register(LESS_ID, Operation.fromFn(lessThanOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },

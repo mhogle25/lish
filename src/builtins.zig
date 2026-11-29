@@ -23,7 +23,7 @@ pub const output = @import("builtins/output.zig");
 
 // Registration
 
-const RegisterFn = *const fn (*Registry, Allocator) Allocator.Error!void;
+const RegisterFn = *const fn (*Registry, Allocator) exec.RegisterOperationError!void;
 
 /// Pure operation groups, in registration order. Each `register` names its own
 /// category (via `registry.group`); this list only fixes ordering. Excludes
@@ -44,16 +44,16 @@ const core_groups = [_]RegisterFn{
     binding.register,
 };
 
-pub fn registerAll(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn registerAll(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     try registerCore(registry, allocator);
     try registerOutput(registry, allocator);
 }
 
-pub fn registerCore(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn registerCore(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     for (core_groups) |register| try register(registry, allocator);
 }
 
-pub fn registerOutput(registry: *Registry, allocator: Allocator) Allocator.Error!void {
+pub fn registerOutput(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     try output.register(registry, allocator);
 }
 

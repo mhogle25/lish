@@ -275,7 +275,7 @@ pub fn initConfig(io: std.Io, environ: std.process.Environ, allocator: Allocator
     return .{ .path = path, .created = false };
 }
 
-pub fn registerConfigOps(registry: *exec_mod.Registry, config: *ReplConfig, allocator: Allocator) Allocator.Error!void {
+pub fn registerConfigOps(registry: *exec_mod.Registry, config: *ReplConfig, allocator: Allocator) exec_mod.RegisterOperationError!void {
     const g = registry.group(allocator, "repl-config");
     try g.register(op_autopair_insert, exec_mod.Operation.fromBoundFn(ReplConfig, autopairInsertOp, config, .{
         .signature = .{ .params = &on_off, .returns = .none },
@@ -376,14 +376,22 @@ pub fn loadConfig(io: std.Io, environ: std.process.Environ, config: *ReplConfig,
     return .{ .ran = .{ .path = path, .text = text, .result = try applyConfig(config, text, arena) } };
 }
 
+/// Panics on a refused name: the config vocabulary is fixed in lish, so a clash is a bug in lish.
 fn applyConfig(config: *ReplConfig, text: []const u8, arena: Allocator) Allocator.Error!process_mod.ProcessResult {
     var registry = exec_mod.Registry.init(arena);
-    try builtins_mod.registerCore(&registry, arena);
-    try stdlib_mod.register(&registry, arena);
-    try registerConfigOps(&registry, config, arena);
+    registerConfigVocabulary(&registry, config, arena) catch |err| switch (err) {
+        error.OutOfMemory => return error.OutOfMemory,
+        error.OperationAlreadyDefined, error.NameIsMacro => std.debug.panic("lish's config vocabulary defines '{s}' twice", .{registry.refused_name orelse ""}),
+    };
 
     var env = exec_mod.Env{ .registry = &registry, .allocator = arena };
     return process_mod.processRaw(&env, text, null);
+}
+
+fn registerConfigVocabulary(registry: *exec_mod.Registry, config: *ReplConfig, arena: Allocator) exec_mod.RegisterOperationError!void {
+    try builtins_mod.registerCore(registry, arena);
+    try stdlib_mod.register(registry, arena);
+    try registerConfigOps(registry, config, arena);
 }
 
 pub fn expandHome(allocator: Allocator, path: []const u8, home: ?[]const u8) Allocator.Error![]const u8 {
