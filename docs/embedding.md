@@ -81,8 +81,10 @@ const std = @import("std");
 const lish = @import("lish");
 
 pub fn runSession(allocator: std.mem.Allocator, io: std.Io) !void {
-    var stdout_writer = std.Io.File.stdout().writerStreaming(io, &.{});
-    var stderr_writer = std.Io.File.stderr().writerStreaming(io, &.{});
+    var stdout_buffer: [4096]u8 = undefined;
+    var stderr_buffer: [4096]u8 = undefined;
+    var stdout_writer = std.Io.File.stdout().writerStreaming(io, &stdout_buffer);
+    var stderr_writer = std.Io.File.stderr().writerStreaming(io, &stderr_buffer);
 
     var session = try lish.Session.init(allocator, .{
         .io = io,
@@ -96,8 +98,12 @@ pub fn runSession(allocator: std.mem.Allocator, io: std.Io) !void {
 
     // The same result shape as `processRaw`
     _ = try session.execute("+ 1 2");
+    try stdout_writer.interface.flush();
+    try stderr_writer.interface.flush();
 }
 ```
+
+Give the writers a buffer, as above, and flush them whenever their output should appear. Without one, every piece of output is its own system write: printing a list of 300,000 numbers takes about a second unbuffered, against 24 ms buffered. `say` and `error` flush after each call.
 
 A session either builds its own registry from fragments (`.registry = .{ .build = ... }`) or runs in one you pass (`.registry = .{ .use = &registry }`), such as a child registry (see below). The resolution cache's size belongs to the registry: build it with `Registry.initCapacity` and pass it with `.use`.
 
