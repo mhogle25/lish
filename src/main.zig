@@ -29,6 +29,8 @@ const RUNTIME_EXIT_CODE = @backingInt(repl_mod.ExitStatus.runtime_error);
 
 const EDITOR_OUTPUT_BUFFER_SIZE = 64 * 1024;
 
+const STDOUT_BUFFER_SIZE = 4096;
+
 const STDERR_BUFFER_SIZE = 4096;
 
 const Option = enum { help, macros, init_config, dump_ops, dump_macros };
@@ -82,16 +84,19 @@ const ParsedCommandLine = union(enum) {
 };
 
 pub fn main(init: std.process.Init) !void {
-    var stdout_writer = outputWriter(std.Io.File.stdout(), init.io, &.{});
+    var stdout_buffer: [STDOUT_BUFFER_SIZE]u8 = undefined;
+    var stdout_writer = outputWriter(std.Io.File.stdout(), init.io, &stdout_buffer);
     var stderr_buffer: [STDERR_BUFFER_SIZE]u8 = undefined;
     var stderr_writer = outputWriter(std.Io.File.stderr(), init.io, &stderr_buffer);
     const stdout = &stdout_writer.interface;
     const stderr = &stderr_writer.interface;
 
     const status = runCommandLine(init, stdout, stderr) catch |err| {
+        stdout.flush() catch {};
         stderr.flush() catch {};
         return err;
     };
+    stdout.flush() catch {};
     stderr.flush() catch {};
     if (status != 0) std.process.exit(status);
 }

@@ -437,6 +437,7 @@ pub fn runRepl(
 
                 if (std.mem.eql(u8, trimmed, "clear")) {
                     stdout.print("\x1b[2J\x1b[H", .{}) catch {};
+                    stdout.flush() catch {};
                     last = .ok;
                     continue;
                 }
@@ -446,7 +447,6 @@ pub fn runRepl(
                 else
                     .{ .name = null, .text = line.text };
                 last = runCommand(session, source, stdout, stderr, color);
-                stderr.flush() catch {};
             },
         }
     }
@@ -460,6 +460,11 @@ pub fn runCommand(
     stderr: *std.Io.Writer,
     color: ReplColor,
 ) ExitStatus {
+    defer {
+        stdout.flush() catch {};
+        stderr.flush() catch {};
+    }
+
     const result = session.execute(source.text) catch {
         stderr.writeAll("lish: out of memory\n") catch {};
         return .runtime_error;
@@ -704,6 +709,42 @@ fn runForTest(allocator: Allocator, source: diagnostics.Source, color: ReplColor
 }
 
 const no_color: ReplColor = .{ .errors = false, .results = false };
+
+test "runCommand: each command's output is on the screen, in order, as soon as the command finishes" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const screen = try tmp.dir.createFile(io, "screen", .{});
+    defer screen.close(io);
+
+    var stdout_buffer: [4096]u8 = undefined;
+    var stderr_buffer: [4096]u8 = undefined;
+    var stdout_writer = screen.writerStreaming(io, &stdout_buffer);
+    var stderr_writer = screen.writerStreaming(io, &stderr_buffer);
+
+    var session = try session_mod.Session.init(testing.allocator, .{
+        .io = io,
+        .registry = .{ .build = &.{&builtins_mod.registerAll} },
+        .stdout = &stdout_writer.interface,
+        .stderr = &stderr_writer.interface,
+    });
+    defer session.deinit();
+
+    var contents_buffer: [1024]u8 = undefined;
+    var shown: usize = 0;
+    const steps = [_]struct { command: []const u8, adds: []const u8, exactly: bool }{
+        .{ .command = "say \"a\"", .adds = "a\n", .exactly = true },
+        .{ .command = "nosuchop 1", .adds = "Unknown operation or macro: 'nosuchop'", .exactly = false },
+        .{ .command = "+ 1 1", .adds = "=> 2\n", .exactly = true },
+    };
+    for (steps) |step| {
+        _ = runCommand(&session, .{ .name = null, .text = step.command }, &stdout_writer.interface, &stderr_writer.interface, no_color);
+        const contents = try tmp.dir.readFile(io, "screen", &contents_buffer);
+        const added = contents[shown..];
+        if (step.exactly) try testing.expectEqualStrings(step.adds, added) else try testing.expect(std.mem.indexOf(u8, added, step.adds) != null);
+        shown = contents.len;
+    }
+}
 
 test "runCommand: a result is plain, or dim only when results get colour" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);

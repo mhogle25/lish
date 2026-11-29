@@ -154,10 +154,18 @@ const ScriptRun = struct {
     exit_code: u8,
     file_name: []const u8,
     text: []const u8,
+    stdout: []const u8 = "",
     stderr_contains: []const u8,
 };
 
 const SCRIPT_RUNS = [_]ScriptRun{
+    .{
+        .exit_code = 0,
+        .file_name = "result.lish",
+        .text = "proc (say \"first\") (list 1 2 3)",
+        .stdout = "first\n=> [1 2 3]\n",
+        .stderr_contains = "",
+    },
     .{
         .exit_code = 1,
         .file_name = "runtime_error.lish",
@@ -352,6 +360,7 @@ fn addProgramRuns(b: *std.Build, test_step: *std.Build.Step, exe: *std.Build.Ste
         const run = programRun(b, exe, script.file_name);
         run.addFileArg(scripts.add(script.file_name, script.text));
         run.expectExitCode(script.exit_code);
+        run.expectStdOutEqual(script.stdout);
         run.expectStdErrMatch(script.stderr_contains);
         test_step.dependOn(&run.step);
     }
