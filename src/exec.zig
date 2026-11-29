@@ -147,15 +147,15 @@ pub const Expression = struct {
 /// `site_count` sizes the array.
 pub const Unit = struct {
     root: *const Thunk,
-    unit_id: u32,
+    unit_id: u64,
     site_count: u32,
 };
 
-/// Process-wide unit identities: one per lowered unit, so two units never share an
-/// id and per-unit slot arrays can't alias, with no shared stamping authority.
-var unit_id_counter: std.atomic.Value(u32) = .init(0);
+/// Process-wide unit identities, one per lowered unit. 64 bits so the count never
+/// wraps: a reused id would hand a new unit an old unit's remembered lookups.
+var unit_id_counter: std.atomic.Value(u64) = .init(0);
 
-pub fn nextUnitId() u32 {
+pub fn nextUnitId() u64 {
     return unit_id_counter.fetchAdd(1, .monotonic);
 }
 
@@ -525,7 +525,7 @@ pub const Macro = struct {
     body_position: Position,
     /// The body is its own unit: `unit_id` keys the resolution cache, `site_count`
     /// sizes its slots. Default 0 for test-built macros (un-cached, dynamic).
-    unit_id: u32 = 0,
+    unit_id: u64 = 0,
     site_count: u32 = 0,
     /// One-line docstring (the `##` comment run directly above the macro head), or
     /// empty. Surfaced by hover and `--dump-macros`, mirroring an op's description.
@@ -892,11 +892,11 @@ pub const Env = struct {
     /// What `exitUnit` restores: the previous slots, and whether a pin is held.
     pub const UnitFrame = struct {
         previous: []?Resolution,
-        unit_id: u32,
+        unit_id: u64,
         pinned: bool,
     };
 
-    pub fn enterUnit(self: *Env, unit_id: u32, site_count: u32) Allocator.Error!UnitFrame {
+    pub fn enterUnit(self: *Env, unit_id: u64, site_count: u32) Allocator.Error!UnitFrame {
         const previous = self.unit_slots;
         if (site_count > 0) {
             if (try self.registry.resolution.enter(unit_id, site_count)) |slots| {
@@ -1044,6 +1044,12 @@ fn resolveSite(registry: *const Registry, name: *const Thunk) Resolution {
 // Tests
 
 const test_scope_names = [_][]const u8{ "a", "b", "c", "d", "e", "f", "g", "h", "i", "j" };
+
+test "unit ids: the counter doesn't wrap at 2^32" {
+    if (unit_id_counter.load(.monotonic) < std.math.maxInt(u32)) unit_id_counter.store(std.math.maxInt(u32), .monotonic);
+    const last_32_bit = nextUnitId();
+    try std.testing.expect(nextUnitId() > last_32_bit);
+}
 
 test "Macro.writeSignature renders params, marking deferred with ~" {
     const params = [_]MacroParameter{

@@ -151,7 +151,7 @@ pub const ExpressionCache = LruCache(Unit);
 /// and the new unit runs un-cached if all are pinned.
 pub const ResolutionCache = struct {
     const Node = struct {
-        unit_id: u32 = 0,
+        unit_id: u64 = 0,
         slots: []?Resolution = &.{},
         pins: u32 = 0,
         prev: ?usize = null,
@@ -160,7 +160,7 @@ pub const ResolutionCache = struct {
     };
 
     nodes: []Node = &.{}, // allocated lazily on first use so init can't fail
-    map: std.AutoHashMapUnmanaged(u32, usize) = .{},
+    map: std.AutoHashMapUnmanaged(u64, usize) = .{},
     head: ?usize = null,
     tail: ?usize = null,
     len: usize = 0,
@@ -179,7 +179,7 @@ pub const ResolutionCache = struct {
         self.map.deinit(self.allocator);
     }
 
-    pub fn enter(self: *ResolutionCache, unit_id: u32, site_count: u32) Allocator.Error!?[]?Resolution {
+    pub fn enter(self: *ResolutionCache, unit_id: u64, site_count: u32) Allocator.Error!?[]?Resolution {
         try self.ensureNodes();
 
         if (self.map.get(unit_id)) |index| {
@@ -199,7 +199,7 @@ pub const ResolutionCache = struct {
         return slots;
     }
 
-    pub fn unpin(self: *ResolutionCache, unit_id: u32) void {
+    pub fn unpin(self: *ResolutionCache, unit_id: u64) void {
         if (self.map.get(unit_id)) |index| self.nodes[index].pins -= 1;
     }
 
@@ -459,6 +459,20 @@ test "resolution cache: enter allocates slots not looked up yet, re-enter reuses
     const again = (try cache.enter(1, 3)).?;
     try std.testing.expectEqual(slots.ptr, again.ptr);
     cache.unpin(1);
+}
+
+test "resolution cache: ids that share their low 32 bits are different units" {
+    var cache = ResolutionCache.init(std.testing.allocator, 4);
+    defer cache.deinit();
+
+    const low: u64 = 7;
+    const high: u64 = low + (1 << 32);
+    const low_slots = (try cache.enter(low, 2)).?;
+    const high_slots = (try cache.enter(high, 3)).?;
+    try std.testing.expect(low_slots.ptr != high_slots.ptr);
+    try std.testing.expectEqual(@as(usize, 3), high_slots.len);
+    cache.unpin(low);
+    cache.unpin(high);
 }
 
 test "resolution cache: a pinned entry is never evicted" {
