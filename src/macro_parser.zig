@@ -535,6 +535,21 @@ test "parse macro with no parameters" {
     try std.testing.expectEqual(@as(usize, 0), module.macros[0].macro.parameters.len);
 }
 
+test "a macro with an empty body keeps its own error, at the terminator" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const source = "noname | ;";
+
+    const module = try parseMacroModule(arena.allocator(), source);
+    switch (try validateMacroModule(arena.allocator(), module, source)) {
+        .err => |errors| {
+            try std.testing.expectEqualStrings("An expression must have an ID", errors[0].message);
+            try std.testing.expectEqual(@as(?usize, std.mem.indexOfScalar(u8, source, ';')), errors[0].start);
+        },
+        .ok => return error.TestUnexpectedResult,
+    }
+}
+
 test "duplicate macro id produces error" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

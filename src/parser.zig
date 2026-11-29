@@ -109,19 +109,19 @@ pub const Parser = struct {
     pub fn get(self: *Parser, source: []const u8) Allocator.Error!*AstNode {
         self.lexer = .{ .source = source };
         self.token = self.lexer.nextToken();
-        return self.topLevelExpression(1);
+        return (try self.topLevelExpression(1)) orelse self.noExpressionErr(source);
     }
 
     pub fn getWithComments(self: *Parser, source: []const u8, sink: lex_mod.CommentSink) Allocator.Error!*AstNode {
         self.lexer = .{ .source = source, .comment_sink = sink };
         self.token = self.lexer.nextToken();
-        return self.topLevelExpression(1);
+        return (try self.topLevelExpression(1)) orelse self.noExpressionErr(source);
     }
 
     pub fn getFromLexer(self: *Parser, lexer: *Lexer) Allocator.Error!ParserResult {
         self.lexer = lexer.*;
         self.token = self.lexer.nextToken();
-        const node = try self.topLevelExpression(1);
+        const node = (try self.topLevelExpression(1)) orelse try self.missingIdErr();
 
         return .{
             .node = node,
@@ -131,26 +131,38 @@ pub const Parser = struct {
         };
     }
 
-    fn topLevelExpression(self: *Parser, nested_count: usize) Allocator.Error!*AstNode {
+    /// null when the text holds no element.
+    fn topLevelExpression(self: *Parser, nested_count: usize) Allocator.Error!?*AstNode {
         if (nested_count > tok.MAX_EXPRESSION_NESTING)
-            return self.expressionNestingErr();
+            return try self.expressionNestingErr();
 
         const elements = try self.handleTopLevel(nested_count);
-
-        if (elements.len == 0) {
-            return ast.makeExpression(
-                self.allocator,
-                .{ .start = self.token.start, .end = self.token.end },
-                try self.syntaxErr("An expression must have an ID"),
-                &.{},
-                null,
-                null,
-                .{ .meta_type = .top_level },
-            );
-        }
+        if (elements.len == 0) return null;
 
         const span: ast.Position = .{ .start = elements[0].position.start, .end = elements[elements.len - 1].position.end };
         return ast.makeExpression(self.allocator, span, elements[0], elements[1..], null, null, .{ .meta_type = .top_level });
+    }
+
+    fn noExpressionErr(self: *Parser, source: []const u8) Allocator.Error!*AstNode {
+        const message = if (source.len == 0)
+            "Expected an expression, but the text is empty"
+        else
+            "Expected an expression, but found only whitespace and comments";
+        const text_start: ast.Position = .{ .start = 0, .end = 0 };
+        const id = try ast.makeSyntaxErr(self.allocator, text_start, message);
+        return ast.makeExpression(self.allocator, text_start, id, &.{}, null, null, .{ .meta_type = .top_level });
+    }
+
+    fn missingIdErr(self: *Parser) Allocator.Error!*AstNode {
+        return ast.makeExpression(
+            self.allocator,
+            .{ .start = self.token.start, .end = self.token.end },
+            try self.syntaxErr("An expression must have an ID"),
+            &.{},
+            null,
+            null,
+            .{ .meta_type = .top_level },
+        );
     }
 
     fn expression(self: *Parser, nested_count: usize) Allocator.Error!*AstNode {
@@ -570,6 +582,23 @@ pub const Parser = struct {
 
 fn singleTermResult(node: *AstNode) SingleTermResult {
     return .{ .node = node };
+}
+
+test "text with no expression says what it holds, at its start" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const cases = [_]struct { source: []const u8, message: []const u8 }{
+        .{ .source = "", .message = "Expected an expression, but the text is empty" },
+        .{ .source = "   \n\t\n", .message = "Expected an expression, but found only whitespace and comments" },
+        .{ .source = "## just a note\n", .message = "Expected an expression, but found only whitespace and comments" },
+    };
+    for (cases) |case| {
+        const root = try parse(arena.allocator(), case.source);
+        const missing = root.body.expression.id;
+        try std.testing.expectEqualStrings(case.message, missing.body.err.message);
+        try std.testing.expectEqual(@as(u32, 0), missing.position.start);
+    }
 }
 
 test "an unclosed string's error starts at its opening quote, with or without text after it" {

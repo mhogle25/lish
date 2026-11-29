@@ -172,6 +172,18 @@ const SCRIPT_RUNS = [_]ScriptRun{
     },
     .{
         .exit_code = 2,
+        .file_name = "empty.lish",
+        .text = "",
+        .stderr_contains = ":1:1: Expected an expression, but the text is empty\n",
+    },
+    .{
+        .exit_code = 2,
+        .file_name = "comment_only.lish",
+        .text = "## just a note\n",
+        .stderr_contains = ":1:1: Expected an expression, but found only whitespace and comments\n  ## just a note\n  ^\n",
+    },
+    .{
+        .exit_code = 2,
         .file_name = "unclosed_string.lish",
         .text = "say \"abc",
         .stderr_contains = ":1:5: Missing closing quotation mark\n  say \"abc\n      ^^^^\n",
