@@ -13,65 +13,75 @@ const Allocator = std.mem.Allocator;
 
 const name_list_body = [_]Param{ .{ .name = "name", .role = .binding }, .{ .name = "list", .type = .list }, .{ .name = "body", .role = .body } };
 
+const MAP_ID = "map";
+const FOR_ID = "for";
+const FILTER_ID = "filter";
+const REDUCE_ID = "reduce";
+const FOLD_ID = "fold";
+const ANY_ID = "any";
+const ALL_ID = "all";
+const COUNT_ID = "count";
+const FINDBY_ID = "findby";
+
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "higher_order");
-    try g.register("map", Operation.fromFn(mapOp, .{
+    try g.register(MAP_ID, Operation.fromFn(mapOp, .{
         .signature = .{ .params = &name_list_body, .returns = .list },
         .description = "Apply the body to each element bound to name, collecting the results into a list.",
     }));
 
-    try g.register("for", Operation.fromFn(forOp, .{
+    try g.register(FOR_ID, Operation.fromFn(forOp, .{
         .signature = .{ .params = &name_list_body, .returns = .none },
         .description = "Evaluate the body for each element bound to name, discarding the results.",
     }));
 
-    try g.register("filter", Operation.fromFn(filterOp, .{
+    try g.register(FILTER_ID, Operation.fromFn(filterOp, .{
         .signature = .{ .params = &name_list_body, .returns = .list },
         .description = "Keep the elements for which the body bound to name is truthy.",
     }));
 
-    try g.register("reduce", Operation.fromFn(reduceOp, .{
+    try g.register(REDUCE_ID, Operation.fromFn(reduceOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "acc", .role = .binding }, Param{ .name = "init" }, Param{ .name = "item", .role = .binding }, Param{ .name = "list", .type = .list }, Param{ .name = "body", .role = .body } }, .returns = .any },
         .description = "Fold the list into a single value, binding the accumulator and each item by name.",
     }));
 
-    try g.register("fold", Operation.fromFn(foldOp, .{
+    try g.register(FOLD_ID, Operation.fromFn(foldOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "acc", .role = .binding }, Param{ .name = "init" }, Param{ .name = "item", .role = .binding }, Param{ .name = "n", .type = .int }, Param{ .name = "body", .role = .body } }, .returns = .any },
         .description = "Fold over the counter 0..n-1 into a single value, binding the accumulator and each item by name. Like reduce, but counts instead of materializing a list.",
     }));
 
-    try g.register("any", Operation.fromFn(anyOp, .{
+    try g.register(ANY_ID, Operation.fromFn(anyOp, .{
         .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the body bound to name is truthy for at least one element.",
     }));
 
-    try g.register("all", Operation.fromFn(allOp, .{
+    try g.register(ALL_ID, Operation.fromFn(allOp, .{
         .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the body bound to name is truthy for every element.",
     }));
 
-    try g.register("count", Operation.fromFn(countOp, .{
+    try g.register(COUNT_ID, Operation.fromFn(countOp, .{
         .signature = .{ .params = &name_list_body, .returns = .int },
         .description = "Number of elements for which the body bound to name is truthy.",
     }));
 
-    try g.register("findby", Operation.fromFn(findbyOp, .{
+    try g.register(FINDBY_ID, Operation.fromFn(findbyOp, .{
         .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "First element for which the body bound to name is truthy, else $none.",
     }));
 }
 
 fn mapOp(args: Args) ExecError!?Value {
-    try args.expectCount(3);
+    try args.expectCount(MAP_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
     defer iter_scope.deinit(args.env.allocator);
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(MAP_ID, &name_buf);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList(MAP_ID);
     try helpers.checkListLength(args.env, list.len);
     const body = args.items[2];
 
@@ -85,16 +95,16 @@ fn mapOp(args: Args) ExecError!?Value {
 }
 
 fn forOp(args: Args) ExecError!?Value {
-    try args.expectCount(3);
+    try args.expectCount(FOR_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
     defer iter_scope.deinit(args.env.allocator);
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(FOR_ID, &name_buf);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList(FOR_ID);
     const body = args.items[2];
 
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
@@ -106,16 +116,16 @@ fn forOp(args: Args) ExecError!?Value {
 }
 
 fn filterOp(args: Args) ExecError!?Value {
-    try args.expectCount(3);
+    try args.expectCount(FILTER_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
     defer iter_scope.deinit(args.env.allocator);
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(FILTER_ID, &name_buf);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList(FILTER_ID);
     const predicate = args.items[2];
 
     var results = std.ArrayList(?Value).empty;
@@ -132,20 +142,20 @@ fn filterOp(args: Args) ExecError!?Value {
 }
 
 fn reduceOp(args: Args) ExecError!?Value {
-    try args.expectCount(5);
+    try args.expectCount(REDUCE_ID, 5);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
     defer iter_scope.deinit(args.env.allocator);
 
     var acc_buf: [256]u8 = undefined;
     var item_buf: [256]u8 = undefined;
-    const raw_acc = try args.at(0).resolveString(&acc_buf);
-    const raw_item = try args.at(2).resolveString(&item_buf);
+    const raw_acc = try args.at(0).resolveString(REDUCE_ID, &acc_buf);
+    const raw_item = try args.at(2).resolveString(REDUCE_ID, &item_buf);
     const acc_name = try args.env.allocator.dupe(u8, raw_acc);
     const item_name = try args.env.allocator.dupe(u8, raw_item);
 
     var accumulator = try args.items[1].proc(args.env, &iter_scope);
-    const list = try args.at(3).resolveList();
+    const list = try args.at(3).resolveList(REDUCE_ID);
     const body = args.items[4];
 
     try iter_scope.setValue(args.env.allocator, acc_name, null);
@@ -162,20 +172,20 @@ fn reduceOp(args: Args) ExecError!?Value {
 }
 
 fn foldOp(args: Args) ExecError!?Value {
-    try args.expectCount(5);
+    try args.expectCount(FOLD_ID, 5);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
     defer iter_scope.deinit(args.env.allocator);
 
     var acc_buf: [256]u8 = undefined;
     var item_buf: [256]u8 = undefined;
-    const raw_acc = try args.at(0).resolveString(&acc_buf);
-    const raw_item = try args.at(2).resolveString(&item_buf);
+    const raw_acc = try args.at(0).resolveString(FOLD_ID, &acc_buf);
+    const raw_item = try args.at(2).resolveString(FOLD_ID, &item_buf);
     const acc_name = try args.env.allocator.dupe(u8, raw_acc);
     const item_name = try args.env.allocator.dupe(u8, raw_item);
 
     var accumulator = try args.items[1].proc(args.env, &iter_scope);
-    const n = try args.at(3).resolveInt();
+    const n = try args.at(3).resolveInt(FOLD_ID);
     const body = args.items[4];
 
     try iter_scope.setValue(args.env.allocator, acc_name, null);
@@ -193,16 +203,16 @@ fn foldOp(args: Args) ExecError!?Value {
 }
 
 fn anyOp(args: Args) ExecError!?Value {
-    try args.expectCount(3);
+    try args.expectCount(ANY_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
     defer iter_scope.deinit(args.env.allocator);
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(ANY_ID, &name_buf);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList(ANY_ID);
     const predicate = args.items[2];
 
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
@@ -215,16 +225,16 @@ fn anyOp(args: Args) ExecError!?Value {
 }
 
 fn allOp(args: Args) ExecError!?Value {
-    try args.expectCount(3);
+    try args.expectCount(ALL_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
     defer iter_scope.deinit(args.env.allocator);
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(ALL_ID, &name_buf);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList(ALL_ID);
     const predicate = args.items[2];
 
     const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
@@ -237,16 +247,16 @@ fn allOp(args: Args) ExecError!?Value {
 }
 
 fn countOp(args: Args) ExecError!?Value {
-    try args.expectCount(3);
+    try args.expectCount(COUNT_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
     defer iter_scope.deinit(args.env.allocator);
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(COUNT_ID, &name_buf);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList(COUNT_ID);
     const predicate = args.items[2];
 
     var tally: i64 = 0;
@@ -260,16 +270,16 @@ fn countOp(args: Args) ExecError!?Value {
 }
 
 fn findbyOp(args: Args) ExecError!?Value {
-    try args.expectCount(3);
+    try args.expectCount(FINDBY_ID, 3);
 
     var find_scope = exec.Scope{ .parent = args.scope };
     defer find_scope.deinit(args.env.allocator);
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(FINDBY_ID, &name_buf);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList(FINDBY_ID);
 
     const item_entry = try find_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {

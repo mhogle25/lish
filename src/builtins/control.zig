@@ -10,24 +10,29 @@ const Operation = exec.Operation;
 const Param = exec.Param;
 const Allocator = std.mem.Allocator;
 
+const IF_ID = "if";
+const WHEN_ID = "when";
+const MATCH_ID = "match";
+const PANIC_ID = "panic";
+
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "control");
-    try g.register("if", Operation.fromFn(ifElseOp, .{
+    try g.register(IF_ID, Operation.fromFn(ifElseOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "cond" }, Param{ .name = "then" }, Param{ .name = "else", .arity = .optional } }, .returns = .any },
         .description = "If the condition is truthy yield the then-branch, else the optional else-branch (or $none).",
     }));
 
-    try g.register("when", Operation.fromFn(whenOp, .{
+    try g.register(WHEN_ID, Operation.fromFn(whenOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "cond" }, Param{ .name = "result", .arity = .variadic } }, .returns = .any },
         .description = "Returns the result of the first truthy condition in condition/result pairs, else $none.",
     }));
 
-    try g.register("match", Operation.fromFn(matchOp, .{
+    try g.register(MATCH_ID, Operation.fromFn(matchOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "target" }, Param{ .name = "pattern" }, Param{ .name = "result", .arity = .variadic }, Param{ .name = "default", .arity = .optional } }, .returns = .any },
         .description = "Returns the result whose pattern equals the target in pattern/result pairs, else the optional trailing default (or $none).",
     }));
 
-    try g.register("panic", Operation.fromFn(panicOp, .{
+    try g.register(PANIC_ID, Operation.fromFn(panicOp, .{
         .signature = .{ .params = comptime &.{Param{ .name = "message", .type = .string }}, .returns = .none },
         .description = "Raise a runtime error with the message; never returns.",
     }));
@@ -35,7 +40,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 
 fn ifElseOp(args: Args) ExecError!?Value {
     const count = args.count();
-    if (count != 2 and count != 3) return args.env.fail(.arity_mismatch, "'if' expects 2 or 3 arguments");
+    if (count != 2 and count != 3) return args.env.fail(.arity_mismatch, "'" ++ IF_ID ++ "' expects 2 or 3 arguments");
 
     const condition = try args.at(0).get();
 
@@ -49,7 +54,7 @@ fn ifElseOp(args: Args) ExecError!?Value {
 fn whenOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count < 2 or count % 2 != 0) {
-        return args.env.fail(.arity_mismatch, "'when' expects an even number of arguments (condition/result pairs)");
+        return args.env.fail(.arity_mismatch, "'" ++ WHEN_ID ++ "' expects an even number of arguments (condition/result pairs)");
     }
 
     var i: usize = 0;
@@ -66,7 +71,7 @@ fn whenOp(args: Args) ExecError!?Value {
 fn matchOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count < 3) {
-        return args.env.fail(.arity_mismatch, "'match' expects a target plus at least one pattern/result pair");
+        return args.env.fail(.arity_mismatch, "'" ++ MATCH_ID ++ "' expects a target plus at least one pattern/result pair");
     }
 
     const has_default = (count - 1) % 2 == 1;
@@ -87,9 +92,9 @@ fn matchOp(args: Args) ExecError!?Value {
 }
 
 fn panicOp(args: Args) ExecError!?Value {
-    if (args.count() != 1) return args.env.fail(.arity_mismatch, "'panic' expects 1 argument");
+    if (args.count() != 1) return args.env.fail(.arity_mismatch, "'" ++ PANIC_ID ++ "' expects 1 argument");
     var msg_buf: [512]u8 = undefined;
-    const message = try args.at(0).resolveString(&msg_buf);
+    const message = try args.at(0).resolveString(PANIC_ID, &msg_buf);
     return args.env.failFmt(.user, "{s}", .{message});
 }
 

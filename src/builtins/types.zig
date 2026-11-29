@@ -13,37 +13,43 @@ const Allocator = std.mem.Allocator;
 
 const x_param = [_]Param{.{ .name = "x" }};
 
+const TYPE_ID = "type";
+const INT_ID = "int";
+const FLOAT_ID = "float";
+const STRING_ID = "string";
+const INSPECT_ID = "inspect";
+
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "types");
 
-    try g.register("type", Operation.fromFn(typeOp, .{
+    try g.register(TYPE_ID, Operation.fromFn(typeOp, .{
         .signature = .{ .params = &x_param, .returns = .string },
         .description = "Name of a value's type: int, float, string, list, or none.",
     }));
 
-    try g.register("int", Operation.fromFn(intOp, .{
+    try g.register(INT_ID, Operation.fromFn(intOp, .{
         .signature = .{ .params = &x_param, .returns = .int },
         .description = "Convert a number or string to an integer.",
     }));
 
-    try g.register("float", Operation.fromFn(floatOp, .{
+    try g.register(FLOAT_ID, Operation.fromFn(floatOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "Convert a number or string to a float.",
     }));
 
-    try g.register("string", Operation.fromFn(stringOp, .{
+    try g.register(STRING_ID, Operation.fromFn(stringOp, .{
         .signature = .{ .params = &x_param, .returns = .string },
         .description = "Render a value as its plain text form.",
     }));
 
-    try g.register("inspect", Operation.fromFn(inspectOp, .{
+    try g.register(INSPECT_ID, Operation.fromFn(inspectOp, .{
         .signature = .{ .params = &x_param, .returns = .string },
         .description = "Debug representation of a value with quoted strings and list sugar; for logs and the REPL, not round-trip.",
     }));
 }
 
 fn intOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
+    try args.expectCount(INT_ID, 1);
     const maybe_value = try args.at(0).get();
     const value = maybe_value orelse return null;
     return switch (value) {
@@ -58,7 +64,7 @@ fn intOp(args: Args) ExecError!?Value {
 }
 
 fn floatOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
+    try args.expectCount(FLOAT_ID, 1);
     const maybe_value = try args.at(0).get();
     const value = maybe_value orelse return null;
     return switch (value) {
@@ -73,7 +79,7 @@ fn floatOp(args: Args) ExecError!?Value {
 }
 
 fn stringOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
+    try args.expectCount(STRING_ID, 1);
     const maybe_value = try args.at(0).get();
     const value = maybe_value orelse return null;
     return switch (value) {
@@ -88,7 +94,7 @@ fn stringOp(args: Args) ExecError!?Value {
 }
 
 fn inspectOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
+    try args.expectCount(INSPECT_ID, 1);
     const maybe_value = try args.at(0).get();
     const value = maybe_value orelse return .{ .string = val.NONE_SOURCE };
 
@@ -100,7 +106,7 @@ fn inspectOp(args: Args) ExecError!?Value {
 }
 
 fn typeOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
+    try args.expectCount(TYPE_ID, 1);
     const maybe_value = try args.at(0).get();
     const value = maybe_value orelse return null;
     return .{ .string = switch (value) {

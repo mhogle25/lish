@@ -20,6 +20,9 @@ const LESS_ID = "<";
 const LESS_OR_EQUAL_ID = "<=";
 const GREATER_ID = ">";
 const GREATER_OR_EQUAL_ID = ">=";
+const IS_ID = "is";
+const ISNT_ID = "isnt";
+const COMPARE_ID = "compare";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "comparison");
@@ -43,17 +46,17 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
         .description = "True when the arguments are non-increasing.",
     }));
 
-    try g.register("is", Operation.fromFn(isOp, .{
+    try g.register(IS_ID, Operation.fromFn(isOp, .{
         .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Equality test; returns the first value when all arguments are equal, else $none.",
     }));
 
-    try g.register("isnt", Operation.fromFn(isntOp, .{
+    try g.register(ISNT_ID, Operation.fromFn(isntOp, .{
         .signature = .{ .params = &ab, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Inequality test; returns the left value when the two differ, else $none.",
     }));
 
-    try g.register("compare", Operation.fromFn(compareOp, .{
+    try g.register(COMPARE_ID, Operation.fromFn(compareOp, .{
         .signature = .{ .params = comptime &.{ .{ .name = "a", .type = .{ .one_of = &.{ .number, .string } } }, .{ .name = "b", .type = .{ .one_of = &.{ .number, .string } } } }, .returns = .int },
         .description = "Three-way compare; returns -1, 0, or 1 ordering two numbers or strings.",
     }));
@@ -100,7 +103,7 @@ fn cmpGeFloat(left: f64, right: f64) bool {
 }
 
 fn isOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(2);
+    try args.expectMinCount(IS_ID, 2);
     const values = try args.getAll();
     const first = values[0];
     for (values[1..]) |other| {
@@ -110,7 +113,7 @@ fn isOp(args: Args) ExecError!?Value {
 }
 
 fn isntOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
+    try args.expectCount(ISNT_ID, 2);
     const left = try args.at(0).get();
     const right = try args.at(1).get();
 
@@ -119,9 +122,9 @@ fn isntOp(args: Args) ExecError!?Value {
 }
 
 fn compareOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const left = try args.at(0).resolve();
-    const right = try args.at(1).resolve();
+    try args.expectCount(COMPARE_ID, 2);
+    const left = try args.at(0).resolve(COMPARE_ID);
+    const right = try args.at(1).resolve(COMPARE_ID);
 
     if (Number.pairValues(left, right)) |both| return orderValue(both.order());
 

@@ -221,9 +221,9 @@ test "diagnostics: a span that runs onto later lines is marked to the end of its
         .name = "backup.lish",
         .source = "say (concat\n  \"a\")",
         .span = .{ .start = 4, .end = 18 },
-        .message = "Expected at least 2 argument(s) but got 1",
+        .message = "'kvset' expects at least 2 arguments, got 1",
     }, false,
-        \\backup.lish:1:5: Expected at least 2 argument(s) but got 1
+        \\backup.lish:1:5: 'kvset' expects at least 2 arguments, got 1
         \\  say (concat
         \\      ^^^^^^^
         \\

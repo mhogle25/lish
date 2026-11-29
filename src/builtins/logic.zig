@@ -12,26 +12,30 @@ const Param = exec.Param;
 
 const ab_variadic = [_]Param{ .{ .name = "a" }, .{ .name = "b", .arity = .variadic } };
 
+const AND_ID = "and";
+const OR_ID = "or";
+const NOT_ID = "not";
+
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "logic");
-    try g.register("and", Operation.fromFn(andOp, .{
+    try g.register(AND_ID, Operation.fromFn(andOp, .{
         .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Returns the last argument when all are truthy, else $none.",
     }));
 
-    try g.register("or", Operation.fromFn(orOp, .{
+    try g.register(OR_ID, Operation.fromFn(orOp, .{
         .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Returns the first truthy argument, else $none.",
     }));
 
-    try g.register("not", Operation.fromFn(notOp, .{
+    try g.register(NOT_ID, Operation.fromFn(notOp, .{
         .signature = .{ .params = comptime &.{Param{ .name = "x" }}, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "Returns $some when the argument is $none, else $none.",
     }));
 }
 
 fn andOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(2);
+    try args.expectMinCount(AND_ID, 2);
     var last: ?Value = null;
     for (0..args.count()) |i| {
         last = try args.at(i).get();
@@ -41,7 +45,7 @@ fn andOp(args: Args) ExecError!?Value {
 }
 
 fn orOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(2);
+    try args.expectMinCount(OR_ID, 2);
     for (0..args.count()) |i| {
         const result = try args.at(i).get();
         if (result != null) return result;
@@ -50,7 +54,7 @@ fn orOp(args: Args) ExecError!?Value {
 }
 
 fn notOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
+    try args.expectCount(NOT_ID, 1);
     const result = try args.at(0).get();
     return if (result != null) null else val.some();
 }

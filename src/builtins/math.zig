@@ -15,6 +15,18 @@ const Allocator = std.mem.Allocator;
 
 const MIN_ID = "min";
 const MAX_ID = "max";
+const ABS_ID = "abs";
+const FLOOR_ID = "floor";
+const CEIL_ID = "ceil";
+const ROUND_ID = "round";
+const EVEN_ID = "even";
+const ODD_ID = "odd";
+const SQRT_ID = "sqrt";
+const SIN_ID = "sin";
+const COS_ID = "cos";
+const ATAN2_ID = "atan2";
+const LOG_ID = "log";
+const EXP_ID = "exp";
 
 const ab_variadic = [_]Param{ .{ .name = "a", .type = .number }, .{ .name = "b", .type = .number, .arity = .variadic } };
 const x_param = [_]Param{.{ .name = "x", .type = .number }};
@@ -32,62 +44,62 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
         .description = "Largest of the arguments.",
     }));
 
-    try g.register("abs", Operation.fromFn(absOp, .{
+    try g.register(ABS_ID, Operation.fromFn(absOp, .{
         .signature = .{ .params = &x_param, .returns = .number },
         .description = "Absolute value.",
     }));
 
-    try g.register("floor", Operation.fromFn(floorOp, .{
+    try g.register(FLOOR_ID, Operation.fromFn(floorOp, .{
         .signature = .{ .params = &x_param, .returns = .int },
         .description = "Round down to the nearest integer.",
     }));
 
-    try g.register("ceil", Operation.fromFn(ceilOp, .{
+    try g.register(CEIL_ID, Operation.fromFn(ceilOp, .{
         .signature = .{ .params = &x_param, .returns = .int },
         .description = "Round up to the nearest integer.",
     }));
 
-    try g.register("round", Operation.fromFn(roundOp, .{
+    try g.register(ROUND_ID, Operation.fromFn(roundOp, .{
         .signature = .{ .params = &x_param, .returns = .int },
         .description = "Round to the nearest integer.",
     }));
 
-    try g.register("even", Operation.fromFn(evenOp, .{
+    try g.register(EVEN_ID, Operation.fromFn(evenOp, .{
         .signature = .{ .params = &n_param, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the integer is even.",
     }));
 
-    try g.register("odd", Operation.fromFn(oddOp, .{
+    try g.register(ODD_ID, Operation.fromFn(oddOp, .{
         .signature = .{ .params = &n_param, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the integer is odd.",
     }));
 
-    try g.register("sqrt", Operation.fromFn(sqrtOp, .{
+    try g.register(SQRT_ID, Operation.fromFn(sqrtOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "Square root.",
     }));
 
-    try g.register("sin", Operation.fromFn(sinOp, .{
+    try g.register(SIN_ID, Operation.fromFn(sinOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "Sine of an angle in radians.",
     }));
 
-    try g.register("cos", Operation.fromFn(cosOp, .{
+    try g.register(COS_ID, Operation.fromFn(cosOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "Cosine of an angle in radians.",
     }));
 
-    try g.register("atan2", Operation.fromFn(atan2Op, .{
+    try g.register(ATAN2_ID, Operation.fromFn(atan2Op, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "y", .type = .number }, Param{ .name = "x", .type = .number } }, .returns = .float },
         .description = "Arctangent of y/x, using the signs of both to choose the quadrant.",
     }));
 
-    try g.register("log", Operation.fromFn(logOp, .{
+    try g.register(LOG_ID, Operation.fromFn(logOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "Natural logarithm.",
     }));
 
-    try g.register("exp", Operation.fromFn(expOp, .{
+    try g.register(EXP_ID, Operation.fromFn(expOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "e raised to the given power.",
     }));
@@ -118,93 +130,93 @@ fn maxFloat(left: f64, right: f64) f64 {
 }
 
 fn absOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
+    try args.expectCount(ABS_ID, 1);
+    const value = try args.at(0).resolve(ABS_ID);
     return switch (value) {
         .int => |int_val| .{ .int = if (int_val == std.math.minInt(i64)) std.math.maxInt(i64) else if (int_val < 0) -int_val else int_val },
         .float => |float_val| .{ .float = @abs(float_val) },
-        else => args.env.failFmt(.type_mismatch, "'abs' expects a number, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ ABS_ID ++ "' expects a number, got {s}", .{value.typeName()}),
     };
 }
 
 fn floorOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
+    try args.expectCount(FLOOR_ID, 1);
+    const value = try args.at(0).resolve(FLOOR_ID);
     return switch (value) {
         .int => value,
         .float => |float_val| .{ .int = val.floatToInt(@floor(float_val)) },
-        else => args.env.failFmt(.type_mismatch, "'floor' expects a number, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ FLOOR_ID ++ "' expects a number, got {s}", .{value.typeName()}),
     };
 }
 
 fn ceilOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
+    try args.expectCount(CEIL_ID, 1);
+    const value = try args.at(0).resolve(CEIL_ID);
     return switch (value) {
         .int => value,
         .float => |float_val| .{ .int = val.floatToInt(@ceil(float_val)) },
-        else => args.env.failFmt(.type_mismatch, "'ceil' expects a number, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ CEIL_ID ++ "' expects a number, got {s}", .{value.typeName()}),
     };
 }
 
 fn roundOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
+    try args.expectCount(ROUND_ID, 1);
+    const value = try args.at(0).resolve(ROUND_ID);
     return switch (value) {
         .int => value,
         .float => |float_val| .{ .int = val.floatToInt(@round(float_val)) },
-        else => args.env.failFmt(.type_mismatch, "'round' expects a number, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ ROUND_ID ++ "' expects a number, got {s}", .{value.typeName()}),
     };
 }
 
 fn evenOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
-    const n = value.getI() catch return args.env.failFmt(.type_mismatch, "'even' expects an integer, got {s}", .{value.typeName()});
+    try args.expectCount(EVEN_ID, 1);
+    const value = try args.at(0).resolve(EVEN_ID);
+    const n = value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ EVEN_ID ++ "' expects an integer, got {s}", .{value.typeName()});
     return val.toCondition(@mod(n, 2) == 0);
 }
 
 fn oddOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
-    const n = value.getI() catch return args.env.failFmt(.type_mismatch, "'odd' expects an integer, got {s}", .{value.typeName()});
+    try args.expectCount(ODD_ID, 1);
+    const value = try args.at(0).resolve(ODD_ID);
+    const n = value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ ODD_ID ++ "' expects an integer, got {s}", .{value.typeName()});
     return val.toCondition(@mod(n, 2) != 0);
 }
 
 fn sqrtOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const x = try args.at(0).resolveFloat();
+    try args.expectCount(SQRT_ID, 1);
+    const x = try args.at(0).resolveFloat(SQRT_ID);
     return .{ .float = @sqrt(x) };
 }
 
 fn sinOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const x = try args.at(0).resolveFloat();
+    try args.expectCount(SIN_ID, 1);
+    const x = try args.at(0).resolveFloat(SIN_ID);
     return .{ .float = @sin(x) };
 }
 
 fn cosOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const x = try args.at(0).resolveFloat();
+    try args.expectCount(COS_ID, 1);
+    const x = try args.at(0).resolveFloat(COS_ID);
     return .{ .float = @cos(x) };
 }
 
 fn atan2Op(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const y = try args.at(0).resolveFloat();
-    const x = try args.at(1).resolveFloat();
+    try args.expectCount(ATAN2_ID, 2);
+    const y = try args.at(0).resolveFloat(ATAN2_ID);
+    const x = try args.at(1).resolveFloat(ATAN2_ID);
     return .{ .float = std.math.atan2(y, x) };
 }
 
 fn logOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const x = try args.at(0).resolveFloat();
+    try args.expectCount(LOG_ID, 1);
+    const x = try args.at(0).resolveFloat(LOG_ID);
     return .{ .float = @log(x) };
 }
 
 fn expOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const x = try args.at(0).resolveFloat();
+    try args.expectCount(EXP_ID, 1);
+    const x = try args.at(0).resolveFloat(EXP_ID);
     return .{ .float = @exp(x) };
 }
 

@@ -340,9 +340,9 @@ fn xorInt(left: i64, right: i64) i64 {
 }
 
 fn bitwiseNotOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const operand = try args.at(0).resolve();
-    const int = operand.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects an integer, got {s}", .{ BITWISE_NOT_ID, operand.typeName() });
+    try args.expectCount(BITWISE_NOT_ID, 1);
+    const operand = try args.at(0).resolve(BITWISE_NOT_ID);
+    const int = operand.asInt() orelse return args.env.failFmt(.type_mismatch, "'" ++ BITWISE_NOT_ID ++ "' expects an integer, got {s}", .{operand.typeName()});
     return Value{ .int = ~int };
 }
 

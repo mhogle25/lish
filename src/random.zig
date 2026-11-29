@@ -13,19 +13,23 @@ const Allocator = std.mem.Allocator;
 
 const x_y = [_]Param{ .{ .name = "x", .type = .number }, .{ .name = "y", .type = .number } };
 
+const RANDOM_INCLUSIVE_ID = "?";
+const RANDOM_EXCLUSIVE_ID = "?<";
+const RANDOM_PICK_ID = "??";
+
 pub fn registerAll(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "random");
-    try g.register("?", Operation.fromFn(randInclusiveOp, .{
+    try g.register(RANDOM_INCLUSIVE_ID, Operation.fromFn(randInclusiveOp, .{
         .signature = .{ .params = &x_y, .returns = .number },
         .description = "Random number in the inclusive range [x, y].",
     }));
 
-    try g.register("?<", Operation.fromFn(randExclusiveOp, .{
+    try g.register(RANDOM_EXCLUSIVE_ID, Operation.fromFn(randExclusiveOp, .{
         .signature = .{ .params = &x_y, .returns = .number },
         .description = "Random number in the upper-exclusive range [x, y).",
     }));
 
-    try g.register("??", Operation.fromFn(randPickOp, .{
+    try g.register(RANDOM_PICK_ID, Operation.fromFn(randPickOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b", .arity = .variadic } }, .returns = .any },
         .description = "Pick one argument at random; only the chosen argument is evaluated.",
     }));
@@ -62,49 +66,49 @@ fn requireIo(args: Args) ExecError!std.Io {
 }
 
 fn randInclusiveOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const x_value = try args.at(0).resolve();
-    const y_value = try args.at(1).resolve();
-    const x = x_value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'?' expects numbers, got {s}", .{x_value.typeName()});
-    const y = y_value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'?' expects numbers, got {s}", .{y_value.typeName()});
+    try args.expectCount(RANDOM_INCLUSIVE_ID, 2);
+    const x_value = try args.at(0).resolve(RANDOM_INCLUSIVE_ID);
+    const y_value = try args.at(1).resolve(RANDOM_INCLUSIVE_ID);
+    const x = x_value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'" ++ RANDOM_INCLUSIVE_ID ++ "' expects numbers, got {s}", .{x_value.typeName()});
+    const y = y_value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'" ++ RANDOM_INCLUSIVE_ID ++ "' expects numbers, got {s}", .{y_value.typeName()});
 
     const io = try requireIo(args);
 
     switch (Number.pair(x, y)) {
         .ints => |bounds| {
-            if (bounds.left > bounds.right) return args.env.fail(.invalid_argument, "'?' expects x <= y");
+            if (bounds.left > bounds.right) return args.env.fail(.invalid_argument, "'" ++ RANDOM_INCLUSIVE_ID ++ "' expects x <= y");
             return .{ .int = randomIntRangeAtMost(io, i64, bounds.left, bounds.right) };
         },
         .floats => |bounds| {
-            if (bounds.left > bounds.right) return args.env.fail(.invalid_argument, "'?' expects x <= y");
+            if (bounds.left > bounds.right) return args.env.fail(.invalid_argument, "'" ++ RANDOM_INCLUSIVE_ID ++ "' expects x <= y");
             return .{ .float = bounds.left + randomF64(io) * (bounds.right - bounds.left) };
         },
     }
 }
 
 fn randExclusiveOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const x_value = try args.at(0).resolve();
-    const y_value = try args.at(1).resolve();
-    const x = x_value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'?<' expects numbers, got {s}", .{x_value.typeName()});
-    const y = y_value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'?<' expects numbers, got {s}", .{y_value.typeName()});
+    try args.expectCount(RANDOM_EXCLUSIVE_ID, 2);
+    const x_value = try args.at(0).resolve(RANDOM_EXCLUSIVE_ID);
+    const y_value = try args.at(1).resolve(RANDOM_EXCLUSIVE_ID);
+    const x = x_value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'" ++ RANDOM_EXCLUSIVE_ID ++ "' expects numbers, got {s}", .{x_value.typeName()});
+    const y = y_value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'" ++ RANDOM_EXCLUSIVE_ID ++ "' expects numbers, got {s}", .{y_value.typeName()});
 
     const io = try requireIo(args);
 
     switch (Number.pair(x, y)) {
         .ints => |bounds| {
-            if (bounds.left >= bounds.right) return args.env.fail(.invalid_argument, "'?<' expects x < y");
+            if (bounds.left >= bounds.right) return args.env.fail(.invalid_argument, "'" ++ RANDOM_EXCLUSIVE_ID ++ "' expects x < y");
             return .{ .int = randomIntRangeLessThan(io, i64, bounds.left, bounds.right) };
         },
         .floats => |bounds| {
-            if (bounds.left >= bounds.right) return args.env.fail(.invalid_argument, "'?<' expects x < y");
+            if (bounds.left >= bounds.right) return args.env.fail(.invalid_argument, "'" ++ RANDOM_EXCLUSIVE_ID ++ "' expects x < y");
             return .{ .float = bounds.left + randomF64(io) * (bounds.right - bounds.left) };
         },
     }
 }
 
 fn randPickOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(1);
+    try args.expectMinCount(RANDOM_PICK_ID, 1);
     const io = try requireIo(args);
     const index = randomIntRangeLessThan(io, usize, 0, args.count());
     return args.at(index).get();

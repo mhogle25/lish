@@ -125,8 +125,8 @@ fn highlightOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?val
 }
 
 fn maxCallDepthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const value = try args.single();
-    const n = try value.resolveInt();
+    const value = try args.single(op_max_call_depth);
+    const n = try value.resolveInt(op_max_call_depth);
     if (n < 1) return args.env.fail(.invalid_argument, op_max_call_depth ++ " must be a positive integer");
 
     config.bounds.max_call_depth = @intCast(n);
@@ -135,7 +135,7 @@ fn maxCallDepthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?
 }
 
 fn fuelOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const value = try (try args.single()).get() orelse {
+    const value = try (try args.single(op_fuel)).get() orelse {
         config.bounds.fuel = null;
         return null;
     };
@@ -150,7 +150,7 @@ fn fuelOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mo
 }
 
 fn maxListLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const value = try (try args.single()).get() orelse {
+    const value = try (try args.single(op_max_list_length)).get() orelse {
         config.bounds.max_list_length = null;
         return null;
     };
@@ -165,7 +165,7 @@ fn maxListLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!
 }
 
 fn maxStringLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const value = try (try args.single()).get() orelse {
+    const value = try (try args.single(op_max_string_length)).get() orelse {
         config.bounds.max_string_length = null;
         return null;
     };
@@ -180,7 +180,7 @@ fn maxStringLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecErro
 }
 
 fn maxEvalBytesOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const value = try (try args.single()).get() orelse {
+    const value = try (try args.single(op_max_eval_bytes)).get() orelse {
         config.bounds.max_eval_bytes = null;
         return null;
     };
@@ -196,7 +196,7 @@ fn maxEvalBytesOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?
 
 fn macrosOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
     var path_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const path = try (try args.single()).resolveString(&path_buf);
+    const path = try (try args.single(MACROS_ID)).resolveString(MACROS_ID, &path_buf);
     const owned = config.allocator.dupe(u8, path) catch return error.OutOfMemory;
 
     config.macro_dirs.append(config.allocator, owned) catch {
@@ -208,14 +208,14 @@ fn macrosOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_
 }
 
 fn indentWidthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const n = try (try args.single()).resolveInt();
+    const n = try (try args.single(op_indent_width)).resolveInt(op_indent_width);
     if (n < 1) return args.env.fail(.invalid_argument, op_indent_width ++ " must be a positive integer");
     config.indent_width = @intCast(n);
     return null;
 }
 
 fn historySizeOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const n = try (try args.single()).resolveInt();
+    const n = try (try args.single(op_history_size)).resolveInt(op_history_size);
     if (n < 1) return args.env.fail(.invalid_argument, op_history_size ++ " must be a positive integer");
     config.history_size = @intCast(n);
     return null;
@@ -223,7 +223,7 @@ fn historySizeOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?v
 
 fn promptOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
     var buf: [256]u8 = undefined;
-    const text = try (try args.single()).resolveString(&buf);
+    const text = try (try args.single(op_prompt)).resolveString(op_prompt, &buf);
     const owned = config.allocator.dupe(u8, text) catch return error.OutOfMemory;
     if (config.prompt) |old| config.allocator.free(old);
     config.prompt = owned;
@@ -276,6 +276,8 @@ pub fn initConfig(io: std.Io, environ: std.process.Environ, allocator: Allocator
     return .{ .path = path, .created = false };
 }
 
+const MACROS_ID = "macros";
+
 pub fn registerConfigOps(registry: *exec_mod.Registry, config: *ReplConfig, allocator: Allocator) exec_mod.RegisterOperationError!void {
     const g = registry.group(allocator, "repl-config");
     try g.register(op_autopair_insert, exec_mod.Operation.fromBoundFn(ReplConfig, autopairInsertOp, config, .{
@@ -323,7 +325,7 @@ pub fn registerConfigOps(registry: *exec_mod.Registry, config: *ReplConfig, allo
         .description = "REPL config: maximum bytes one evaluation may allocate, or $off to disable.",
     }));
 
-    try g.register("macros", exec_mod.Operation.fromBoundFn(ReplConfig, macrosOp, config, .{
+    try g.register(MACROS_ID, exec_mod.Operation.fromBoundFn(ReplConfig, macrosOp, config, .{
         .signature = .{ .params = comptime &.{Param{ .name = "path" }}, .returns = .none },
         .description = "REPL config: load macros from a .lishmacro file or a folder of them; a leading ~/ is your home folder.",
     }));

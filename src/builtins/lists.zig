@@ -1,5 +1,6 @@
 const std = @import("std");
 const exec = @import("../exec.zig");
+const ast = @import("../ast.zig");
 const val = @import("../value.zig");
 const helpers = @import("helpers.zig");
 
@@ -18,102 +19,121 @@ const list_param = [_]Param{.{ .name = "list", .type = .list }};
 const collection_param = [_]Param{.{ .name = "collection", .type = .collection }};
 const n_collection = [_]Param{ .{ .name = "n", .type = .int }, .{ .name = "collection", .type = .collection } };
 
+const FLAT_ID = "flat";
+const FLATTEN_ID = "flatten";
+const RANGE_ID = "range";
+const UNTIL_ID = "until";
+const SORT_ID = "sort";
+const SORTBY_ID = "sortby";
+const SORTWITH_ID = "sortwith";
+const FILLBY_ID = "fillby";
+const LENGTH_ID = "length";
+const FIRST_ID = "first";
+const LAST_ID = "last";
+const REST_ID = "rest";
+const AT_ID = "at";
+const REVERSE_ID = "reverse";
+const TAKE_ID = "take";
+const DROP_ID = "drop";
+const SLICE_ID = "slice";
+const ZIP_ID = "zip";
+
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "lists");
 
     // List construction / traversal
-    try g.register("list", Operation.fromFn(listOp, .{
+    try g.register(ast.LIST_ID, Operation.fromFn(listOp, .{
         .signature = .{ .params = &x_variadic, .returns = .list },
         .description = "Collect all arguments into a list.",
     }));
 
-    try g.register("flat", Operation.fromFn(flatOp, .{
+    try g.register(FLAT_ID, Operation.fromFn(flatOp, .{
         .signature = .{ .params = &x_variadic, .returns = .list },
         .description = "Concatenate arguments into one list, splicing in one level of nested lists.",
     }));
 
-    try g.register("flatten", Operation.fromFn(flattenOp, .{
+    try g.register(FLATTEN_ID, Operation.fromFn(flattenOp, .{
         .signature = .{ .params = &x_variadic, .returns = .list },
         .description = "Concatenate arguments into one list, splicing nested lists at any depth.",
     }));
 
-    try g.register("range", Operation.fromFn(rangeOp, .{
+    try g.register(RANGE_ID, Operation.fromFn(rangeOp, .{
         .signature = .{ .params = &start_end_step, .returns = .list },
         .description = "List of integers from start to end inclusive, with an optional step.",
     }));
 
-    try g.register("until", Operation.fromFn(untilOp, .{
+    try g.register(UNTIL_ID, Operation.fromFn(untilOp, .{
         .signature = .{ .params = &start_end_step, .returns = .list },
         .description = "List of integers from start up to but excluding end, with an optional step.",
     }));
 
-    try g.register("sort", Operation.fromFn(sortOp, .{
+    try g.register(SORT_ID, Operation.fromFn(sortOp, .{
         .signature = .{ .params = &list_param, .returns = .list },
         .description = "Sort a list in ascending order.",
     }));
 
-    try g.register("sortby", Operation.fromFn(sortbyOp, .{
+    try g.register(SORTBY_ID, Operation.fromFn(sortbyOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "list", .type = .list }, Param{ .name = "body", .role = .body } }, .returns = .list },
         .description = "Sort a list ascending by the key the body computes for each element bound to name.",
     }));
 
-    try g.register("sortwith", Operation.fromFn(sortwithOp, .{
+    try g.register(SORTWITH_ID, Operation.fromFn(sortwithOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a", .role = .binding }, Param{ .name = "b", .role = .binding }, Param{ .name = "list", .type = .list }, Param{ .name = "body", .role = .body } }, .returns = .list },
         .description = "Sort a list using a comparator body that returns negative, zero, or positive for the pair bound to a and b.",
     }));
 
-    try g.register("fillby", Operation.fromFn(fillbyOp, .{
+    try g.register(FILLBY_ID, Operation.fromFn(fillbyOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding, .arity = .optional }, Param{ .name = "n", .type = .int }, Param{ .name = "body", .role = .body } }, .returns = .list },
         .description = "Build a list of n elements from the body; the 3-arg form binds the slot index to name.",
     }));
 
     // Collection access
-    try g.register("length", Operation.fromFn(lengthOp, .{
+    try g.register(LENGTH_ID, Operation.fromFn(lengthOp, .{
         .signature = .{ .params = &collection_param, .returns = .int },
         .description = "Number of elements in a list or characters in a string.",
     }));
 
-    try g.register("first", Operation.fromFn(firstOp, .{
+    try g.register(FIRST_ID, Operation.fromFn(firstOp, .{
         .signature = .{ .params = &collection_param, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "First element of a list, or first character of a string; else $none.",
     }));
 
-    try g.register("last", Operation.fromFn(lastOp, .{
+    try g.register(LAST_ID, Operation.fromFn(lastOp, .{
         .signature = .{ .params = &collection_param, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Last element of a list, or last character of a string; else $none.",
     }));
 
-    try g.register("rest", Operation.fromFn(restOp, .{
+    try g.register(REST_ID, Operation.fromFn(restOp, .{
         .signature = .{ .params = &collection_param, .returns = .collection },
         .description = "A list without its first element, or a string without its first character.",
     }));
 
-    try g.register("at", Operation.fromFn(atOp, .{
+    try g.register(AT_ID, Operation.fromFn(atOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "index", .type = .int }, Param{ .name = "collection", .type = .collection } }, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Element at the index in a list or string, else $none.",
     }));
 
-    try g.register("reverse", Operation.fromFn(reverseOp, .{
+    try g.register(REVERSE_ID, Operation.fromFn(reverseOp, .{
         .signature = .{ .params = &collection_param, .returns = .collection },
         .description = "Reverse a list or string.",
     }));
 
-    try g.register("take", Operation.fromFn(takeOp, .{
+    try g.register(TAKE_ID, Operation.fromFn(takeOp, .{
         .signature = .{ .params = &n_collection, .returns = .collection },
         .description = "First n elements of a list or characters of a string.",
     }));
 
-    try g.register("drop", Operation.fromFn(dropOp, .{
+    try g.register(DROP_ID, Operation.fromFn(dropOp, .{
         .signature = .{ .params = &n_collection, .returns = .collection },
         .description = "Collection with the first n elements or characters removed.",
     }));
 
-    try g.register("slice", Operation.fromFn(sliceOp, .{
+    try g.register(SLICE_ID, Operation.fromFn(sliceOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "start", .type = .int }, Param{ .name = "end", .type = .int }, Param{ .name = "collection", .type = .collection } }, .returns = .collection },
         .description = "Sub-range of a list or string from start up to but excluding end.",
     }));
 
-    try g.register("zip", Operation.fromFn(zipOp, .{
+    try g.register(ZIP_ID, Operation.fromFn(zipOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a", .type = .list }, Param{ .name = "b", .type = .list } }, .returns = .list },
         .description = "Pair up two lists element-wise into a list of two-element lists, truncating to the shorter.",
     }));
@@ -151,41 +171,41 @@ fn flatOp(args: Args) ExecError!?Value {
 }
 
 fn lengthOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
+    try args.expectCount(LENGTH_ID, 1);
+    const value = try args.at(0).resolve(LENGTH_ID);
     return switch (value) {
         .list => |items| .{ .int = @intCast(items.len) },
         .string => |str| .{ .int = @intCast(str.len) },
-        else => args.env.failFmt(.type_mismatch, "'length' expects a list or string, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ LENGTH_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
 
 fn firstOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
+    try args.expectCount(FIRST_ID, 1);
+    const value = try args.at(0).resolve(FIRST_ID);
     return switch (value) {
         .list => |items| if (items.len == 0) null else items[0],
         .string => |str| if (str.len == 0) null else .{ .string = str[0..1] },
-        else => args.env.failFmt(.type_mismatch, "'first' expects a list or string, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ FIRST_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
 
 fn restOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
+    try args.expectCount(REST_ID, 1);
+    const value = try args.at(0).resolve(REST_ID);
     return switch (value) {
         .list => |items| if (items.len <= 1) .{ .list = &.{} } else .{ .list = items[1..] },
         .string => |str| if (str.len <= 1) .{ .string = "" } else .{ .string = str[1..] },
-        else => args.env.failFmt(.type_mismatch, "'rest' expects a list or string, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ REST_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
 
 fn atOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const index_value = try args.at(0).resolve();
-    const index = index_value.getI() catch return args.env.failFmt(.type_mismatch, "'at' expects an integer index, got {s}", .{index_value.typeName()});
+    try args.expectCount(AT_ID, 2);
+    const index_value = try args.at(0).resolve(AT_ID);
+    const index = index_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ AT_ID ++ "' expects an integer index, got {s}", .{index_value.typeName()});
     if (index < 0) return null;
-    const collection = try args.at(1).resolve();
+    const collection = try args.at(1).resolve(AT_ID);
     return switch (collection) {
         .list => |items| {
             if (index >= @as(i64, @intCast(items.len))) return null;
@@ -196,13 +216,13 @@ fn atOp(args: Args) ExecError!?Value {
             const idx: usize = @intCast(index);
             return .{ .string = str[idx .. idx + 1] };
         },
-        else => args.env.failFmt(.type_mismatch, "'at' expects a list or string, got {s}", .{collection.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ AT_ID ++ "' expects a list or string, got {s}", .{collection.typeName()}),
     };
 }
 
 fn reverseOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
+    try args.expectCount(REVERSE_ID, 1);
+    const value = try args.at(0).resolve(REVERSE_ID);
     const alloc = args.env.allocator;
     return switch (value) {
         .list => |items| {
@@ -219,24 +239,24 @@ fn reverseOp(args: Args) ExecError!?Value {
             }
             return .{ .string = reversed };
         },
-        else => args.env.failFmt(.type_mismatch, "'reverse' expects a list or string, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ REVERSE_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
 
 fn rangeOp(args: Args) ExecError!?Value {
     const count = args.count();
-    if (count < 2 or count > 3) return args.env.fail(.arity_mismatch, "'range' expects 2 or 3 arguments");
+    if (count < 2 or count > 3) return args.env.fail(.arity_mismatch, "'" ++ RANGE_ID ++ "' expects 2 or 3 arguments");
 
-    const start_value = try args.at(0).resolve();
-    const end_value = try args.at(1).resolve();
-    const start = start_value.getI() catch return args.env.fail(.type_mismatch, "'range' expects integer arguments");
-    const end = end_value.getI() catch return args.env.fail(.type_mismatch, "'range' expects integer arguments");
+    const start_value = try args.at(0).resolve(RANGE_ID);
+    const end_value = try args.at(1).resolve(RANGE_ID);
+    const start = start_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ RANGE_ID ++ "' expects integer arguments");
+    const end = end_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ RANGE_ID ++ "' expects integer arguments");
 
     var step: i64 = if (start <= end) 1 else -1;
     if (count == 3) {
-        const step_value = try args.at(2).resolve();
-        step = step_value.getI() catch return args.env.fail(.type_mismatch, "'range' expects an integer step");
-        if (step == 0) return args.env.fail(.arithmetic, "'range' step cannot be zero");
+        const step_value = try args.at(2).resolve(RANGE_ID);
+        step = step_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ RANGE_ID ++ "' expects an integer step");
+        if (step == 0) return args.env.fail(.arithmetic, "'" ++ RANGE_ID ++ "' step cannot be zero");
     }
 
     const alloc = args.env.allocator;
@@ -257,18 +277,18 @@ fn rangeOp(args: Args) ExecError!?Value {
 
 fn untilOp(args: Args) ExecError!?Value {
     const count = args.count();
-    if (count < 2 or count > 3) return args.env.fail(.arity_mismatch, "'until' expects 2 or 3 arguments");
+    if (count < 2 or count > 3) return args.env.fail(.arity_mismatch, "'" ++ UNTIL_ID ++ "' expects 2 or 3 arguments");
 
-    const start_value = try args.at(0).resolve();
-    const end_value = try args.at(1).resolve();
-    const start = start_value.getI() catch return args.env.fail(.type_mismatch, "'until' expects integer arguments");
-    const end = end_value.getI() catch return args.env.fail(.type_mismatch, "'until' expects integer arguments");
+    const start_value = try args.at(0).resolve(UNTIL_ID);
+    const end_value = try args.at(1).resolve(UNTIL_ID);
+    const start = start_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ UNTIL_ID ++ "' expects integer arguments");
+    const end = end_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ UNTIL_ID ++ "' expects integer arguments");
 
     var step: i64 = if (start <= end) 1 else -1;
     if (count == 3) {
-        const step_value = try args.at(2).resolve();
-        step = step_value.getI() catch return args.env.fail(.type_mismatch, "'until' expects an integer step");
-        if (step == 0) return args.env.fail(.arithmetic, "'until' step cannot be zero");
+        const step_value = try args.at(2).resolve(UNTIL_ID);
+        step = step_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ UNTIL_ID ++ "' expects an integer step");
+        if (step == 0) return args.env.fail(.arithmetic, "'" ++ UNTIL_ID ++ "' step cannot be zero");
     }
 
     const alloc = args.env.allocator;
@@ -288,63 +308,63 @@ fn untilOp(args: Args) ExecError!?Value {
 }
 
 fn lastOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
+    try args.expectCount(LAST_ID, 1);
+    const value = try args.at(0).resolve(LAST_ID);
     return switch (value) {
         .list => |items| if (items.len == 0) null else items[items.len - 1],
         .string => |str| if (str.len == 0) null else .{ .string = str[str.len - 1 ..] },
-        else => args.env.failFmt(.type_mismatch, "'last' expects a list or string, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ LAST_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
 
 fn takeOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const count_val = try args.at(0).resolve();
-    const take_n = count_val.getI() catch return args.env.failFmt(.type_mismatch, "'take' expects an integer count, got {s}", .{count_val.typeName()});
-    if (take_n < 0) return args.env.fail(.invalid_argument, "'take' count cannot be negative");
-    const value = try args.at(1).resolve();
+    try args.expectCount(TAKE_ID, 2);
+    const count_val = try args.at(0).resolve(TAKE_ID);
+    const take_n = count_val.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ TAKE_ID ++ "' expects an integer count, got {s}", .{count_val.typeName()});
+    if (take_n < 0) return args.env.fail(.invalid_argument, "'" ++ TAKE_ID ++ "' count cannot be negative");
+    const value = try args.at(1).resolve(TAKE_ID);
     const take_count: usize = @intCast(take_n);
     return switch (value) {
         .list => |items| .{ .list = items[0..@min(take_count, items.len)] },
         .string => |str| .{ .string = str[0..@min(take_count, str.len)] },
-        else => args.env.failFmt(.type_mismatch, "'take' expects a list or string, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ TAKE_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
 
 fn dropOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const count_val = try args.at(0).resolve();
-    const drop_n = count_val.getI() catch return args.env.failFmt(.type_mismatch, "'drop' expects an integer count, got {s}", .{count_val.typeName()});
-    if (drop_n < 0) return args.env.fail(.invalid_argument, "'drop' count cannot be negative");
-    const value = try args.at(1).resolve();
+    try args.expectCount(DROP_ID, 2);
+    const count_val = try args.at(0).resolve(DROP_ID);
+    const drop_n = count_val.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ DROP_ID ++ "' expects an integer count, got {s}", .{count_val.typeName()});
+    if (drop_n < 0) return args.env.fail(.invalid_argument, "'" ++ DROP_ID ++ "' count cannot be negative");
+    const value = try args.at(1).resolve(DROP_ID);
     const drop_count: usize = @intCast(drop_n);
     return switch (value) {
         .list => |items| .{ .list = if (drop_count >= items.len) &.{} else items[drop_count..] },
         .string => |str| .{ .string = if (drop_count >= str.len) "" else str[drop_count..] },
-        else => args.env.failFmt(.type_mismatch, "'drop' expects a list or string, got {s}", .{value.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ DROP_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
 
 fn sliceOp(args: Args) ExecError!?Value {
-    try args.expectCount(3);
-    const start_i = try args.at(0).resolveInt();
-    const end_i = try args.at(1).resolveInt();
-    if (start_i < 0) return args.env.fail(.invalid_argument, "'slice' start cannot be negative");
-    if (end_i < start_i) return args.env.fail(.invalid_argument, "'slice' end cannot be before start");
-    const collection = try args.at(2).resolve();
+    try args.expectCount(SLICE_ID, 3);
+    const start_i = try args.at(0).resolveInt(SLICE_ID);
+    const end_i = try args.at(1).resolveInt(SLICE_ID);
+    if (start_i < 0) return args.env.fail(.invalid_argument, "'" ++ SLICE_ID ++ "' start cannot be negative");
+    if (end_i < start_i) return args.env.fail(.invalid_argument, "'" ++ SLICE_ID ++ "' end cannot be before start");
+    const collection = try args.at(2).resolve(SLICE_ID);
     const start: usize = @intCast(start_i);
     const end: usize = @intCast(end_i);
     return switch (collection) {
         .list => |items| .{ .list = items[@min(start, items.len)..@min(end, items.len)] },
         .string => |str| .{ .string = str[@min(start, str.len)..@min(end, str.len)] },
-        else => args.env.failFmt(.type_mismatch, "'slice' expects a list or string, got {s}", .{collection.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ SLICE_ID ++ "' expects a list or string, got {s}", .{collection.typeName()}),
     };
 }
 
 fn zipOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const left = try args.at(0).resolveList();
-    const right = try args.at(1).resolveList();
+    try args.expectCount(ZIP_ID, 2);
+    const left = try args.at(0).resolveList(ZIP_ID);
+    const right = try args.at(1).resolveList(ZIP_ID);
 
     const alloc = args.env.allocator;
     const len = @min(left.len, right.len);
@@ -401,7 +421,7 @@ const FlattenFrame = struct {
 };
 
 fn flattenOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(1);
+    try args.expectMinCount(FLATTEN_ID, 1);
     var result = std.ArrayList(?Value).empty;
     for (0..args.count()) |i| {
         const maybe_value = try args.at(i).get();
@@ -412,8 +432,8 @@ fn flattenOp(args: Args) ExecError!?Value {
 }
 
 fn sortOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const list = try args.at(0).resolveList();
+    try args.expectCount(SORT_ID, 1);
+    const list = try args.at(0).resolveList(SORT_ID);
     try helpers.checkListLength(args.env, list.len);
     const alloc = args.env.allocator;
     const sorted = try alloc.dupe(?Value, list);
@@ -422,16 +442,16 @@ fn sortOp(args: Args) ExecError!?Value {
 }
 
 fn sortbyOp(args: Args) ExecError!?Value {
-    try args.expectCount(3);
+    try args.expectCount(SORTBY_ID, 3);
 
     var sort_scope = exec.Scope{ .parent = args.scope };
     defer sort_scope.deinit(args.env.allocator);
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(SORTBY_ID, &name_buf);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const list = try args.at(1).resolveList();
+    const list = try args.at(1).resolveList(SORTBY_ID);
     try helpers.checkListLength(args.env, list.len);
     const body = args.items[2];
     const alloc = args.env.allocator;
@@ -486,19 +506,19 @@ fn sortwithLessThan(ctx: *SortWithContext, left: ?Value, right: ?Value) bool {
 }
 
 fn sortwithOp(args: Args) ExecError!?Value {
-    try args.expectCount(4);
+    try args.expectCount(SORTWITH_ID, 4);
 
     var sort_scope = exec.Scope{ .parent = args.scope };
     defer sort_scope.deinit(args.env.allocator);
 
     var a_buf: [256]u8 = undefined;
     var b_buf: [256]u8 = undefined;
-    const raw_a = try args.at(0).resolveString(&a_buf);
-    const raw_b = try args.at(1).resolveString(&b_buf);
+    const raw_a = try args.at(0).resolveString(SORTWITH_ID, &a_buf);
+    const raw_b = try args.at(1).resolveString(SORTWITH_ID, &b_buf);
     const a_name = try args.env.allocator.dupe(u8, raw_a);
     const b_name = try args.env.allocator.dupe(u8, raw_b);
 
-    const list = try args.at(2).resolveList();
+    const list = try args.at(2).resolveList(SORTWITH_ID);
     try helpers.checkListLength(args.env, list.len);
 
     try sort_scope.setValue(args.env.allocator, a_name, null);
@@ -524,14 +544,14 @@ fn sortwithOp(args: Args) ExecError!?Value {
 
 fn fillbyOp(args: Args) ExecError!?Value {
     const count = args.count();
-    if (count != 2 and count != 3) return args.env.fail(.arity_mismatch, "'fillby' expects 2 or 3 arguments");
+    if (count != 2 and count != 3) return args.env.fail(.arity_mismatch, "'" ++ FILLBY_ID ++ "' expects 2 or 3 arguments");
 
     const alloc = args.env.allocator;
 
     if (count == 2) {
-        const n_value = try args.at(0).resolve();
-        const n = n_value.getI() catch return args.env.failFmt(.type_mismatch, "'fillby' expects an integer count, got {s}", .{n_value.typeName()});
-        if (n < 0) return args.env.fail(.invalid_argument, "'fillby' count cannot be negative");
+        const n_value = try args.at(0).resolve(FILLBY_ID);
+        const n = n_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ FILLBY_ID ++ "' expects an integer count, got {s}", .{n_value.typeName()});
+        if (n < 0) return args.env.fail(.invalid_argument, "'" ++ FILLBY_ID ++ "' count cannot be negative");
 
         try helpers.checkListLength(args.env, @intCast(n));
         const items = try alloc.alloc(?Value, @intCast(n));
@@ -543,12 +563,12 @@ fn fillbyOp(args: Args) ExecError!?Value {
     defer iter_scope.deinit(alloc);
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(FILLBY_ID, &name_buf);
     const name = try alloc.dupe(u8, raw_name);
 
-    const n_value = try args.at(1).resolve();
-    const n = n_value.getI() catch return args.env.failFmt(.type_mismatch, "'fillby' expects an integer count, got {s}", .{n_value.typeName()});
-    if (n < 0) return args.env.fail(.invalid_argument, "'fillby' count cannot be negative");
+    const n_value = try args.at(1).resolve(FILLBY_ID);
+    const n = n_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ FILLBY_ID ++ "' expects an integer count, got {s}", .{n_value.typeName()});
+    if (n < 0) return args.env.fail(.invalid_argument, "'" ++ FILLBY_ID ++ "' count cannot be negative");
 
     try helpers.checkListLength(args.env, @intCast(n));
     const body = args.items[2];

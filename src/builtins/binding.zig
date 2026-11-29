@@ -11,24 +11,29 @@ const Operation = exec.Operation;
 const Param = exec.Param;
 const Allocator = std.mem.Allocator;
 
+const LET_ID = "let";
+const UNPACK_ID = "unpack";
+const PIPE_ID = "pipe";
+const GIVEN_ID = "given";
+
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "binding");
-    try g.register("let", Operation.fromFn(letOp, .{
+    try g.register(LET_ID, Operation.fromFn(letOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "value", .arity = .variadic }, Param{ .name = "body", .role = .body } }, .returns = .any, .binding_pairs = true },
         .description = "Bind name/value pairs in a new scope, then evaluate the trailing body in it.",
     }));
 
-    try g.register("unpack", Operation.fromFn(unpackOp, .{
+    try g.register(UNPACK_ID, Operation.fromFn(unpackOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding, .arity = .variadic }, Param{ .name = "source", .type = .collection }, Param{ .name = "body", .role = .body } }, .returns = .any },
         .description = "Bind each name to the source's positional element (a list or string; $none past the end, extras ignored) in a new scope, then evaluate the body. Panics if source is not a list or string.",
     }));
 
-    try g.register("pipe", Operation.fromFn(pipeOp, .{
+    try g.register(PIPE_ID, Operation.fromFn(pipeOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "initial" }, Param{ .name = "step", .role = .body, .arity = .variadic } }, .returns = .any },
         .description = "Thread an initial value through each step, rebinding name to the running result.",
     }));
 
-    try g.register("given", Operation.fromFn(givenOp, .{
+    try g.register(GIVEN_ID, Operation.fromFn(givenOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "source" }, Param{ .name = "ok", .role = .body }, Param{ .name = "else", .role = .body, .arity = .optional } }, .returns = .any },
         .description = "Evaluate source; if non-$none bind it to name and run the ok body, else run the optional else body (or $none).",
     }));
@@ -37,11 +42,11 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 fn givenOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count != 3 and count != 4) {
-        return args.env.fail(.arity_mismatch, "'given' expects 3 or 4 arguments (name, source, ok-body, [else-body])");
+        return args.env.fail(.arity_mismatch, "'" ++ GIVEN_ID ++ "' expects 3 or 4 arguments (name, source, ok-body, [else-body])");
     }
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(GIVEN_ID, &name_buf);
 
     const source = try args.items[1].proc(args.env, args.scope);
     if (source) |value| {
@@ -59,7 +64,7 @@ fn givenOp(args: Args) ExecError!?Value {
 fn letOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count < 3 or count % 2 == 0) {
-        return args.env.fail(.arity_mismatch, "'let' expects an odd number of arguments (name/value pairs + body)");
+        return args.env.fail(.arity_mismatch, "'" ++ LET_ID ++ "' expects an odd number of arguments (name/value pairs + body)");
     }
 
     var extended_scope = exec.Scope{ .parent = args.scope };
@@ -69,7 +74,7 @@ fn letOp(args: Args) ExecError!?Value {
     var name_buf: [256]u8 = undefined;
     var i: usize = 0;
     while (i < body_index) : (i += 2) {
-        const raw_name = try args.at(i).resolveString(&name_buf);
+        const raw_name = try args.at(i).resolveString(LET_ID, &name_buf);
         const name = try args.env.allocator.dupe(u8, raw_name);
         const value = try args.items[i + 1].proc(args.env, &extended_scope);
         try extended_scope.setValue(args.env.allocator, name, value);
@@ -81,7 +86,7 @@ fn letOp(args: Args) ExecError!?Value {
 fn unpackOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count < 3) {
-        return args.env.fail(.arity_mismatch, "'unpack' expects names, a source list, and a body");
+        return args.env.fail(.arity_mismatch, "'" ++ UNPACK_ID ++ "' expects names, a source list, and a body");
     }
 
     const source_index = count - 2;
@@ -92,17 +97,17 @@ fn unpackOp(args: Args) ExecError!?Value {
     defer extended_scope.deinit(args.env.allocator);
 
     const source = (try args.items[source_index].proc(args.env, &extended_scope)) orelse
-        return args.env.fail(.type_mismatch, "'unpack' expects a list or string, got none");
+        return args.env.fail(.type_mismatch, "'" ++ UNPACK_ID ++ "' expects a list or string, got none");
     const items: []const ?Value = switch (source) {
         .list => |list| list,
         .string => |text| try helpers.lettersOf(args.env.allocator, text[0..@min(text.len, name_count)]),
-        else => return args.env.failFmt(.type_mismatch, "'unpack' expects a list or string, got {s}", .{source.typeName()}),
+        else => return args.env.failFmt(.type_mismatch, "'" ++ UNPACK_ID ++ "' expects a list or string, got {s}", .{source.typeName()}),
     };
 
     var name_buf: [256]u8 = undefined;
     var i: usize = 0;
     while (i < name_count) : (i += 1) {
-        const raw_name = try args.at(i).resolveString(&name_buf);
+        const raw_name = try args.at(i).resolveString(UNPACK_ID, &name_buf);
         const name = try args.env.allocator.dupe(u8, raw_name);
         try extended_scope.setValue(args.env.allocator, name, if (i < items.len) items[i] else null);
     }
@@ -113,14 +118,14 @@ fn unpackOp(args: Args) ExecError!?Value {
 fn pipeOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count < 3) {
-        return args.env.fail(.arity_mismatch, "'pipe' expects at least 3 arguments (name, initial value, step+)");
+        return args.env.fail(.arity_mismatch, "'" ++ PIPE_ID ++ "' expects at least 3 arguments (name, initial value, step+)");
     }
 
     var pipe_scope = exec.Scope{ .parent = args.scope };
     defer pipe_scope.deinit(args.env.allocator);
 
     var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(&name_buf);
+    const raw_name = try args.at(0).resolveString(PIPE_ID, &name_buf);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     var current = try args.items[1].proc(args.env, &pipe_scope);

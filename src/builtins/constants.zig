@@ -9,14 +9,17 @@ const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Allocator = std.mem.Allocator;
 
+const SOME_ID = "some";
+const NONE_ID = "none";
+
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "constants");
-    try g.register("some", Operation.fromFn(someOp, .{
+    try g.register(SOME_ID, Operation.fromFn(someOp, .{
         .signature = .{ .returns = .some },
         .description = "The truthy sentinel value $some.",
     }));
 
-    try g.register("none", Operation.fromFn(noneOp, .{
+    try g.register(NONE_ID, Operation.fromFn(noneOp, .{
         .signature = .{ .returns = .none },
         .description = "The absent sentinel value $none.",
     }));

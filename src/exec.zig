@@ -305,36 +305,56 @@ pub const Arg = struct {
         return self.thunk.proc(self.env, self.scope);
     }
 
-    pub fn resolve(self: Arg) ExecError!Value {
-        return try self.get() orelse
-            return self.env.fail(.type_mismatch, "Expected a value but got none");
+    pub fn resolve(self: Arg, op: []const u8) ExecError!Value {
+        return try self.get() orelse return failValueMissing(self.env, op);
     }
 
-    pub fn resolveString(self: Arg, buf: []u8) ExecError![]const u8 {
-        const result = try self.resolve();
-        return result.getS(buf) catch return self.env.failFmt(.out_of_space, "Resolved a {s} that does not fit in the {d}-byte buffer", .{ result.typeName(), buf.len });
+    pub fn resolveString(self: Arg, op: []const u8, buf: []u8) ExecError![]const u8 {
+        const result = try self.resolve(op);
+        return result.getS(buf) catch return failTooLong(self.env, op, result, buf.len);
     }
 
-    pub fn resolveInt(self: Arg) ExecError!i64 {
-        const result = try self.resolve();
-        return result.getI() catch
-            return self.env.failFmt(.type_mismatch, "Expected a number, got {s}", .{result.typeName()});
+    pub fn resolveInt(self: Arg, op: []const u8) ExecError!i64 {
+        const result = try self.resolve(op);
+        return result.getI() catch return failWrongType(self.env, op, "a number", result);
     }
 
-    pub fn resolveFloat(self: Arg) ExecError!f64 {
-        const result = try self.resolve();
-        return result.getF() catch
-            return self.env.failFmt(.type_mismatch, "Expected a number, got {s}", .{result.typeName()});
+    pub fn resolveFloat(self: Arg, op: []const u8) ExecError!f64 {
+        const result = try self.resolve(op);
+        return result.getF() catch return failWrongType(self.env, op, "a number", result);
     }
 
-    pub fn resolveList(self: Arg) ExecError![]const ?Value {
-        const result = try self.resolve();
-        return result.getL() catch
-            return self.env.failFmt(.type_mismatch, "Expected a list, got {s}", .{result.typeName()});
+    pub fn resolveList(self: Arg, op: []const u8) ExecError![]const ?Value {
+        const result = try self.resolve(op);
+        return result.getL() catch return failWrongType(self.env, op, "a list", result);
     }
 };
 
 // Args
+
+fn argumentNoun(count: usize) []const u8 {
+    return if (count == 1) "argument" else "arguments";
+}
+
+fn failCount(env: *Env, op: []const u8, bound: []const u8, expected: usize, got: usize) error{RuntimeError} {
+    @branchHint(.cold);
+    return env.failFmt(.arity_mismatch, "'{s}' expects {s}{d} {s}, got {d}", .{ op, bound, expected, argumentNoun(expected), got });
+}
+
+fn failValueMissing(env: *Env, op: []const u8) error{RuntimeError} {
+    @branchHint(.cold);
+    return env.failFmt(.type_mismatch, "'{s}' expects a value, got none", .{op});
+}
+
+fn failWrongType(env: *Env, op: []const u8, wanted: []const u8, got: Value) error{RuntimeError} {
+    @branchHint(.cold);
+    return env.failFmt(.type_mismatch, "'{s}' expects {s}, got {s}", .{ op, wanted, got.typeName() });
+}
+
+fn failTooLong(env: *Env, op: []const u8, got: Value, buffer_length: usize) error{RuntimeError} {
+    @branchHint(.cold);
+    return env.failFmt(.out_of_space, "'{s}' got a {s} that doesn't fit in its {d}-byte buffer", .{ op, got.typeName(), buffer_length });
+}
 
 pub const Args = struct {
     items: []const *const Thunk,
@@ -349,19 +369,14 @@ pub const Args = struct {
         return .{ .thunk = self.items[index], .env = self.env, .scope = self.scope };
     }
 
-    pub fn single(self: Args) ExecError!Arg {
-        if (self.items.len != 1) {
-            return self.env.fail(
-                .arity_mismatch,
-                if (self.items.len == 0) "Expected 1 argument but got 0" else "Expected 1 argument but got multiple",
-            );
-        }
+    pub fn single(self: Args, op: []const u8) ExecError!Arg {
+        try self.expectCount(op, 1);
         return self.at(0);
     }
 
-    pub fn resolveSingle(self: Args) ExecError!Value {
-        const arg = try self.single();
-        return arg.resolve();
+    pub fn resolveSingle(self: Args, op: []const u8) ExecError!Value {
+        const arg = try self.single(op);
+        return arg.resolve(op);
     }
 
     pub fn getAll(self: Args) ExecError![]const ?Value {
@@ -372,24 +387,20 @@ pub const Args = struct {
         return results;
     }
 
-    pub fn resolveAll(self: Args) ExecError![]const Value {
+    pub fn resolveAll(self: Args, op: []const u8) ExecError![]const Value {
         const results = try self.env.allocator.alloc(Value, self.items.len);
         for (self.items, 0..) |_, i| {
-            results[i] = try self.at(i).resolve();
+            results[i] = try self.at(i).resolve(op);
         }
         return results;
     }
 
-    pub fn expectCount(self: Args, expected: usize) ExecError!void {
-        if (self.items.len != expected) {
-            return self.env.failFmt(.arity_mismatch, "Expected {d} argument(s) but got {d}", .{ expected, self.items.len });
-        }
+    pub fn expectCount(self: Args, op: []const u8, expected: usize) ExecError!void {
+        if (self.items.len != expected) return failCount(self.env, op, "", expected, self.items.len);
     }
 
-    pub fn expectMinCount(self: Args, minimum: usize) ExecError!void {
-        if (self.items.len < minimum) {
-            return self.env.failFmt(.arity_mismatch, "Expected at least {d} argument(s) but got {d}", .{ minimum, self.items.len });
-        }
+    pub fn expectMinCount(self: Args, op: []const u8, minimum: usize) ExecError!void {
+        if (self.items.len < minimum) return failCount(self.env, op, "at least ", minimum, self.items.len);
     }
 };
 
@@ -558,8 +569,8 @@ pub const Macro = struct {
         if (self.parameters.len != arg_thunks.len) {
             return env.failFmt(
                 .invalid_argument,
-                "Macro '{s}' expected {d} argument(s) but got {d}",
-                .{ self.id, self.parameters.len, arg_thunks.len },
+                "'{s}' expects {d} {s}, got {d}",
+                .{ self.id, self.parameters.len, argumentNoun(self.parameters.len), arg_thunks.len },
             );
         }
 
@@ -1120,6 +1131,9 @@ fn resolveSite(registry: *const Registry, name: *const Thunk) Resolution {
 
 // Tests
 
+const TEST_ADD_ID = "add";
+const TEST_DOUBLE_ID = "double";
+
 const test_scope_names = [_][]const u8{ "a", "b", "c", "d", "e", "f", "g", "h", "i", "j" };
 
 test "unit ids: the counter doesn't wrap at 2^32" {
@@ -1435,8 +1449,8 @@ test "resolveInt names the type it actually received" {
     const thunk = try makeValueLiteral(alloc, Position.synthetic, .{ .list = &.{} });
     const arg = Arg{ .thunk = thunk, .env = &env, .scope = &scope };
 
-    try std.testing.expectError(error.RuntimeError, arg.resolveInt());
-    try std.testing.expectEqualStrings("Expected a number, got list", env.runtime_error.?.message);
+    try std.testing.expectError(error.RuntimeError, arg.resolveInt("test-op"));
+    try std.testing.expectEqualStrings("'test-op' expects a number, got list", env.runtime_error.?.message);
 }
 
 test "expression evaluates operation" {
@@ -1445,7 +1459,7 @@ test "expression evaluates operation" {
     const alloc = arena.allocator();
 
     var registry = Registry.init(alloc);
-    try registry.registerOperation(alloc, "double", Operation.fromFn(testDoubleOp, .{
+    try registry.registerOperation(alloc, TEST_DOUBLE_ID, Operation.fromFn(testDoubleOp, .{
         .signature = .{ .params = comptime &.{Param{ .name = "n" }}, .returns = .int },
         .description = "Test op: double an integer.",
     }));
@@ -1462,7 +1476,7 @@ test "expression evaluates operation" {
 }
 
 fn testDoubleOp(args: Args) ExecError!?Value {
-    const arg_value = try args.at(0).resolveInt();
+    const arg_value = try args.at(0).resolveInt(TEST_DOUBLE_ID);
     return .{ .int = arg_value * 2 };
 }
 
@@ -1540,7 +1554,7 @@ test "nested expression evaluation" {
     const alloc = arena.allocator();
 
     var registry = Registry.init(alloc);
-    try registry.registerOperation(alloc, "add", Operation.fromFn(testAddOp, .{
+    try registry.registerOperation(alloc, TEST_ADD_ID, Operation.fromFn(testAddOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b" } }, .returns = .int },
         .description = "Test op: add two integers.",
     }));
@@ -1562,8 +1576,8 @@ test "nested expression evaluation" {
 }
 
 fn testAddOp(args: Args) ExecError!?Value {
-    const left = try args.at(0).resolveInt();
-    const right = try args.at(1).resolveInt();
+    const left = try args.at(0).resolveInt(TEST_ADD_ID);
+    const right = try args.at(1).resolveInt(TEST_ADD_ID);
     return .{ .int = left + right };
 }
 
@@ -1659,7 +1673,7 @@ test "registry: registerMacro accepts distinct parameter names" {
 
 fn registryWithAddOp(alloc: Allocator) RegisterOperationError!Registry {
     var registry = Registry.init(alloc);
-    try registry.registerOperation(alloc, "add", Operation.fromFn(testAddOp, .{
+    try registry.registerOperation(alloc, TEST_ADD_ID, Operation.fromFn(testAddOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b" } }, .returns = .int },
         .description = "Test op: add two integers.",
     }));
@@ -1911,7 +1925,7 @@ test "macro with value parameters" {
     const alloc = arena.allocator();
 
     var registry = Registry.init(alloc);
-    try registry.registerOperation(alloc, "add", Operation.fromFn(testAddOp, .{
+    try registry.registerOperation(alloc, TEST_ADD_ID, Operation.fromFn(testAddOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b" } }, .returns = .int },
         .description = "Test op: add two integers.",
     }));
@@ -2043,10 +2057,11 @@ test "args validation" {
     const args = Args{ .items = items, .env = &env, .scope = &scope };
 
     try std.testing.expectEqual(@as(usize, 2), args.count());
-    try std.testing.expectEqual(@as(i64, 10), try args.at(0).resolveInt());
-    try std.testing.expectEqual(@as(i64, 20), try args.at(1).resolveInt());
+    try std.testing.expectEqual(@as(i64, 10), try args.at(0).resolveInt("test-op"));
+    try std.testing.expectEqual(@as(i64, 20), try args.at(1).resolveInt("test-op"));
 
-    try std.testing.expectError(error.RuntimeError, args.single());
+    try std.testing.expectError(error.RuntimeError, args.single("test-op"));
+    try std.testing.expectEqualStrings("'test-op' expects 1 argument, got 2", env.runtime_error.?.message);
 }
 
 test "scope entry closure captures scope" {
@@ -2055,7 +2070,7 @@ test "scope entry closure captures scope" {
     const alloc = arena.allocator();
 
     var registry = Registry.init(alloc);
-    try registry.registerOperation(alloc, "add", Operation.fromFn(testAddOp, .{
+    try registry.registerOperation(alloc, TEST_ADD_ID, Operation.fromFn(testAddOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b" } }, .returns = .int },
         .description = "Test op: add two integers.",
     }));

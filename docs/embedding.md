@@ -300,9 +300,11 @@ from the structured signature.
 const std = @import("std");
 const lish = @import("lish");
 
+const MY_OP_ID = "my-op";
+
 // Stateless operation (no context)
 fn myOperation(args: lish.Args) lish.exec.ExecError!?lish.Value {
-    return try args.at(0).resolve(); // echo back the first argument
+    return try args.at(0).resolve(MY_OP_ID); // echo back the first argument
 }
 
 // Bound operation (has access to a context struct)
@@ -320,7 +322,7 @@ pub const MySystem = struct {
 pub fn registerMyOps(allocator: std.mem.Allocator, registry: *lish.Registry, system: *MySystem) !void {
     // The params slice escapes into the long-lived Operation, so it needs static
     // lifetime: write it as `comptime &.{...}` (or hoist it to a module-level const).
-    try registry.registerOperation(allocator, "my-op", lish.Operation.fromFn(myOperation, .{
+    try registry.registerOperation(allocator, MY_OP_ID, lish.Operation.fromFn(myOperation, .{
         .signature = .{ .params = comptime &.{lish.Param{ .name = "x" }}, .returns = .any },
         .description = "Echo back the first argument.",
     }));

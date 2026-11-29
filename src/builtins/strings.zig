@@ -15,84 +15,99 @@ const string_param = [_]Param{.{ .name = "string", .type = .string }};
 const pattern_target = [_]Param{ .{ .name = "pattern", .type = .string }, .{ .name = "target", .type = .string } };
 const needle_haystack = [_]Param{ .{ .name = "needle" }, .{ .name = "haystack", .type = .collection } };
 
+const CONCAT_ID = "concat";
+const JOIN_ID = "join";
+const SPLIT_ID = "split";
+const CHARS_ID = "chars";
+const LINES_ID = "lines";
+const TRIM_ID = "trim";
+const UPPER_ID = "upper";
+const LOWER_ID = "lower";
+const REPLACE_ID = "replace";
+const FORMAT_ID = "format";
+const PREFIX_ID = "prefix";
+const SUFFIX_ID = "suffix";
+const IN_ID = "in";
+const FIND_ID = "find";
+
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "strings");
 
     // String
-    try g.register("concat", Operation.fromFn(concatOp, .{
+    try g.register(CONCAT_ID, Operation.fromFn(concatOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b", .arity = .variadic } }, .returns = .string },
         .description = "Concatenate all arguments into one string.",
     }));
 
-    try g.register("join", Operation.fromFn(joinOp, .{
+    try g.register(JOIN_ID, Operation.fromFn(joinOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "separator", .type = .string }, Param{ .name = "a" }, Param{ .name = "b", .arity = .variadic } }, .returns = .string },
         .description = "Join the remaining arguments into a string separated by the first.",
     }));
 
-    try g.register("split", Operation.fromFn(splitOp, .{
+    try g.register(SPLIT_ID, Operation.fromFn(splitOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "separator", .type = .string }, Param{ .name = "string", .type = .string } }, .returns = .list },
         .description = "Split a string on a separator into a list of pieces.",
     }));
 
-    try g.register("chars", Operation.fromFn(charsOp, .{
+    try g.register(CHARS_ID, Operation.fromFn(charsOp, .{
         .signature = .{ .params = &string_param, .returns = .list },
         .description = "Split a string into a list of its single-character strings.",
     }));
 
-    try g.register("lines", Operation.fromFn(linesOp, .{
+    try g.register(LINES_ID, Operation.fromFn(linesOp, .{
         .signature = .{ .params = &string_param, .returns = .list },
         .description = "Split a string into a list of its lines.",
     }));
 
-    try g.register("trim", Operation.fromFn(trimOp, .{
+    try g.register(TRIM_ID, Operation.fromFn(trimOp, .{
         .signature = .{ .params = &string_param, .returns = .string },
         .description = "Strip leading and trailing whitespace.",
     }));
 
-    try g.register("upper", Operation.fromFn(upperOp, .{
+    try g.register(UPPER_ID, Operation.fromFn(upperOp, .{
         .signature = .{ .params = &string_param, .returns = .string },
         .description = "Convert to uppercase.",
     }));
 
-    try g.register("lower", Operation.fromFn(lowerOp, .{
+    try g.register(LOWER_ID, Operation.fromFn(lowerOp, .{
         .signature = .{ .params = &string_param, .returns = .string },
         .description = "Convert to lowercase.",
     }));
 
-    try g.register("replace", Operation.fromFn(replaceOp, .{
+    try g.register(REPLACE_ID, Operation.fromFn(replaceOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "pattern", .type = .string }, Param{ .name = "replacement", .type = .string }, Param{ .name = "target", .type = .string } }, .returns = .string },
         .description = "Replace every occurrence of a pattern with a replacement in the target string.",
     }));
 
-    try g.register("format", Operation.fromFn(formatOp, .{
+    try g.register(FORMAT_ID, Operation.fromFn(formatOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "template", .type = .string }, Param{ .name = "arg", .arity = .variadic } }, .returns = .string },
         .description = "Fill each <> placeholder in the template with the following arguments in order.",
     }));
 
     // Predicates
-    try g.register("prefix", Operation.fromFn(prefixOp, .{
+    try g.register(PREFIX_ID, Operation.fromFn(prefixOp, .{
         .signature = .{ .params = &pattern_target, .returns = .{ .one_of = &.{ .string, .none } } },
         .description = "When the target starts with the pattern, returns the remainder, else $none.",
     }));
 
-    try g.register("suffix", Operation.fromFn(suffixOp, .{
+    try g.register(SUFFIX_ID, Operation.fromFn(suffixOp, .{
         .signature = .{ .params = &pattern_target, .returns = .{ .one_of = &.{ .string, .none } } },
         .description = "When the target ends with the pattern, returns the remainder, else $none.",
     }));
 
-    try g.register("in", Operation.fromFn(inOp, .{
+    try g.register(IN_ID, Operation.fromFn(inOp, .{
         .signature = .{ .params = &needle_haystack, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Membership test; returns the needle when found in the string or list, else $none.",
     }));
 
-    try g.register("find", Operation.fromFn(findOp, .{
+    try g.register(FIND_ID, Operation.fromFn(findOp, .{
         .signature = .{ .params = &needle_haystack, .returns = .{ .one_of = &.{ .int, .none } } },
         .description = "Index of the needle within the string or list, else $none.",
     }));
 }
 
 fn concatOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(2);
+    try args.expectMinCount(CONCAT_ID, 2);
     var result = std.ArrayList(u8).empty;
     for (0..args.count()) |i| {
         const maybe_value = try args.at(i).get();
@@ -107,9 +122,9 @@ fn concatOp(args: Args) ExecError!?Value {
 }
 
 fn joinOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(3);
+    try args.expectMinCount(JOIN_ID, 3);
     var sep_buf: [256]u8 = undefined;
-    const separator = try args.at(0).resolveString(&sep_buf);
+    const separator = try args.at(0).resolveString(JOIN_ID, &sep_buf);
     const separator_owned = try args.env.allocator.dupe(u8, separator);
 
     var result = std.ArrayList(u8).empty;
@@ -131,11 +146,11 @@ fn joinOp(args: Args) ExecError!?Value {
 }
 
 fn splitOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
+    try args.expectCount(SPLIT_ID, 2);
     var sep_buf: [256]u8 = undefined;
-    const separator = try args.at(0).resolveString(&sep_buf);
-    const target = try args.at(1).resolve();
-    const string = target.asString() orelse return args.env.failFmt(.type_mismatch, "'split' expects a string as second argument, got {s}", .{target.typeName()});
+    const separator = try args.at(0).resolveString(SPLIT_ID, &sep_buf);
+    const target = try args.at(1).resolve(SPLIT_ID);
+    const string = target.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ SPLIT_ID ++ "' expects a string as second argument, got {s}", .{target.typeName()});
 
     const alloc = args.env.allocator;
     var parts = std.ArrayList(?Value).empty;
@@ -163,18 +178,18 @@ fn splitOp(args: Args) ExecError!?Value {
 }
 
 fn charsOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
-    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'chars' expects a string, got {s}", .{value.typeName()});
+    try args.expectCount(CHARS_ID, 1);
+    const value = try args.at(0).resolve(CHARS_ID);
+    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ CHARS_ID ++ "' expects a string, got {s}", .{value.typeName()});
 
     try helpers.checkListLength(args.env, string.len);
     return .{ .list = try helpers.lettersOf(args.env.allocator, string) };
 }
 
 fn linesOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
-    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'lines' expects a string, got {s}", .{value.typeName()});
+    try args.expectCount(LINES_ID, 1);
+    const value = try args.at(0).resolve(LINES_ID);
+    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ LINES_ID ++ "' expects a string, got {s}", .{value.typeName()});
 
     const alloc = args.env.allocator;
     var parts = std.ArrayList(?Value).empty;
@@ -198,18 +213,18 @@ fn linesOp(args: Args) ExecError!?Value {
 }
 
 fn trimOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
-    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'trim' expects a string, got {s}", .{value.typeName()});
+    try args.expectCount(TRIM_ID, 1);
+    const value = try args.at(0).resolve(TRIM_ID);
+    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ TRIM_ID ++ "' expects a string, got {s}", .{value.typeName()});
     const trimmed = std.mem.trim(u8, string, " \t\n\r\x0b\x0c");
     const owned = try args.env.allocator.dupe(u8, trimmed);
     return .{ .string = owned };
 }
 
 fn upperOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
-    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'upper' expects a string, got {s}", .{value.typeName()});
+    try args.expectCount(UPPER_ID, 1);
+    const value = try args.at(0).resolve(UPPER_ID);
+    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ UPPER_ID ++ "' expects a string, got {s}", .{value.typeName()});
     const result = try args.env.allocator.dupe(u8, string);
     for (result) |*char| {
         char.* = std.ascii.toUpper(char.*);
@@ -218,9 +233,9 @@ fn upperOp(args: Args) ExecError!?Value {
 }
 
 fn lowerOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
-    const value = try args.at(0).resolve();
-    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'lower' expects a string, got {s}", .{value.typeName()});
+    try args.expectCount(LOWER_ID, 1);
+    const value = try args.at(0).resolve(LOWER_ID);
+    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ LOWER_ID ++ "' expects a string, got {s}", .{value.typeName()});
     const result = try args.env.allocator.dupe(u8, string);
     for (result) |*char| {
         char.* = std.ascii.toLower(char.*);
@@ -229,12 +244,12 @@ fn lowerOp(args: Args) ExecError!?Value {
 }
 
 fn replaceOp(args: Args) ExecError!?Value {
-    try args.expectCount(3);
-    const pattern_val = try args.at(0).resolve();
-    const replacement_val = try args.at(1).resolve();
-    const target_val = try args.at(2).resolve();
+    try args.expectCount(REPLACE_ID, 3);
+    const pattern_val = try args.at(0).resolve(REPLACE_ID);
+    const replacement_val = try args.at(1).resolve(REPLACE_ID);
+    const target_val = try args.at(2).resolve(REPLACE_ID);
     if (pattern_val != .string or replacement_val != .string or target_val != .string)
-        return args.env.failFmt(.type_mismatch, "'replace' expects string arguments (pattern, replacement, target), got {s}, {s}, {s}", .{ pattern_val.typeName(), replacement_val.typeName(), target_val.typeName() });
+        return args.env.failFmt(.type_mismatch, "'" ++ REPLACE_ID ++ "' expects string arguments (pattern, replacement, target), got {s}, {s}, {s}", .{ pattern_val.typeName(), replacement_val.typeName(), target_val.typeName() });
 
     const pattern = pattern_val.string;
     const replacement = replacement_val.string;
@@ -257,9 +272,9 @@ fn replaceOp(args: Args) ExecError!?Value {
 }
 
 fn formatOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(1);
-    const template_value = try args.at(0).resolve();
-    const template = template_value.asString() orelse return args.env.failFmt(.type_mismatch, "'format' expects a string template as first argument, got {s}", .{template_value.typeName()});
+    try args.expectMinCount(FORMAT_ID, 1);
+    const template_value = try args.at(0).resolve(FORMAT_ID);
+    const template = template_value.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ FORMAT_ID ++ "' expects a string template as first argument, got {s}", .{template_value.typeName()});
 
     const alloc = args.env.allocator;
     var result = std.ArrayList(u8).empty;
@@ -288,33 +303,33 @@ fn formatOp(args: Args) ExecError!?Value {
 }
 
 fn prefixOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
+    try args.expectCount(PREFIX_ID, 2);
     var pattern_buf: [256]u8 = undefined;
-    const pattern = try args.at(0).resolveString(&pattern_buf);
+    const pattern = try args.at(0).resolveString(PREFIX_ID, &pattern_buf);
     const pattern_len = pattern.len;
     var target_buf: [256]u8 = undefined;
-    const target = try args.at(1).resolveString(&target_buf);
+    const target = try args.at(1).resolveString(PREFIX_ID, &target_buf);
     if (!std.mem.startsWith(u8, target, pattern)) return null;
     const remainder = try args.env.allocator.dupe(u8, target[pattern_len..]);
     return .{ .string = remainder };
 }
 
 fn suffixOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
+    try args.expectCount(SUFFIX_ID, 2);
     var pattern_buf: [256]u8 = undefined;
-    const pattern = try args.at(0).resolveString(&pattern_buf);
+    const pattern = try args.at(0).resolveString(SUFFIX_ID, &pattern_buf);
     const pattern_len = pattern.len;
     var target_buf: [256]u8 = undefined;
-    const target = try args.at(1).resolveString(&target_buf);
+    const target = try args.at(1).resolveString(SUFFIX_ID, &target_buf);
     if (!std.mem.endsWith(u8, target, pattern)) return null;
     const remainder = try args.env.allocator.dupe(u8, target[0 .. target.len - pattern_len]);
     return .{ .string = remainder };
 }
 
 fn inOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const needle = try args.at(0).resolve();
-    const haystack = try args.at(1).resolve();
+    try args.expectCount(IN_ID, 2);
+    const needle = try args.at(0).resolve(IN_ID);
+    const haystack = try args.at(1).resolve(IN_ID);
     return switch (haystack) {
         .string => |haystack_str| {
             var needle_buf: [256]u8 = undefined;
@@ -329,14 +344,14 @@ fn inOp(args: Args) ExecError!?Value {
             }
             return null;
         },
-        else => args.env.failFmt(.type_mismatch, "'in' expects a string or list as second argument, got {s}", .{haystack.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ IN_ID ++ "' expects a string or list as second argument, got {s}", .{haystack.typeName()}),
     };
 }
 
 fn findOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const needle = try args.at(0).resolve();
-    const haystack = try args.at(1).resolve();
+    try args.expectCount(FIND_ID, 2);
+    const needle = try args.at(0).resolve(FIND_ID);
+    const haystack = try args.at(1).resolve(FIND_ID);
     return switch (haystack) {
         .string => |haystack_str| {
             var needle_buf: [256]u8 = undefined;
@@ -350,7 +365,7 @@ fn findOp(args: Args) ExecError!?Value {
             }
             return null;
         },
-        else => args.env.failFmt(.type_mismatch, "'find' expects a string or list as second argument, got {s}", .{haystack.typeName()}),
+        else => args.env.failFmt(.type_mismatch, "'" ++ FIND_ID ++ "' expects a string or list as second argument, got {s}", .{haystack.typeName()}),
     };
 }
 

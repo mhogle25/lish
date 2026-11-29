@@ -113,3 +113,97 @@ test "builtins: one public group works as a session's only fragment" {
         .ok, .validation_err => return error.TestUnexpectedResult,
     }
 }
+
+const process = @import("process.zig");
+const random = @import("random.zig");
+
+const ArgumentRange = struct {
+    fewest: usize,
+    /// null when the op takes any number of arguments.
+    most: ?usize,
+};
+
+fn argumentRange(signature: exec.Signature) ArgumentRange {
+    var range: ArgumentRange = .{ .fewest = 0, .most = if (signature.binding_pairs) null else 0 };
+    for (signature.params) |param| switch (param.arity) {
+        .single => {
+            range.fewest += 1;
+            if (range.most) |most| range.most = most + 1;
+        },
+        .optional => if (range.most) |most| {
+            range.most = most + 1;
+        },
+        .variadic => range.most = null,
+    };
+    return range;
+}
+
+fn callWith(memory: Allocator, name: []const u8, count: usize, argument: []const u8) ![]const u8 {
+    var text: std.Io.Writer.Allocating = .init(memory);
+    try text.writer.writeAll(name);
+    for (0..count) |_| try text.writer.print(" {s}", .{argument});
+    return text.written();
+}
+
+/// Problems with an op's own arguments; other errors (a panic's text, fuel running out) needn't name the op.
+const ARGUMENT_PROBLEMS = [_]exec.ErrorCategory{ .arity_mismatch, .type_mismatch, .invalid_argument, .out_of_space };
+
+test "builtins: every op's argument errors name the op it was registered under" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const alloc = arena.allocator();
+
+    var registry = Registry.init(alloc);
+    try registerAll(&registry, alloc);
+    try random.registerAll(&registry, alloc);
+    var env = exec.Env{ .registry = &registry, .allocator = alloc, .io = std.testing.io, .bounds = .{ .max_list_length = 10_000 } };
+
+    var never_failed: std.ArrayList([]const u8) = .empty;
+    var operations = registry.operationIterator();
+    while (operations.next()) |entry| {
+        const name = entry.key_ptr.*;
+        const range = argumentRange(entry.value_ptr.signature);
+
+        var calls: std.ArrayList([]const u8) = .empty;
+        if (range.most) |most| {
+            try calls.append(alloc, try callWith(alloc, name, most + 1, "(+ 0 1)"));
+        } else if (range.fewest > 0) {
+            try calls.append(alloc, try callWith(alloc, name, range.fewest - 1, "(+ 0 1)"));
+        }
+        const fitting = @max(range.fewest, 1);
+        const fits = if (range.most) |most| fitting <= most else true;
+        if (fits) for ([_][]const u8{ "(+ 0 1)", "(list)", "(none)" }) |argument| {
+            try calls.append(alloc, try callWith(alloc, name, fitting, argument));
+        };
+
+        var failed = false;
+        for (calls.items) |call| {
+            env.runtime_error = null;
+            env.call_depth = 0;
+            env.fuel_remaining = 10_000;
+            switch (try process.processRaw(&env, call, null)) {
+                .runtime_err => |problem| {
+                    failed = true;
+                    if (std.mem.indexOfScalar(exec.ErrorCategory, &ARGUMENT_PROBLEMS, problem.category) == null) continue;
+                    const quoted = try std.fmt.allocPrint(alloc, "'{s}'", .{name});
+                    if (std.mem.indexOf(u8, problem.message, quoted) == null) {
+                        std.debug.print("'{s}' failed without naming itself: {s}\n", .{ call, problem.message });
+                        return error.TestErrorDoesNotNameItsOp;
+                    }
+                },
+                .ok => {},
+                .validation_err => return error.TestUnexpectedResult,
+            }
+        }
+        if (!failed) try never_failed.append(alloc, name);
+    }
+
+    const accepts_anything = [_][]const u8{ "error", "flat", "flatten", "list", "none", "proc", "say", "some" };
+    std.mem.sort([]const u8, never_failed.items, {}, nameLessThan);
+    try std.testing.expectEqual(accepts_anything.len, never_failed.items.len);
+    for (accepts_anything, never_failed.items) |expected, found| try std.testing.expectEqualStrings(expected, found);
+}
+
+fn nameLessThan(_: void, left: []const u8, right: []const u8) bool {
+    return std.mem.lessThan(u8, left, right);
+}

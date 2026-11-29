@@ -12,28 +12,33 @@ const Operation = exec.Operation;
 const Param = exec.Param;
 const Allocator = std.mem.Allocator;
 
+const APPLY_ID = "apply";
+const KNOWN_ID = "known";
+const OPS_ID = "ops";
+
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const g = registry.group(allocator, "meta");
-    try g.register("apply", Operation.fromFn(applyOp, .{
+    try g.register(APPLY_ID, Operation.fromFn(applyOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .type = .string }, Param{ .name = "list", .type = .list } }, .returns = .any },
         .description = "Call the operation named by the first argument with the elements of the list as its arguments.",
     }));
 
-    try g.register("known", Operation.fromFn(knownOp, .{
+    try g.register(KNOWN_ID, Operation.fromFn(knownOp, .{
         .signature = .{ .params = comptime &.{Param{ .name = "name", .type = .string }}, .returns = .{ .one_of = &.{ .string, .none } } },
         .description = "Returns the name when it is a registered operation or macro, else $none.",
     }));
 
-    try g.register("ops", Operation.fromFn(opsOp, .{
+    try g.register(OPS_ID, Operation.fromFn(opsOp, .{
         .signature = .{ .returns = .list },
         .description = "Returns a list of all registered operation and macro names.",
     }));
 }
 
 fn applyOp(args: Args) ExecError!?Value {
-    try args.expectCount(2);
-    const id_value = try args.at(0).resolve();
-    const list = try args.at(1).resolveList();
+    try args.expectCount(APPLY_ID, 2);
+    const id_value = try args.at(0).resolve(APPLY_ID);
+    if (id_value.asString() == null) return args.env.failFmt(.type_mismatch, "'" ++ APPLY_ID ++ "' expects an operation name, got {s}", .{id_value.typeName()});
+    const list = try args.at(1).resolveList(APPLY_ID);
 
     const alloc = args.env.allocator;
     const id_thunk = try exec.makeValueLiteral(alloc, exec.Position.synthetic, id_value);
@@ -47,7 +52,7 @@ fn applyOp(args: Args) ExecError!?Value {
 }
 
 fn knownOp(args: Args) ExecError!?Value {
-    try args.expectCount(1);
+    try args.expectCount(KNOWN_ID, 1);
     const value = try args.at(0).get() orelse return null;
     const name = value.asString() orelse return null;
     if (name.len == 0) return null;
@@ -56,7 +61,7 @@ fn knownOp(args: Args) ExecError!?Value {
 }
 
 fn opsOp(args: Args) ExecError!?Value {
-    try args.expectCount(0);
+    try args.expectCount(OPS_ID, 0);
 
     const alloc = args.env.allocator;
     const registry = args.env.registry;
@@ -112,6 +117,13 @@ test "ops: in a child, lists every name up the chain exactly once" {
     }
     try std.testing.expect(seen.contains("attack"));
     try std.testing.expect(seen.contains("+"));
+}
+
+test "apply: a name that isn't a string is apply's own argument error" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const message = try testing.runtimeErrorMessage(arena.allocator(), "apply (list 1) [2]");
+    try std.testing.expectEqualStrings("'apply' expects an operation name, got list", message);
 }
 
 test "known: built-in op" {

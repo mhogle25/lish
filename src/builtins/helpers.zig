@@ -48,12 +48,12 @@ pub fn numericFold(
     int_op: *const fn (i64, i64) i64,
     float_op: *const fn (f64, f64) f64,
 ) ExecError!?Value {
-    try args.expectMinCount(2);
-    const first = try args.at(0).resolve();
+    try args.expectMinCount(name, 2);
+    const first = try args.at(0).resolve(name);
     var accumulator = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ name, first.typeName() });
 
     for (1..args.count()) |i| {
-        const value = try args.at(i).resolve();
+        const value = try args.at(i).resolve(name);
         const operand = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ name, value.typeName() });
 
         accumulator = switch (Number.pair(accumulator, operand)) {
@@ -69,12 +69,12 @@ pub fn intFold(
     name: []const u8,
     int_op: *const fn (i64, i64) i64,
 ) ExecError!?Value {
-    try args.expectMinCount(2);
-    const first = try args.at(0).resolve();
+    try args.expectMinCount(name, 2);
+    const first = try args.at(0).resolve(name);
     var accumulator = first.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ name, first.typeName() });
 
     for (1..args.count()) |i| {
-        const operand = try args.at(i).resolve();
+        const operand = try args.at(i).resolve(name);
         const operand_int = operand.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ name, operand.typeName() });
         accumulator = int_op(accumulator, operand_int);
     }
@@ -86,12 +86,12 @@ pub fn checkedIntFold(
     name: []const u8,
     int_op: *const fn (i64, i64) ?i64,
 ) ExecError!?Value {
-    try args.expectMinCount(2);
-    const first = try args.at(0).resolve();
+    try args.expectMinCount(name, 2);
+    const first = try args.at(0).resolve(name);
     var accumulator = first.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ name, first.typeName() });
 
     for (1..args.count()) |i| {
-        const operand = try args.at(i).resolve();
+        const operand = try args.at(i).resolve(name);
         const operand_int = operand.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ name, operand.typeName() });
         accumulator = int_op(accumulator, operand_int) orelse return null;
     }
@@ -104,12 +104,12 @@ pub fn numericComparison(
     int_cmp: *const fn (i64, i64) bool,
     float_cmp: *const fn (f64, f64) bool,
 ) ExecError!?Value {
-    try args.expectMinCount(2);
-    const first = try args.at(0).resolve();
+    try args.expectMinCount(name, 2);
+    const first = try args.at(0).resolve(name);
     var previous = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ name, first.typeName() });
 
     for (1..args.count()) |i| {
-        const value = try args.at(i).resolve();
+        const value = try args.at(i).resolve(name);
         const current = value.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ name, value.typeName() });
 
         const passes = switch (Number.pair(previous, current)) {
