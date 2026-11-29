@@ -225,7 +225,30 @@ pub const Number = union(enum) {
 pub const NumberPair = union(enum) {
     ints: struct { left: i64, right: i64 },
     floats: struct { left: f64, right: f64 },
+
+    /// A total order: NaN comes after every other number, and two NaNs are equal.
+    pub fn order(self: NumberPair) std.math.Order {
+        return switch (self) {
+            .ints => |both| std.math.order(both.left, both.right),
+            .floats => |both| orderFloats(both.left, both.right),
+        };
+    }
+
+    /// Whether `order` is `.lt`. Branches only on NaN, which real data almost never has.
+    pub fn lessThan(self: NumberPair) bool {
+        return switch (self) {
+            .ints => |both| both.left < both.right,
+            .floats => |both| if (std.math.isNan(both.left) or std.math.isNan(both.right)) !std.math.isNan(both.left) else both.left < both.right,
+        };
+    }
 };
+
+fn orderFloats(left: f64, right: f64) std.math.Order {
+    const left_is_nan = std.math.isNan(left);
+    const right_is_nan = std.math.isNan(right);
+    if (left_is_nan or right_is_nan) return std.math.order(@intFromBool(left_is_nan), @intFromBool(right_is_nan));
+    return std.math.order(left, right);
+}
 
 fn writeSource(comptime Mode: type, mode: *Mode, value: Value, writer: *std.Io.Writer) Mode.Error!void {
     try writeValue(Mode, mode, value, writer);
@@ -600,6 +623,30 @@ test "value: an int never equals the float with the same value" {
     const float: Value = .{ .float = 1.0 };
     try std.testing.expect(!(try int.eql(float, std.testing.allocator)));
     try std.testing.expect(!(try float.eql(int, std.testing.allocator)));
+}
+
+test "value: NumberPair.order is a total order, with NaN after every other number" {
+    const nan = std.math.nan(f64);
+    const inf = std.math.inf(f64);
+    try std.testing.expectEqual(std.math.Order.gt, Number.pair(.{ .float = nan }, .{ .float = inf }).order());
+    try std.testing.expectEqual(std.math.Order.lt, Number.pair(.{ .float = -inf }, .{ .float = nan }).order());
+    try std.testing.expectEqual(std.math.Order.eq, Number.pair(.{ .float = nan }, .{ .float = nan }).order());
+    try std.testing.expectEqual(std.math.Order.gt, Number.pair(.{ .float = nan }, .{ .int = 5 }).order());
+    try std.testing.expectEqual(std.math.Order.lt, Number.pair(.{ .int = 5 }, .{ .float = nan }).order());
+    try std.testing.expectEqual(std.math.Order.lt, Number.pair(.{ .int = 9007199254740992 }, .{ .int = 9007199254740993 }).order());
+    try std.testing.expectEqual(std.math.Order.eq, Number.pair(.{ .float = -0.0 }, .{ .float = 0.0 }).order());
+}
+
+test "value: NumberPair.lessThan always agrees with order" {
+    const nan = std.math.nan(f64);
+    const inf = std.math.inf(f64);
+    const numbers = [_]Number{ .{ .float = nan }, .{ .float = -inf }, .{ .float = -1.5 }, .{ .float = -0.0 }, .{ .float = 0.0 }, .{ .int = 0 }, .{ .int = 1 }, .{ .float = 2.5 }, .{ .int = 3 }, .{ .float = inf } };
+    for (numbers) |left| {
+        for (numbers) |right| {
+            const both = Number.pair(left, right);
+            try std.testing.expectEqual(both.order() == .lt, both.lessThan());
+        }
+    }
 }
 
 test "value: Number.pair keeps two ints as ints and makes both floats when either is a float" {

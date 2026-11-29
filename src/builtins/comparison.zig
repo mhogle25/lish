@@ -118,24 +118,21 @@ fn compareOp(args: Args) ExecError!?Value {
     const left = try args.at(0).resolve();
     const right = try args.at(1).resolve();
 
-    if (Number.pairValues(left, right)) |both| {
-        const result: i64 = switch (both) {
-            inline else => |numbers| if (numbers.left < numbers.right) -1 else if (numbers.left > numbers.right) 1 else 0,
-        };
-        return .{ .int = result };
-    }
+    if (Number.pairValues(left, right)) |both| return orderValue(both.order());
 
-    if (left == .string and right == .string) {
-        const order = std.mem.order(u8, left.string, right.string);
-        const result: i64 = switch (order) {
-            .lt => -1,
-            .gt => 1,
-            .eq => 0,
-        };
-        return .{ .int = result };
+    if (left.asString()) |left_string| {
+        if (right.asString()) |right_string| return orderValue(std.mem.order(u8, left_string, right_string));
     }
 
     return null;
+}
+
+fn orderValue(order: std.math.Order) Value {
+    return .{ .int = switch (order) {
+        .lt => -1,
+        .eq => 0,
+        .gt => 1,
+    } };
 }
 
 const testing = @import("testing.zig");
@@ -191,6 +188,22 @@ test "comparison: compare" {
     try std.testing.expectEqual(@as(i64, 1), greater.?.int);
     const equal = try testing.evalWithBuiltins(arena.allocator(), "compare 5 5");
     try std.testing.expectEqual(@as(i64, 0), equal.?.int);
+}
+
+test "comparison: compare puts NaN after every other number, and two NaNs are equal" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const cases = [_]struct { source: []const u8, expected: i64 }{
+        .{ .source = "compare (** -1 0.5) 1", .expected = 1 },
+        .{ .source = "compare 1 (** -1 0.5)", .expected = -1 },
+        .{ .source = "compare (** -1 0.5) (** -1 0.5)", .expected = 0 },
+        .{ .source = "compare (** -1 0.5) (** 10.0 300)", .expected = 1 },
+        .{ .source = "compare -5 (** -1 0.5)", .expected = -1 },
+    };
+    for (cases) |case| {
+        const result = try testing.evalWithBuiltins(arena.allocator(), case.source);
+        try std.testing.expectEqual(case.expected, result.?.int);
+    }
 }
 
 test "comparison: compare mixes ints and floats" {

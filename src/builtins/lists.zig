@@ -832,6 +832,34 @@ test "collection: sort puts none first, then numbers, then strings, then lists" 
     try std.testing.expectEqual(@as(i64, 1), items[5].?.list[0].?.int);
 }
 
+test "collection: sort puts NaN after every other number, wherever it starts" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    for ([_][]const u8{ "sort [3 (** -1 0.5) 1 2]", "sort [(** -1 0.5) 3 1 2]", "sort [3 1 2 (** -1 0.5)]" }) |source| {
+        const items = (try testing.evalWithBuiltins(arena.allocator(), source)).?.list;
+        try std.testing.expectEqual(@as(i64, 1), items[0].?.int);
+        try std.testing.expectEqual(@as(i64, 2), items[1].?.int);
+        try std.testing.expectEqual(@as(i64, 3), items[2].?.int);
+        try std.testing.expect(std.math.isNan(items[3].?.float));
+    }
+
+    const mixed = (try testing.evalWithBuiltins(arena.allocator(), "sort [\"a\" (** -1 0.5) 1]")).?.list;
+    try std.testing.expectEqual(@as(i64, 1), mixed[0].?.int);
+    try std.testing.expect(std.math.isNan(mixed[1].?.float));
+    try std.testing.expectEqualStrings("a", mixed[2].?.string);
+}
+
+test "collection: sortby puts NaN keys after every other key" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const items = (try testing.evalWithBuiltins(arena.allocator(), "sortby x [1 2 3 4 5 6] (if (is (% :x 3) 0) (** -1 0.5) (- 0 :x))")).?.list;
+    try std.testing.expectEqual(@as(i64, 5), items[0].?.int);
+    try std.testing.expectEqual(@as(i64, 4), items[1].?.int);
+    try std.testing.expectEqual(@as(i64, 2), items[2].?.int);
+    try std.testing.expectEqual(@as(i64, 1), items[3].?.int);
+    try std.testing.expect(@rem(items[4].?.int, 3) == 0 and @rem(items[5].?.int, 3) == 0);
+}
+
 test "collection: sort orders ints past 2^53 exactly" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

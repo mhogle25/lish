@@ -123,9 +123,7 @@ pub fn naturalLessThan(_: void, left: ?Value, right: ?Value) bool {
     const left_value = left orelse return right != null;
     const right_value = right orelse return false;
 
-    if (Number.pairValues(left_value, right_value)) |both| return switch (both) {
-        inline else => |numbers| numbers.left < numbers.right,
-    };
+    if (Number.pairValues(left_value, right_value)) |both| return both.lessThan();
 
     if (left_value.asString()) |left_string| {
         if (right_value.asString()) |right_string| return std.mem.order(u8, left_string, right_string) == .lt;
