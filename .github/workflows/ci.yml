@@ -9,6 +9,7 @@ jobs:
   test:
     name: lish
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - uses: mlugg/setup-zig@v2
@@ -36,6 +37,7 @@ jobs:
   downstreams:
     name: downstreams build against this commit
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       # Lay the repos out as siblings so each dependent's `.path = "../lish"`
       # (and tree-sitter's LISH_SOURCE) resolves to the lish commit under test.
