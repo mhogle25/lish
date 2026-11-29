@@ -23,6 +23,8 @@ const HELP =
 
 /// Exit code for a command line lish can't act on.
 const USAGE_EXIT_CODE = 2;
+/// Exit code when lish can't write its output, a closed pipe included.
+const OUTPUT_EXIT_CODE = 1;
 
 const SYNTAX_EXIT_CODE = @backingInt(repl_mod.ExitStatus.syntax_error);
 const RUNTIME_EXIT_CODE = @backingInt(repl_mod.ExitStatus.runtime_error);
@@ -87,23 +89,72 @@ const ParsedCommandLine = union(enum) {
 
 pub fn main(init: std.process.Init) !void {
     var stdout_buffer: [STDOUT_BUFFER_SIZE]u8 = undefined;
-    var stdout_writer = outputWriter(std.Io.File.stdout(), init.io, &stdout_buffer);
     var stderr_buffer: [STDERR_BUFFER_SIZE]u8 = undefined;
-    var stderr_writer = outputWriter(std.Io.File.stderr(), init.io, &stderr_buffer);
-    const stdout = &stdout_writer.interface;
-    const stderr = &stderr_writer.interface;
+    var editor_buffer: [EDITOR_OUTPUT_BUFFER_SIZE]u8 = undefined;
+    var output = Output.init(init.io, &stdout_buffer, &stderr_buffer, &editor_buffer);
 
-    const status = runCommandLine(init, stdout, stderr) catch |err| {
-        stdout.flush() catch {};
-        stderr.flush() catch {};
-        return err;
-    };
-    stdout.flush() catch {};
-    stderr.flush() catch {};
+    const status = runCommandLine(init, &output) catch |err| return output.finish(err);
+    output.flushAll() catch |err| return output.finish(err);
     if (status != 0) std.process.exit(status);
 }
 
-fn runCommandLine(init: std.process.Init, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !u8 {
+const Output = struct {
+    stdout: std.Io.File.Writer,
+    stderr: std.Io.File.Writer,
+    editor: std.Io.File.Writer,
+
+    fn init(io: std.Io, stdout_buffer: []u8, stderr_buffer: []u8, editor_buffer: []u8) Output {
+        return .{
+            .stdout = outputWriter(std.Io.File.stdout(), io, stdout_buffer),
+            .stderr = outputWriter(std.Io.File.stderr(), io, stderr_buffer),
+            .editor = outputWriter(std.Io.File.stdout(), io, editor_buffer),
+        };
+    }
+
+    fn flushAll(self: *Output) std.Io.Writer.Error!void {
+        try self.stdout.interface.flush();
+        try self.editor.interface.flush();
+        try self.stderr.interface.flush();
+    }
+
+    fn finish(self: *Output, err: anyerror) anyerror {
+        if (err == error.WriteFailed) self.exitAfterFailedWrite();
+        self.flushAll() catch self.exitAfterFailedWrite();
+        return err;
+    }
+
+    fn exitAfterFailedWrite(self: *Output) noreturn {
+        if (self.failedStream()) |failure| {
+            if (outputFailureNote(failure, self.stderr.err != null)) |note| reportOutputFailure(&self.stderr.interface, note);
+        }
+        std.process.exit(OUTPUT_EXIT_CODE);
+    }
+
+    fn failedStream(self: *const Output) ?std.Io.File.Writer.Error {
+        if (self.stdout.err) |stdout_failure| return stdout_failure;
+        if (self.editor.err) |editor_failure| return editor_failure;
+        return self.stderr.err;
+    }
+};
+
+fn outputFailureNote(failure: std.Io.File.Writer.Error, stderr_failed: bool) ?[]const u8 {
+    if (stderr_failed or failure == error.BrokenPipe) return null;
+    return fileProblem(failure);
+}
+
+fn reportOutputFailure(stderr: *std.Io.Writer, note: []const u8) void {
+    // stderr is the last place left to report anything, so a failure to report there is dropped.
+    writeOutputFailure(stderr, note) catch {};
+}
+
+fn writeOutputFailure(stderr: *std.Io.Writer, note: []const u8) std.Io.Writer.Error!void {
+    try stderr.print("lish: cannot write output: {s}\n", .{note});
+    try stderr.flush();
+}
+
+fn runCommandLine(init: std.process.Init, output: *Output) !u8 {
+    const stdout = &output.stdout.interface;
+    const stderr = &output.stderr.interface;
     const arena = init.arena.allocator();
     const arguments = try init.minimal.args.toSlice(arena);
     const command_line = switch (try parseCommandLine(arena, arguments[@min(1, arguments.len)..])) {
@@ -125,7 +176,7 @@ fn runCommandLine(init: std.process.Init, stdout: *std.Io.Writer, stderr: *std.I
             return 0;
         },
         .init_config => return writeStarterConfig(init, stdout, stderr),
-        .run => |run| return runLish(init, stdout, stderr, command_line.macro_paths, run),
+        .run => |run| return runLish(init, output, command_line.macro_paths, run),
     }
 }
 
@@ -230,11 +281,11 @@ fn writeStarterConfig(init: std.process.Init, stdout: *std.Io.Writer, stderr: *s
 
 fn runLish(
     init: std.process.Init,
-    stdout: *std.Io.Writer,
-    stderr: *std.Io.Writer,
+    output: *Output,
     command_line_macro_paths: []const []const u8,
     run: Run,
 ) !u8 {
+    const stderr = &output.stderr.interface;
     const allocator = init.gpa;
     const io = init.io;
     const error_color = useColor(init, std.Io.File.stderr());
@@ -255,7 +306,7 @@ fn runLish(
     var session = try lish.Session.init(allocator, .{
         .io = io,
         .registry = .{ .use = &scripts },
-        .stdout = stdout,
+        .stdout = &output.stdout.interface,
         .stderr = stderr,
         .bounds = repl_config.bounds,
     });
@@ -268,15 +319,12 @@ fn runLish(
         try loadMacros(&session, allocator, stderr, expanded, error_color);
     }
     for (command_line_macro_paths) |path| try loadMacros(&session, allocator, stderr, path, error_color);
-    stderr.flush() catch {};
+    try stderr.flush();
 
     switch (run) {
-        .script => |path| return runScript(io, allocator, &session, stdout, stderr, error_color, path),
+        .script => |path| return runScript(io, allocator, &session, &output.stdout, stderr, error_color, path),
         .repl => {
-            var editor_output_buffer: [EDITOR_OUTPUT_BUFFER_SIZE]u8 = undefined;
-            var editor_output = outputWriter(std.Io.File.stdout(), io, &editor_output_buffer);
-
-            var editor = line_editor_mod.LineEditor.init(allocator, &editor_output.interface);
+            var editor = line_editor_mod.LineEditor.init(allocator, &output.editor.interface);
             editor.autopair_insert = repl_config.autopair_insert;
             editor.autopair_delete = repl_config.autopair_delete;
             editor.bracket_expand = repl_config.bracket_expand;
@@ -286,7 +334,7 @@ fn runLish(
             if (repl_config.prompt) |prompt| editor.renderer.prompt = prompt;
             defer editor.deinit();
 
-            const status = repl_mod.runRepl(&session, &editor, stdout, stderr, .{
+            const status = try repl_mod.runRepl(&session, &editor, &output.stdout, stderr, .{
                 .errors = error_color,
                 .results = useColor(init, std.Io.File.stdout()),
             });
@@ -295,25 +343,25 @@ fn runLish(
     }
 }
 
-fn loadReplConfig(init: std.process.Init, stderr: *std.Io.Writer, shared: *const lish.Registry, config: *repl_mod.ReplConfig, color: bool) repl_mod.ConfigLoadError!void {
+fn loadReplConfig(init: std.process.Init, stderr: *std.Io.Writer, shared: *const lish.Registry, config: *repl_mod.ReplConfig, color: bool) (repl_mod.ConfigLoadError || std.Io.Writer.Error)!void {
     var arena = std.heap.ArenaAllocator.init(init.gpa);
     defer arena.deinit();
 
     switch (try repl_mod.loadConfig(init.io, init.minimal.environ, shared, config, arena.allocator())) {
         .absent => {},
-        .unreadable => |unreadable| stderr.print("lish: cannot read config '{s}': {s}\n", .{ unreadable.path, fileProblem(unreadable.reason) }) catch {},
-        .ran => |ran| repl_mod.writeProblems(stderr, .{ .name = ran.path, .text = ran.text }, ran.result, color),
+        .unreadable => |unreadable| try stderr.print("lish: cannot read config '{s}': {s}\n", .{ unreadable.path, fileProblem(unreadable.reason) }),
+        .ran => |ran| try repl_mod.writeProblems(stderr, .{ .name = ran.path, .text = ran.text }, ran.result, color),
     }
 }
 
-fn loadMacros(session: *lish.Session, allocator: Allocator, stderr: *std.Io.Writer, path: []const u8, color: bool) lish.exec.RegisterMacrosError!void {
+fn loadMacros(session: *lish.Session, allocator: Allocator, stderr: *std.Io.Writer, path: []const u8, color: bool) (lish.exec.RegisterMacrosError || std.Io.Writer.Error)!void {
     const result = try session.loadMacroPath(path);
     defer result.deinit(allocator);
 
     for (result.problems) |problem| switch (problem.kind) {
-        .unreadable => |reason| stderr.print("lish: cannot read macros '{s}': {s}\n", .{ problem.path, fileProblem(reason) }) catch {},
+        .unreadable => |reason| try stderr.print("lish: cannot read macros '{s}': {s}\n", .{ problem.path, fileProblem(reason) }),
         .invalid => |invalid| for (invalid.errors) |validation_error| {
-            lish.diagnostics.writeValidationReport(stderr, .{ .name = problem.path, .text = invalid.text }, validation_error, color) catch {};
+            try lish.diagnostics.writeValidationReport(stderr, .{ .name = problem.path, .text = invalid.text }, validation_error, color);
         },
     };
 }
@@ -336,6 +384,7 @@ fn fileProblem(err: anyerror) []const u8 {
         error.IsDir => "is a directory",
         error.StreamTooLong => "larger than the 1 MB limit",
         error.OutOfMemory => "out of memory",
+        error.NoSpaceLeft => "no space left on the device",
         else => @errorName(err),
     };
 }
@@ -344,33 +393,36 @@ fn runScript(
     io: std.Io,
     allocator: std.mem.Allocator,
     session: *lish.Session,
-    stdout: *std.Io.Writer,
+    stdout: *std.Io.File.Writer,
     stderr: *std.Io.Writer,
     color: bool,
     path: []const u8,
-) u8 {
+) std.Io.Writer.Error!u8 {
     if (std.mem.endsWith(u8, path, lish.MACRO_EXTENSION)) {
-        stderr.print("lish: '{s}' is a macro module, not a runnable script\n", .{path}) catch {};
+        try stderr.print("lish: '{s}' is a macro module, not a runnable script\n", .{path});
         return USAGE_EXIT_CODE;
     }
 
     const source = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(lish.LISH_FILE_MAX_SIZE)) catch |err| {
-        stderr.print("lish: cannot read '{s}': {s}\n", .{ path, fileProblem(err) }) catch {};
+        try stderr.print("lish: cannot read '{s}': {s}\n", .{ path, fileProblem(err) });
         return RUNTIME_EXIT_CODE;
     };
     defer allocator.free(source);
 
-    const result = session.execute(source) catch {
-        stderr.writeAll("lish: out of memory\n") catch {};
-        return RUNTIME_EXIT_CODE;
+    const result = session.execute(source) catch |err| switch (err) {
+        error.OutOfMemory => {
+            try stderr.writeAll("lish: out of memory\n");
+            return RUNTIME_EXIT_CODE;
+        },
     };
+    if (stdout.err != null) return error.WriteFailed;
 
-    repl_mod.writeProblems(stderr, .{ .name = path, .text = source }, result, color);
+    try repl_mod.writeProblems(stderr, .{ .name = path, .text = source }, result, color);
     switch (result) {
         .ok => |maybe_value| {
             const value = maybe_value orelse return 0;
-            repl_mod.writeResult(stdout, value) catch {};
-            stdout.writeByte('\n') catch {};
+            try repl_mod.writeResult(&stdout.interface, value);
+            try stdout.interface.writeByte('\n');
             return 0;
         },
         .validation_err => return SYNTAX_EXIT_CODE,
@@ -469,4 +521,37 @@ test "output writers sharing one file keep their order" {
     var contents_buffer: [64]u8 = undefined;
     const contents = try tmp.dir.readFile(io, "both.txt", &contents_buffer);
     try std.testing.expectEqualStrings("a\nreport\nb\n", contents);
+}
+
+test "a closed pipe ends lish quietly; other output failures are reported; a failed stderr stays quiet" {
+    try std.testing.expectEqual(@as(?[]const u8, null), outputFailureNote(error.BrokenPipe, false));
+    try std.testing.expectEqualStrings("no space left on the device", outputFailureNote(error.NoSpaceLeft, false).?);
+    try std.testing.expectEqualStrings("InputOutput", outputFailureNote(error.InputOutput, false).?);
+    try std.testing.expectEqual(@as(?[]const u8, null), outputFailureNote(error.NoSpaceLeft, true));
+}
+
+test "runScript: a script whose output can't be written returns WriteFailed without a report" {
+    const io = std.testing.io;
+    var tmp = std.testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "say.lish", .data = "say \"x\"" });
+    const path = try tmp.dir.realPathFileAlloc(io, "say.lish", std.testing.allocator);
+    defer std.testing.allocator.free(path);
+
+    const full = try std.Io.Dir.cwd().openFile(io, "/dev/full", .{ .mode = .write_only });
+    defer full.close(io);
+    var out_buffer: [64]u8 = undefined;
+    var out = full.writerStreaming(io, &out_buffer);
+
+    var session = try lish.Session.init(std.testing.allocator, .{
+        .io = io,
+        .registry = .{ .build = &VOCABULARY_FRAGMENTS },
+        .stdout = &out.interface,
+    });
+    defer session.deinit();
+
+    var err: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer err.deinit();
+    try std.testing.expectError(error.WriteFailed, runScript(io, std.testing.allocator, &session, &out, &err.writer, false, path));
+    try std.testing.expectEqualStrings("", err.written());
 }

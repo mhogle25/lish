@@ -79,9 +79,9 @@ pub const Renderer = struct {
         return .{ .stdout = stdout };
     }
 
-    pub fn render(self: *Renderer, content: []const u8, cursor: usize) void {
-        self.draw(content, cursor) catch {};
-        self.stdout.flush() catch {};
+    pub fn render(self: *Renderer, content: []const u8, cursor: usize) std.Io.Writer.Error!void {
+        try self.draw(content, cursor);
+        try self.stdout.flush();
     }
 
     fn draw(self: *Renderer, content: []const u8, cursor: usize) std.Io.Writer.Error!void {
@@ -143,9 +143,9 @@ pub const Renderer = struct {
         self.prev_cursor_row = 0;
     }
 
-    pub fn writeRaw(self: *Renderer, bytes: []const u8) void {
-        self.stdout.writeAll(bytes) catch {};
-        self.stdout.flush() catch {};
+    pub fn writeRaw(self: *Renderer, bytes: []const u8) std.Io.Writer.Error!void {
+        try self.stdout.writeAll(bytes);
+        try self.stdout.flush();
     }
 };
 
@@ -180,18 +180,18 @@ fn emitRange(
     try writer.writeAll(content[pos..to]);
 }
 
-fn renderLongHighlightedLine(writer: *std.Io.Writer) void {
+fn renderLongHighlightedLine(writer: *std.Io.Writer) std.Io.Writer.Error!void {
     var content: [4000]u8 = undefined;
     for (&content, 0..) |*byte, index| byte.* = if (index % 2 == 0) '1' else ' ';
 
     var renderer = Renderer.init(writer);
-    renderer.render(&content, content.len);
+    try renderer.render(&content, content.len);
 }
 
 test "render draws a long highlighted line in full" {
     var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer output.deinit();
-    renderLongHighlightedLine(&output.writer);
+    try renderLongHighlightedLine(&output.writer);
 
     const drawn = output.written();
     try std.testing.expectEqual(@as(usize, 2000), std.mem.count(u8, drawn, "\x1b[36m1\x1b[0m"));
@@ -201,11 +201,23 @@ test "render draws a long highlighted line in full" {
 test "render sends the whole frame through a buffer much smaller than the frame" {
     var whole: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer whole.deinit();
-    renderLongHighlightedLine(&whole.writer);
+    try renderLongHighlightedLine(&whole.writer);
 
     var small_buffer: [256]u8 = undefined;
     var draining: std.Io.Writer.Discarding = .init(&small_buffer);
-    renderLongHighlightedLine(&draining.writer);
+    try renderLongHighlightedLine(&draining.writer);
 
     try std.testing.expectEqual(@as(u64, whole.written().len), draining.fullCount());
+}
+
+test "render returns a failed write" {
+    var dead_output = std.Io.Writer.fixed(&.{});
+    var renderer = Renderer.init(&dead_output);
+    try std.testing.expectError(error.WriteFailed, renderer.render("1", 1));
+}
+
+test "writeRaw returns a failed write" {
+    var dead_output = std.Io.Writer.fixed(&.{});
+    var renderer = Renderer.init(&dead_output);
+    try std.testing.expectError(error.WriteFailed, renderer.writeRaw("x"));
 }

@@ -403,82 +403,114 @@ pub fn expandHome(allocator: Allocator, path: []const u8, home: ?[]const u8) All
     return std.Io.Dir.path.join(allocator, &.{ home_folder, path[HOME_SHORTHAND.len + 1 ..] });
 }
 
-pub fn writeProblems(stderr: *std.Io.Writer, source: diagnostics.Source, result: process_mod.ProcessResult, color: bool) void {
+pub fn writeProblems(stderr: *std.Io.Writer, source: diagnostics.Source, result: process_mod.ProcessResult, color: bool) std.Io.Writer.Error!void {
     switch (result) {
         .ok => {},
-        .validation_err => |errors| for (errors) |problem| diagnostics.writeValidationReport(stderr, source, problem, color) catch {},
-        .runtime_err => |problem| diagnostics.writeRuntimeReport(stderr, source, problem, color) catch {},
+        .validation_err => |errors| for (errors) |problem| try diagnostics.writeValidationReport(stderr, source, problem, color),
+        .runtime_err => |problem| try diagnostics.writeRuntimeReport(stderr, source, problem, color),
     }
 }
 
+/// A failed write to stdout or stderr is returned; stdout's `err` says why.
 pub fn runRepl(
     session: *session_mod.Session,
     editor: *LineEditor,
-    stdout: *std.Io.Writer,
+    stdout: *std.Io.File.Writer,
     stderr: *std.Io.Writer,
     color: ReplColor,
-) ExitStatus {
+) std.Io.Writer.Error!ExitStatus {
     var last: ExitStatus = .ok;
     while (true) {
-        const read = editor.readLine() catch {
-            stderr.writeAll("lish: out of memory\n") catch {};
-            stderr.flush() catch {};
-            return .runtime_error;
+        const read = editor.readLine() catch |err| switch (err) {
+            error.WriteFailed => return error.WriteFailed,
+            error.OutOfMemory => return reportFailure(stderr, "out of memory", .{}),
+            else => |terminal_failure| return reportFailure(stderr, "cannot use the terminal: {s}", .{@errorName(terminal_failure)}),
         };
 
         switch (read) {
             .eof => break,
             .too_long => |first_line| {
-                writeTooLong(stderr, first_line, color.errors) catch {};
-                stderr.flush() catch {};
+                try writeTooLong(stderr, first_line, color.errors);
+                try stderr.flush();
                 last = .syntax_error;
             },
-            .line => |line| {
-                const trimmed = std.mem.trim(u8, line.text, " \t\r");
-                if (trimmed.len == 0) continue;
-
-                if (std.mem.eql(u8, trimmed, "exit") or std.mem.eql(u8, trimmed, "quit")) break;
-
-                if (std.mem.eql(u8, trimmed, "clear")) {
-                    stdout.print("\x1b[2J\x1b[H", .{}) catch {};
-                    stdout.flush() catch {};
-                    last = .ok;
-                    continue;
-                }
-
-                const source: diagnostics.Source = if (line.first_line) |first_line|
-                    .{ .name = PIPED_INPUT_NAME, .text = line.text, .first_line = first_line }
-                else
-                    .{ .name = null, .text = line.text };
-                last = runCommand(session, source, stdout, stderr, color);
+            .line => |line| switch (try runLine(session, line, last, stdout, stderr, color)) {
+                .quit => break,
+                .status => |status| last = status,
             },
         }
     }
     return if (editor.is_terminal) .ok else last;
 }
 
+const LineOutcome = union(enum) {
+    quit,
+    status: ExitStatus,
+};
+
+fn runLine(
+    session: *session_mod.Session,
+    line: line_editor_mod.Line,
+    last: ExitStatus,
+    stdout: *std.Io.File.Writer,
+    stderr: *std.Io.Writer,
+    color: ReplColor,
+) std.Io.Writer.Error!LineOutcome {
+    const trimmed = std.mem.trim(u8, line.text, " \t\r");
+    if (trimmed.len == 0) return .{ .status = last };
+
+    if (std.mem.eql(u8, trimmed, "exit") or std.mem.eql(u8, trimmed, "quit")) return .quit;
+
+    if (std.mem.eql(u8, trimmed, "clear")) {
+        try stdout.interface.writeAll("\x1b[2J\x1b[H");
+        try stdout.interface.flush();
+        return .{ .status = .ok };
+    }
+
+    const source: diagnostics.Source = if (line.first_line) |first_line|
+        .{ .name = PIPED_INPUT_NAME, .text = line.text, .first_line = first_line }
+    else
+        .{ .name = null, .text = line.text };
+    return .{ .status = try runCommand(session, source, stdout, stderr, color) };
+}
+
+fn reportFailure(stderr: *std.Io.Writer, comptime format: []const u8, args: anytype) std.Io.Writer.Error!ExitStatus {
+    try stderr.print("lish: " ++ format ++ "\n", args);
+    try stderr.flush();
+    return .runtime_error;
+}
+
+/// A failed write is returned (stdout's `err` says why); a command whose own output failed gets no report.
 pub fn runCommand(
     session: *session_mod.Session,
     source: diagnostics.Source,
-    stdout: *std.Io.Writer,
+    stdout: *std.Io.File.Writer,
     stderr: *std.Io.Writer,
     color: ReplColor,
-) ExitStatus {
-    defer {
-        stdout.flush() catch {};
-        stderr.flush() catch {};
-    }
+) std.Io.Writer.Error!ExitStatus {
+    const status = try reportCommand(session, source, stdout, stderr, color);
+    try stdout.interface.flush();
+    try stderr.flush();
+    return status;
+}
 
-    const result = session.execute(source.text) catch {
-        stderr.writeAll("lish: out of memory\n") catch {};
-        return .runtime_error;
+fn reportCommand(
+    session: *session_mod.Session,
+    source: diagnostics.Source,
+    stdout: *std.Io.File.Writer,
+    stderr: *std.Io.Writer,
+    color: ReplColor,
+) std.Io.Writer.Error!ExitStatus {
+    const result = session.execute(source.text) catch |err| switch (err) {
+        error.OutOfMemory => return reportFailure(stderr, "out of memory", .{}),
     };
+    if (stdout.err != null) return error.WriteFailed;
 
-    writeProblems(stderr, source, result, color.errors);
+    try writeProblems(stderr, source, result, color.errors);
     switch (result) {
         .ok => |maybe_value| {
             const value = maybe_value orelse return .ok;
-            writeResultLine(stdout, value, color.results) catch {};
+            try writeResultLine(&stdout.interface, value, color.results);
             return .ok;
         },
         .validation_err => return .syntax_error,
@@ -708,16 +740,25 @@ const CommandRun = struct {
 };
 
 fn runForTest(allocator: Allocator, source: diagnostics.Source, color: ReplColor) !CommandRun {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const out_file = try tmp.dir.createFile(io, "out", .{});
+    defer out_file.close(io);
+    var out_buffer: [4096]u8 = undefined;
+    var out = out_file.writerStreaming(io, &out_buffer);
+
     var session = try session_mod.Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
         .registry = .{ .build = &.{&builtins_mod.registerAll} },
+        .stdout = &out.interface,
     });
     defer session.deinit();
 
-    var out: std.Io.Writer.Allocating = .init(allocator);
     var err: std.Io.Writer.Allocating = .init(allocator);
-    const status = runCommand(&session, source, &out.writer, &err.writer, color);
-    return .{ .status = status, .out = out.written(), .err = err.written() };
+    const status = try runCommand(&session, source, &out, &err.writer, color);
+    const written = try tmp.dir.readFileAlloc(io, "out", allocator, .unlimited);
+    return .{ .status = status, .out = written, .err = err.written() };
 }
 
 const no_color: ReplColor = .{ .errors = false, .results = false };
@@ -750,7 +791,7 @@ test "runCommand: each command's output is on the screen, in order, as soon as t
         .{ .command = "+ 1 1", .adds = "=> 2\n", .exactly = true },
     };
     for (steps) |step| {
-        _ = runCommand(&session, .{ .name = null, .text = step.command }, &stdout_writer.interface, &stderr_writer.interface, no_color);
+        _ = try runCommand(&session, .{ .name = null, .text = step.command }, &stdout_writer, &stderr_writer.interface, no_color);
         const contents = try tmp.dir.readFile(io, "screen", &contents_buffer);
         const added = contents[shown..];
         if (step.exactly) try testing.expectEqualStrings(step.adds, added) else try testing.expect(std.mem.indexOf(u8, added, step.adds) != null);
@@ -799,4 +840,82 @@ test "runCommand: piped input names <stdin> and counts lines from the start of t
         \\          ^
         \\
     , run.err);
+}
+
+fn openFullDevice(io: std.Io) !std.Io.File {
+    return std.Io.Dir.cwd().openFile(io, "/dev/full", .{ .mode = .write_only });
+}
+
+test "runCommand: output that can't be written ends the command with WriteFailed and no report" {
+    const io = testing.io;
+    const full = try openFullDevice(io);
+    defer full.close(io);
+    var out_buffer: [64]u8 = undefined;
+    var out = full.writerStreaming(io, &out_buffer);
+
+    var session = try session_mod.Session.init(testing.allocator, .{
+        .io = io,
+        .registry = .{ .build = &.{&builtins_mod.registerAll} },
+        .stdout = &out.interface,
+    });
+    defer session.deinit();
+
+    var err: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer err.deinit();
+    try testing.expectError(error.WriteFailed, runCommand(&session, .{ .name = null, .text = "say \"x\"" }, &out, &err.writer, no_color));
+    try testing.expectEqualStrings("", err.written());
+
+    var result_out = full.writerStreaming(io, &out_buffer);
+    try testing.expectError(error.WriteFailed, runCommand(&session, .{ .name = null, .text = "+ 1 1" }, &result_out, &err.writer, no_color));
+    try testing.expectEqualStrings("", err.written());
+}
+
+test "runCommand: a problem report that can't be written ends the command with WriteFailed" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const out_file = try tmp.dir.createFile(io, "out", .{});
+    defer out_file.close(io);
+    var out_buffer: [64]u8 = undefined;
+    var out = out_file.writerStreaming(io, &out_buffer);
+
+    var session = try session_mod.Session.init(testing.allocator, .{
+        .io = io,
+        .registry = .{ .build = &.{&builtins_mod.registerAll} },
+        .stdout = &out.interface,
+    });
+    defer session.deinit();
+
+    var dead_stderr = std.Io.Writer.fixed(&.{});
+    try testing.expectError(error.WriteFailed, runCommand(&session, .{ .name = null, .text = "nosuchop 1" }, &out, &dead_stderr, no_color));
+}
+
+test "runLine: blank lines keep the last status, exit and quit end the REPL, clear and commands report failed writes" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const out_file = try tmp.dir.createFile(io, "out", .{});
+    defer out_file.close(io);
+    var out_buffer: [64]u8 = undefined;
+    var out = out_file.writerStreaming(io, &out_buffer);
+
+    var session = try session_mod.Session.init(testing.allocator, .{
+        .io = io,
+        .registry = .{ .build = &.{&builtins_mod.registerAll} },
+        .stdout = &out.interface,
+    });
+    defer session.deinit();
+    var err: std.Io.Writer.Allocating = .init(testing.allocator);
+    defer err.deinit();
+
+    try testing.expectEqual(LineOutcome{ .status = .syntax_error }, try runLine(&session, .{ .text = "  \t" }, .syntax_error, &out, &err.writer, no_color));
+    try testing.expectEqual(LineOutcome.quit, try runLine(&session, .{ .text = " exit " }, .ok, &out, &err.writer, no_color));
+    try testing.expectEqual(LineOutcome.quit, try runLine(&session, .{ .text = "quit" }, .ok, &out, &err.writer, no_color));
+    try testing.expectEqual(LineOutcome{ .status = .ok }, try runLine(&session, .{ .text = "clear" }, .runtime_error, &out, &err.writer, no_color));
+    try testing.expectEqual(LineOutcome{ .status = .runtime_error }, try runLine(&session, .{ .text = "nosuchop 1" }, .ok, &out, &err.writer, no_color));
+
+    const full = try openFullDevice(io);
+    defer full.close(io);
+    var full_out = full.writerStreaming(io, &out_buffer);
+    try testing.expectError(error.WriteFailed, runLine(&session, .{ .text = "clear" }, .ok, &full_out, &err.writer, no_color));
 }

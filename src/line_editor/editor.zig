@@ -13,6 +13,10 @@ const Lexer = lexer_mod.Lexer;
 const LineBuffer = buffer_mod.LineBuffer;
 const Renderer = renderer_mod.Renderer;
 const EditError = buffer_mod.EditError;
+const KeyError = EditError || std.Io.Writer.Error;
+const RawModeError = posix.TermiosSetError || std.Io.Writer.Error;
+
+pub const ReadLineError = Allocator.Error || std.Io.Writer.Error || posix.TermiosSetError || posix.ReadError;
 const rowOf = buffer_mod.rowOf;
 const colOf = buffer_mod.colOf;
 const offsetAt = buffer_mod.offsetAt;
@@ -81,9 +85,9 @@ const StdinBytes = struct {
         return .{};
     }
 
-    fn readByte(_: *StdinBytes) ?u8 {
+    fn readByte(_: *StdinBytes) posix.ReadError!?u8 {
         var byte: [1]u8 = undefined;
-        const count = posix.read(posix.STDIN_FILENO, &byte) catch return null;
+        const count = try posix.read(posix.STDIN_FILENO, &byte);
         if (count == 0) return null;
         return byte[0];
     }
@@ -116,6 +120,7 @@ var signal_handler_installed: bool = false;
 
 fn sigintHandler(_: posix.SIG) callconv(.c) void {
     if (global_original_termios) |original| {
+        // A signal handler has nowhere to report a failed restore, and lish exits right after.
         posix.tcsetattr(posix.STDIN_FILENO, .FLUSH, original) catch {};
     }
     // Exit with 128 + SIGINT (2) = 130
@@ -125,8 +130,8 @@ fn sigintHandler(_: posix.SIG) callconv(.c) void {
 pub const LineEditor = struct {
     buffer: LineBuffer,
 
-    original_termios: ?posix.termios = null,
-    raw_mode_active: bool = false,
+    /// The terminal's own settings while raw mode is on, to restore when it ends; null otherwise.
+    restore_termios: ?posix.termios = null,
     is_terminal: bool = true,
 
     history: History,
@@ -164,23 +169,21 @@ pub const LineEditor = struct {
     }
 
     pub fn deinit(self: *LineEditor) void {
-        self.disableRawMode();
         self.buffer.deinit();
         self.history.deinit();
         self.piped_command.deinit(self.allocator);
     }
 
-    fn enableRawMode(self: *LineEditor) void {
-        if (self.raw_mode_active or !self.is_terminal) return;
+    fn enableRawMode(self: *LineEditor) RawModeError!void {
+        if (self.restore_termios != null or !self.is_terminal) return;
 
-        const original = posix.tcgetattr(posix.STDIN_FILENO) catch |err| {
-            if (err == error.NotATerminal) {
+        const original = posix.tcgetattr(posix.STDIN_FILENO) catch |err| switch (err) {
+            error.NotATerminal => {
                 self.is_terminal = false;
-            }
-            return;
+                return;
+            },
+            else => return err,
         };
-
-        self.original_termios = original;
         global_original_termios = original;
 
         if (!signal_handler_installed) {
@@ -208,89 +211,90 @@ pub const LineEditor = struct {
         raw.cc[@backingInt(posix.V.MIN)] = 1;
         raw.cc[@backingInt(posix.V.TIME)] = 0;
 
-        posix.tcsetattr(posix.STDIN_FILENO, .FLUSH, raw) catch return;
-        self.raw_mode_active = true;
+        try posix.tcsetattr(posix.STDIN_FILENO, .FLUSH, raw);
+        self.restore_termios = original;
 
-        self.renderer.writeRaw("\x1b[?2004h");
+        try self.renderer.writeRaw("\x1b[?2004h");
     }
 
-    fn disableRawMode(self: *LineEditor) void {
-        if (!self.raw_mode_active) return;
-        self.renderer.writeRaw("\x1b[?2004l");
-        if (self.original_termios) |original| {
-            posix.tcsetattr(posix.STDIN_FILENO, .FLUSH, original) catch {};
-        }
-        self.raw_mode_active = false;
+    fn disableRawMode(self: *LineEditor) RawModeError!void {
+        const original = self.restore_termios orelse return;
+        self.restore_termios = null;
+        try posix.tcsetattr(posix.STDIN_FILENO, .FLUSH, original);
+        try self.renderer.writeRaw("\x1b[?2004l");
     }
 
-    pub fn readLine(self: *LineEditor) Allocator.Error!ReadLineResult {
+    pub fn readLine(self: *LineEditor) ReadLineError!ReadLineResult {
         self.buffer.reset();
         self.escape.reset();
         self.history.endBrowse();
         self.renderer.reset();
 
-        self.enableRawMode();
-        defer self.disableRawMode();
+        self.enableRawMode() catch |err| return self.restoreAfter(err);
+        const result = self.readInput() catch |err| return self.restoreAfter(err);
+        try self.disableRawMode();
+        return result;
+    }
 
+    fn restoreAfter(self: *LineEditor, failure: ReadLineError) ReadLineError {
+        // The failure that ended reading is the one reported, so a restore failing on top of it is dropped.
+        self.disableRawMode() catch {};
+        return failure;
+    }
+
+    fn readInput(self: *LineEditor) ReadLineError!ReadLineResult {
         if (!self.is_terminal) {
             var stdin_bytes = StdinBytes.init();
             return self.readPipedCommand(&stdin_bytes);
         }
 
-        self.renderer.render(self.buffer.slice(), self.buffer.cursor);
+        try self.renderer.render(self.buffer.slice(), self.buffer.cursor);
 
         while (true) {
-            var byte_buf: [1]u8 = undefined;
-            const bytes_read = posix.read(posix.STDIN_FILENO, &byte_buf) catch {
-                return .eof;
-            };
+            var byte_buffer: [1]u8 = undefined;
+            const bytes_read = try posix.read(posix.STDIN_FILENO, &byte_buffer);
+            if (bytes_read == 0) return .eof;
 
-            if (bytes_read == 0) {
-                return .eof;
-            }
-
-            const byte = byte_buf[0];
-
-            switch (self.processInput(byte)) {
+            switch (try self.processInput(byte_buffer[0])) {
                 .continue_reading => continue,
                 .submit_line => {
-                    self.renderer.render(self.buffer.slice(), self.buffer.length);
-                    self.renderer.writeRaw("\r\n");
+                    try self.renderer.render(self.buffer.slice(), self.buffer.length);
+                    try self.renderer.writeRaw("\r\n");
                     self.renderer.reset();
                     const line = self.buffer.data[0..self.buffer.length];
-                    self.recordInHistory(line);
+                    try self.recordInHistory(line);
                     return .{ .line = .{ .text = line } };
                 },
                 .cancel_line => {
-                    self.renderer.render(self.buffer.slice(), self.buffer.length);
-                    self.renderer.writeRaw("^C\r\n");
+                    try self.renderer.render(self.buffer.slice(), self.buffer.length);
+                    try self.renderer.writeRaw("^C\r\n");
                     self.renderer.reset();
                     self.buffer.reset();
                     self.history.endBrowse();
                     self.paste = .not_pasting;
-                    self.renderer.render(self.buffer.slice(), self.buffer.cursor);
+                    try self.renderer.render(self.buffer.slice(), self.buffer.cursor);
                 },
                 .eof_signal => {
                     if (self.buffer.length == 0) {
-                        self.renderer.writeRaw("\r\n");
+                        try self.renderer.writeRaw("\r\n");
                         self.renderer.reset();
                         return .eof;
                     }
                     self.buffer.deleteCharAt();
-                    self.renderer.render(self.buffer.slice(), self.buffer.cursor);
+                    try self.renderer.render(self.buffer.slice(), self.buffer.cursor);
                 },
             }
         }
     }
 
-    fn recordInHistory(self: *LineEditor, line: []const u8) void {
+    fn recordInHistory(self: *LineEditor, line: []const u8) std.Io.Writer.Error!void {
         const trimmed = std.mem.trim(u8, line, " \t\r");
         if (trimmed.len == 0) return;
-        self.history.add(trimmed) catch self.ringBell();
+        self.history.add(trimmed) catch try self.ringBell();
     }
 
     /// `source` is anything with `readByte() ?u8`: stdin, or a string in tests.
-    fn readPipedCommand(self: *LineEditor, source: anytype) Allocator.Error!ReadLineResult {
+    fn readPipedCommand(self: *LineEditor, source: anytype) !ReadLineResult {
         self.piped_command.clearRetainingCapacity();
         var tracker = OpenTracker.init();
         const first_line = self.piped_lines_read + 1;
@@ -306,15 +310,15 @@ pub const LineEditor = struct {
                     return .{ .line = .{ .text = self.piped_command.items, .first_line = first_line } };
                 },
                 .too_long => {
-                    self.skipPipedLine(source);
+                    try self.skipPipedLine(source);
                     return .{ .too_long = first_line };
                 },
             }
         }
     }
 
-    fn appendPipedLine(self: *LineEditor, source: anytype) Allocator.Error!PipedLineEnd {
-        while (source.readByte()) |byte| {
+    fn appendPipedLine(self: *LineEditor, source: anytype) !PipedLineEnd {
+        while (try source.readByte()) |byte| {
             if (byte == '\n') {
                 self.piped_lines_read += 1;
                 return .newline;
@@ -325,8 +329,8 @@ pub const LineEditor = struct {
         return .end_of_input;
     }
 
-    fn skipPipedLine(self: *LineEditor, source: anytype) void {
-        while (source.readByte()) |byte| {
+    fn skipPipedLine(self: *LineEditor, source: anytype) !void {
+        while (try source.readByte()) |byte| {
             if (byte != '\n') continue;
             self.piped_lines_read += 1;
             return;
@@ -340,25 +344,28 @@ pub const LineEditor = struct {
         eof_signal,
     };
 
-    fn processInput(self: *LineEditor, byte: u8) InputResult {
+    fn processInput(self: *LineEditor, byte: u8) std.Io.Writer.Error!InputResult {
         const initial_length = self.buffer.length;
         const initial_cursor = self.buffer.cursor;
 
-        const result = self.dispatchByte(byte) catch self.rejectKey();
+        const result = self.dispatchByte(byte) catch |err| switch (err) {
+            error.WriteFailed => return error.WriteFailed,
+            error.LineFull, error.OutOfMemory => try self.rejectKey(),
+        };
 
         if (result == .continue_reading and
             (self.buffer.length != initial_length or self.buffer.cursor != initial_cursor))
         {
-            self.renderer.render(self.buffer.slice(), self.buffer.cursor);
+            try self.renderer.render(self.buffer.slice(), self.buffer.cursor);
         }
         return result;
     }
 
-    fn rejectKey(self: *LineEditor) InputResult {
+    fn rejectKey(self: *LineEditor) std.Io.Writer.Error!InputResult {
         switch (self.paste) {
-            .not_pasting => self.ringBell(),
+            .not_pasting => try self.ringBell(),
             .pasting => {
-                self.ringBell();
+                try self.ringBell();
                 self.paste = .pasting_but_full;
             },
             .pasting_but_full => {},
@@ -366,11 +373,11 @@ pub const LineEditor = struct {
         return .continue_reading;
     }
 
-    fn ringBell(self: *LineEditor) void {
-        self.renderer.writeRaw(&TERMINAL_BELL);
+    fn ringBell(self: *LineEditor) std.Io.Writer.Error!void {
+        try self.renderer.writeRaw(&TERMINAL_BELL);
     }
 
-    fn dispatchByte(self: *LineEditor, byte: u8) EditError!InputResult {
+    fn dispatchByte(self: *LineEditor, byte: u8) KeyError!InputResult {
         switch (self.escape.process(byte)) {
             .not_escape => {},
             .consumed => return .continue_reading,
@@ -398,7 +405,7 @@ pub const LineEditor = struct {
             0x0b => self.buffer.killToEnd(), // Ctrl+K
             0x15 => self.buffer.killAll(), // Ctrl+U
             0x17 => self.buffer.deleteWordBefore(), // Ctrl+W
-            0x0c => self.handleClearScreen(), // Ctrl+L
+            0x0c => try self.handleClearScreen(), // Ctrl+L
             0x7f, 0x08 => self.handleDeleteBackward(),
             0x09 => try self.insertTab(), // Tab
             0x10 => try self.history.up(&self.buffer), // Ctrl+P
@@ -523,10 +530,10 @@ pub const LineEditor = struct {
         return true;
     }
 
-    fn handleClearScreen(self: *LineEditor) void {
-        self.renderer.writeRaw("\x1b[2J\x1b[H");
+    fn handleClearScreen(self: *LineEditor) std.Io.Writer.Error!void {
+        try self.renderer.writeRaw("\x1b[2J\x1b[H");
         self.renderer.reset();
-        self.renderer.render(self.buffer.slice(), self.buffer.cursor);
+        try self.renderer.render(self.buffer.slice(), self.buffer.cursor);
     }
 
     fn handleUpKey(self: *LineEditor) EditError!void {
@@ -1113,12 +1120,12 @@ test "bracketed paste: literal newlines, no autopair, no submit" {
     var editor = LineEditor.testInit();
     defer editor.deinit();
 
-    _ = editor.processInput(0x1b);
-    _ = editor.processInput('[');
-    _ = editor.processInput('2');
-    _ = editor.processInput('0');
-    _ = editor.processInput('0');
-    _ = editor.processInput('~');
+    _ = try editor.processInput(0x1b);
+    _ = try editor.processInput('[');
+    _ = try editor.processInput('2');
+    _ = try editor.processInput('0');
+    _ = try editor.processInput('0');
+    _ = try editor.processInput('~');
     try std.testing.expectEqual(PasteState.pasting, editor.paste);
 
     for ("(foo\nbar)") |byte| {
@@ -1127,12 +1134,12 @@ test "bracketed paste: literal newlines, no autopair, no submit" {
     }
     try std.testing.expectEqualStrings("(foo\nbar)", editor.buffer.slice());
 
-    _ = editor.processInput(0x1b);
-    _ = editor.processInput('[');
-    _ = editor.processInput('2');
-    _ = editor.processInput('0');
-    _ = editor.processInput('1');
-    _ = editor.processInput('~');
+    _ = try editor.processInput(0x1b);
+    _ = try editor.processInput('[');
+    _ = try editor.processInput('2');
+    _ = try editor.processInput('0');
+    _ = try editor.processInput('1');
+    _ = try editor.processInput('~');
     try std.testing.expectEqual(PasteState.not_pasting, editor.paste);
 }
 
@@ -1142,7 +1149,7 @@ test "Ctrl+P always navigates history regardless of cursor position" {
 
     try editor.history.add("prev");
     try editor.testInsertString("abc\ndef");
-    _ = editor.processInput(0x10);
+    _ = try editor.processInput(0x10);
     try std.testing.expectEqualStrings("prev", editor.buffer.slice());
 }
 
@@ -1190,9 +1197,9 @@ test "processInput: unknown CSI terminator does not leak into the line" {
     var editor = LineEditor.testInit();
     defer editor.deinit();
 
-    _ = editor.processInput(0x1b);
-    _ = editor.processInput('[');
-    _ = editor.processInput('Z');
+    _ = try editor.processInput(0x1b);
+    _ = try editor.processInput('[');
+    _ = try editor.processInput('Z');
 
     try std.testing.expectEqualStrings("", editor.getLineSlice());
     try std.testing.expectEqual(EscapeMode.ground, editor.escape.mode);
@@ -1279,7 +1286,7 @@ const TestBytes = struct {
         return .{ .remaining = text };
     }
 
-    fn readByte(self: *TestBytes) ?u8 {
+    fn readByte(self: *TestBytes) error{}!?u8 {
         if (self.remaining.len == 0) return null;
         const byte = self.remaining[0];
         self.remaining = self.remaining[1..];
@@ -1356,7 +1363,7 @@ test "recordInHistory: a line history can't copy rings the bell, once" {
     defer editor.deinit();
 
     const before_success = LineEditor.test_discarding.fullCount();
-    editor.recordInHistory("say 1");
+    try editor.recordInHistory("say 1");
     try std.testing.expectEqual(before_success, LineEditor.test_discarding.fullCount());
     try std.testing.expectEqual(@as(usize, 1), editor.history.count);
 
@@ -1364,7 +1371,7 @@ test "recordInHistory: a line history can't copy rings the bell, once" {
     editor.history.allocator = failing.allocator();
 
     const before_failure = LineEditor.test_discarding.fullCount();
-    editor.recordInHistory("say 2");
+    try editor.recordInHistory("say 2");
     try std.testing.expectEqual(before_failure + 1, LineEditor.test_discarding.fullCount());
     try std.testing.expectEqual(@as(usize, 1), editor.history.count);
 
@@ -1385,9 +1392,9 @@ test "a key whose edit can't be made rings the bell once and changes nothing" {
     var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 0 });
     editor.buffer.allocator = failing.allocator();
 
-    _ = editor.processInput('a');
+    _ = try editor.processInput('a');
     try std.testing.expectEqual(@as(usize, 1), bellsIn(output.written()));
-    _ = editor.processInput(0x09);
+    _ = try editor.processInput(0x09);
     try std.testing.expectEqual(@as(usize, 2), bellsIn(output.written()));
     try std.testing.expectEqualStrings("", editor.buffer.slice());
 
@@ -1404,16 +1411,16 @@ test "a paste that runs out of room rings once, drops the rest, and typing rings
     var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 1 });
     editor.buffer.allocator = failing.allocator();
 
-    for ("\x1b[200~") |byte| _ = editor.processInput(byte);
-    for (0..300) |_| _ = editor.processInput('p');
+    for ("\x1b[200~") |byte| _ = try editor.processInput(byte);
+    for (0..300) |_| _ = try editor.processInput('p');
     try std.testing.expectEqual(PasteState.pasting_but_full, editor.paste);
-    for ("\x1b[201~") |byte| _ = editor.processInput(byte);
+    for ("\x1b[201~") |byte| _ = try editor.processInput(byte);
 
     try std.testing.expectEqual(PasteState.not_pasting, editor.paste);
     try std.testing.expectEqual(@as(usize, 256), editor.buffer.length);
     try std.testing.expectEqual(@as(usize, 1), bellsIn(output.written()));
 
-    _ = editor.processInput('t');
+    _ = try editor.processInput('t');
     try std.testing.expectEqual(@as(usize, 2), bellsIn(output.written()));
 
     editor.buffer.allocator = std.testing.allocator;
@@ -1432,7 +1439,7 @@ test "Up keeps the typed line and rings the bell when history can't save it" {
     var failing = std.testing.FailingAllocator.init(std.testing.allocator, .{ .fail_index = 0 });
     editor.history.allocator = failing.allocator();
 
-    for ("\x1b[A") |byte| _ = editor.processInput(byte);
+    for ("\x1b[A") |byte| _ = try editor.processInput(byte);
     try std.testing.expectEqualStrings("typed", editor.buffer.slice());
     try std.testing.expect(editor.history.browse_index == null);
     try std.testing.expectEqual(@as(usize, 1), bellsIn(output.written()));
@@ -1452,4 +1459,39 @@ test "piped input: each command says which input line it starts on" {
             .too_long, .eof => return error.TestUnexpectedResult,
         }
     }
+}
+
+const FailingBytes = struct {
+    fn init() FailingBytes {
+        return .{};
+    }
+
+    fn readByte(_: *FailingBytes) error{InputOutput}!?u8 {
+        return error.InputOutput;
+    }
+};
+
+test "a failed read of piped input is returned, not taken for the end of input" {
+    var output = std.Io.Writer.Discarding.init(&.{});
+    var editor = LineEditor.init(std.testing.allocator, &output.writer);
+    defer editor.deinit();
+
+    var bytes = FailingBytes.init();
+    try std.testing.expectError(error.InputOutput, editor.readPipedCommand(&bytes));
+}
+
+test "a key whose redraw can't be written returns WriteFailed instead of ringing the bell" {
+    var dead_output = std.Io.Writer.fixed(&.{});
+    var editor = LineEditor.init(std.testing.allocator, &dead_output);
+    defer editor.deinit();
+
+    try std.testing.expectError(error.WriteFailed, editor.processInput('a'));
+}
+
+test "a key whose own redraw fails inside its handling (Ctrl+L) returns WriteFailed" {
+    var dead_output = std.Io.Writer.fixed(&.{});
+    var editor = LineEditor.init(std.testing.allocator, &dead_output);
+    defer editor.deinit();
+
+    try std.testing.expectError(error.WriteFailed, editor.processInput(0x0c));
 }
