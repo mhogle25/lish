@@ -25,6 +25,6 @@
 | `line_editor/`     | Terminal line editor split: `buffer`, `renderer`, `escape`, `history`, `editor`               |
 | `random.zig`       | Random-number ops (`?`, `?<`, `??`) wired through the session's Io context                    |
 | `repl.zig`         | REPL config registry: autopair toggles, bounds, macro path loader                             |
-| `stdlib.lishmacro` | Bundled standard library macros, embedded via `@embedFile` and loaded by `registerCore`       |
+| `stdlib.lishmacro` | Bundled standard library macros, embedded by `stdlib.zig` as an optional fragment             |
 | `stdlib_test.zig`  | Tests for the bundled stdlib macros                                                           |
 | `main.zig`         | Terminal REPL entry point                                                                     |

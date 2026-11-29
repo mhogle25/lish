@@ -197,6 +197,7 @@ fn dumpVocabulary(allocator: Allocator, stdout: *std.Io.Writer, vocabulary: Voca
     defer registry.deinit(allocator);
     try lish.builtins.registerAll(&registry, allocator);
     try lish.random.registerAll(&registry, allocator);
+    try lish.stdlib.register(&registry, allocator);
 
     switch (vocabulary) {
         .ops => try lish.introspect.serializeOperations(stdout, &registry, allocator),
@@ -239,7 +240,7 @@ fn runLish(
 
     var session = try lish.Session.init(allocator, .{
         .io = io,
-        .fragments = &.{ &lish.builtins.registerAll, &lish.random.registerAll },
+        .fragments = &.{ &lish.builtins.registerAll, &lish.random.registerAll, &lish.stdlib.register },
         .stdout = stdout,
         .stderr = stderr,
         .bounds = repl_config.bounds,

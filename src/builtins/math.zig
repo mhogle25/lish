@@ -369,7 +369,7 @@ test "math: cos of zero" {
 test "math: sin of pi" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sin (pi)");
+    const result = try testing.evalWithStdlib(arena.allocator(), "sin (pi)");
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), result.?.float, 1e-12);
 }
 

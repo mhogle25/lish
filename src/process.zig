@@ -180,13 +180,6 @@ pub fn loadBuiltMacros(registry: *Registry, macros: []const AstMacro) LoadBuiltE
     return loadMacroModule(registry, text.written());
 }
 
-/// Lish standard library source, bundled into the compiled binary.
-pub const STDLIB_SOURCE = @embedFile("stdlib" ++ MACRO_EXTENSION);
-
-pub fn loadStdlib(registry: *Registry) Allocator.Error!void {
-    return loadMacroBundle(registry, STDLIB_SOURCE);
-}
-
 /// Panics on any problem: text fixed at build time is only broken if lish is.
 pub fn loadMacroBundle(registry: *Registry, comptime source: []const u8) Allocator.Error!void {
     switch (try loadMacroModule(registry, source)) {
@@ -324,6 +317,7 @@ fn freeProblemContents(allocator: Allocator, problems: []const MacroFileProblem)
 }
 
 const builtins = @import("builtins.zig");
+const stdlib = @import("stdlib.zig");
 const ast_builder = @import("ast_builder.zig");
 const diagnostics_mod = @import("diagnostics.zig");
 
@@ -846,16 +840,6 @@ test "let: deferred param captures let scope as a closure" {
     }
 }
 
-test "loadStdlib: loads the bundled stdlib into an empty registry" {
-    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
-    defer arena.deinit();
-    const alloc = arena.allocator();
-
-    var registry = Registry.init(alloc);
-    try loadStdlib(&registry);
-    try std.testing.expect(registry.getMacro("square") != null);
-}
-
 test "loadMacroBundle: loads macro text compiled into the program" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -1134,6 +1118,7 @@ test "loadMacroModule: a name that's taken refuses the whole file, reported at t
 
     var registry = Registry.init(alloc);
     try builtins.registerAll(&registry, alloc);
+    try stdlib.register(&registry, alloc);
 
     const text = "double x | * :x 2 ;\nlist x | :x ;\nclamp01 v | :v ;";
     switch (try loadMacroModule(&registry, text)) {
@@ -1300,6 +1285,7 @@ test "bounds: list length cap halts huge fill" {
 
     var registry = Registry.init(alloc);
     try builtins.registerAll(&registry, alloc);
+    try stdlib.register(&registry, alloc);
 
     var env = Env{ .registry = &registry, .allocator = alloc };
     env.bounds.max_list_length = 100;

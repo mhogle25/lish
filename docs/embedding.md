@@ -86,7 +86,7 @@ pub fn runSession(allocator: std.mem.Allocator, io: std.Io) !void {
 
     var session = try lish.Session.init(allocator, .{
         .io = io,
-        .fragments = &.{&lish.builtins.registerAll},
+        .fragments = &.{ &lish.builtins.registerAll, &lish.stdlib.register },
         // LRU cache capacity for parsed expressions (default: 256, 0 disables it)
         .expression_cache_capacity = 512,
         .stdout = &stdout_writer.interface,
@@ -151,11 +151,13 @@ zig build run -- -m macros/math.lishmacro
 
 ## The bundled stdlib
 
-lish ships a small standard-library macro file (`src/stdlib.lishmacro`) compiled into the binary via `@embedFile`. `builtins.registerCore` (and therefore `builtins.registerAll`) loads it automatically; consumers calling those functions get the stdlib macros without any extra setup.
+lish ships a small standard-library macro file (`src/stdlib.lishmacro`) compiled into the binary. It's an optional fragment, like `random`: `builtins.registerAll` and `builtins.registerCore` register operations only, and an environment has the stdlib macros only if it adds `lish.stdlib.register` (to a session's `.fragments`, or called on a registry directly).
 
-`lish.loadStdlib(&registry)` loads it into a registry that doesn't have it yet. Loading it into one that does is refused like any repeated macro name. The stdlib is bundled text, so `loadStdlib` panics with any problem instead of returning it: a problem there means lish itself, or the way it's being set up, is broken. Macro text compiled into your own program can be loaded the same way with `lish.loadMacroBundle(&registry, source)`. Its `source` must be known at compile time (a string literal, a constant, `@embedFile`), so a file read at runtime can't be passed; load those with `loadMacroModule` or `loadMacroPath`, which return their problems.
+Registering the stdlib into a registry that already has it is refused like any repeated macro name. It's bundled text, so `lish.stdlib.register` panics with any problem instead of returning it: a problem there means lish itself, or the way it's being set up, is broken. Macro text compiled into your own program can be loaded the same way with `lish.loadMacroBundle(&registry, source)`. Its `source` must be known at compile time (a string literal, a constant, `@embedFile`), so a file read at runtime can't be passed; load those with `loadMacroModule` or `loadMacroPath`, which return their problems.
 
-The raw source is also exposed as `lish.STDLIB_SOURCE` for consumers that want to inspect or pre-process it.
+The raw source is also exposed as `lish.stdlib.SOURCE` for consumers that want to inspect or pre-process it.
+
+The operations come in public groups (`lish.builtins.arithmetic`, `lish.builtins.strings`, and so on, one per category), each with a `register` function shaped like a fragment, so an environment can include only the groups it wants. `registerCore` is every group except `output` (`say` and `error`), and `registerAll` adds `output`.
 
 ## Building AST Programmatically
 

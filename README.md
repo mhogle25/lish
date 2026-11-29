@@ -16,7 +16,7 @@ See [Syntax](docs/syntax.md) for the full picture.
 ## Features
 
 - **Deferred evaluation**, **macro system** (`name params | body ;`), **existential truthiness**
-- **109 built-in operations** plus a bundled stdlib of macros (math, kv-list, Result helpers), loaded automatically
+- **109 built-in operations** plus a bundled stdlib of macros (math, kv-list, Result helpers), an optional fragment the REPL loads
 - **Bindings everywhere:** `let`, `unpack`, `pipe`, `given`, and the iterative ops (`map`/`filter`/`reduce`/...) take an inline binding name + body
 - **Session API**, **AST builder + serializer**, **arena allocation**, **expression caching**
 - **Embeddable** as a Zig module via `zig fetch`

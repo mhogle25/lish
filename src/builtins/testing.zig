@@ -4,6 +4,7 @@ const val = @import("../value.zig");
 const parser = @import("../parser.zig");
 const validation = @import("../validation.zig");
 const builtins = @import("../builtins.zig");
+const stdlib = @import("../stdlib.zig");
 
 const Value = val.Value;
 const ExecError = exec.ExecError;
@@ -32,6 +33,7 @@ pub fn evalWithBuiltins(alloc: Allocator, source: []const u8) ExecError!?Value {
 pub fn evalWithStdlib(alloc: Allocator, source: []const u8) ExecError!?Value {
     var registry = Registry.init(alloc);
     builtins.registerAll(&registry, alloc) catch return error.OutOfMemory;
+    stdlib.register(&registry, alloc) catch return error.OutOfMemory;
 
     var env = makeTestEnv(alloc, &registry);
 

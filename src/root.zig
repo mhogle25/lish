@@ -26,6 +26,7 @@ pub const cache = @import("cache.zig");
 pub const process = @import("process.zig");
 pub const session = @import("session.zig");
 pub const random = @import("random.zig");
+pub const stdlib = @import("stdlib.zig");
 pub const serializer = @import("serializer.zig");
 pub const diagnostics = @import("diagnostics.zig");
 pub const ast_builder = @import("ast_builder.zig");
@@ -48,10 +49,8 @@ pub const Bounds = exec.Bounds;
 
 pub const processRaw = process.processRaw;
 pub const loadMacroModule = process.loadMacroModule;
-pub const loadStdlib = process.loadStdlib;
 pub const loadMacroBundle = process.loadMacroBundle;
 pub const loadBuiltMacros = process.loadBuiltMacros;
-pub const STDLIB_SOURCE = process.STDLIB_SOURCE;
 pub const loadFragments = process.loadFragments;
 pub const loadMacroPath = process.loadMacroPath;
 pub const ProcessResult = process.ProcessResult;
@@ -106,6 +105,7 @@ test {
     _ = line_editor;
     _ = highlight;
     _ = repl;
+    _ = stdlib;
     _ = @import("stdlib_test.zig");
     _ = @import("boundary_test.zig");
 }

@@ -156,6 +156,7 @@ pub const Session = struct {
 };
 
 const builtins = @import("builtins.zig");
+const stdlib = @import("stdlib.zig");
 const Value = @import("value.zig").Value;
 
 var reentrant_session: *Session = undefined;
@@ -261,7 +262,7 @@ test "session: multiple executions reuse cache" {
 test "session: a worked-out op or macro name calls the same thing as a written one, run after run" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .fragments = &.{ &builtins.registerAll, &stdlib.register },
     });
     defer session.deinit();
 
@@ -285,7 +286,7 @@ test "session: a worked-out op or macro name calls the same thing as a written o
 test "session: a remembered op or macro call gives the right answer on every pass of a loop" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
-        .fragments = &.{&builtins.registerAll},
+        .fragments = &.{ &builtins.registerAll, &stdlib.register },
     });
     defer session.deinit();
 

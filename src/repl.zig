@@ -2,6 +2,7 @@ const std = @import("std");
 const exec_mod = @import("exec.zig");
 const value_mod = @import("value.zig");
 const builtins_mod = @import("builtins.zig");
+const stdlib_mod = @import("stdlib.zig");
 const process_mod = @import("process.zig");
 const session_mod = @import("session.zig");
 const line_editor_mod = @import("line_editor.zig");
@@ -378,6 +379,7 @@ pub fn loadConfig(io: std.Io, environ: std.process.Environ, config: *ReplConfig,
 fn applyConfig(config: *ReplConfig, text: []const u8, arena: Allocator) Allocator.Error!process_mod.ProcessResult {
     var registry = exec_mod.Registry.init(arena);
     try builtins_mod.registerCore(&registry, arena);
+    try stdlib_mod.register(&registry, arena);
     try registerConfigOps(&registry, config, arena);
 
     var env = exec_mod.Env{ .registry = &registry, .allocator = arena };
