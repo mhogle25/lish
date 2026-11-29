@@ -33,6 +33,8 @@ const STDOUT_BUFFER_SIZE = 4096;
 
 const STDERR_BUFFER_SIZE = 4096;
 
+const VOCABULARY_FRAGMENTS = [_]lish.RegistryFragment{&repl_mod.registerCoreAndStdlib} ++ repl_mod.SCRIPT_FRAGMENTS;
+
 const Option = enum { help, macros, init_config, dump_ops, dump_macros };
 
 const OPTIONS = std.StaticStringMap(Option).initComptime(.{
@@ -200,9 +202,7 @@ fn looksLikeOption(argument: []const u8) bool {
 fn dumpVocabulary(allocator: Allocator, stdout: *std.Io.Writer, vocabulary: Vocabulary) !void {
     var registry = lish.Registry.init(allocator);
     defer registry.deinit(allocator);
-    try lish.builtins.registerAll(&registry, allocator);
-    try lish.random.registerAll(&registry, allocator);
-    try lish.stdlib.register(&registry, allocator);
+    try lish.loadFragments(&registry, allocator, &VOCABULARY_FRAGMENTS);
 
     switch (vocabulary) {
         .ops => try lish.introspect.serializeOperations(stdout, &registry, allocator),
@@ -239,13 +239,22 @@ fn runLish(
     const io = init.io;
     const error_color = useColor(init, std.Io.File.stderr());
 
+    var shared = lish.Registry.init(allocator);
+    defer shared.deinit(allocator);
+    try repl_mod.registerCoreAndStdlib(&shared, allocator);
+    shared.freeze();
+
     var repl_config = repl_mod.ReplConfig.init(allocator);
     defer repl_config.deinit();
-    try loadReplConfig(init, stderr, &repl_config, error_color);
+    try loadReplConfig(init, stderr, &shared, &repl_config, error_color);
+
+    var scripts = try lish.Registry.initChild(allocator, &shared);
+    defer scripts.deinit(allocator);
+    try lish.loadFragments(&scripts, allocator, &repl_mod.SCRIPT_FRAGMENTS);
 
     var session = try lish.Session.init(allocator, .{
         .io = io,
-        .registry = .{ .build = &.{ &lish.builtins.registerAll, &lish.random.registerAll, &lish.stdlib.register } },
+        .registry = .{ .use = &scripts },
         .stdout = stdout,
         .stderr = stderr,
         .bounds = repl_config.bounds,
@@ -286,11 +295,11 @@ fn runLish(
     }
 }
 
-fn loadReplConfig(init: std.process.Init, stderr: *std.Io.Writer, config: *repl_mod.ReplConfig, color: bool) Allocator.Error!void {
+fn loadReplConfig(init: std.process.Init, stderr: *std.Io.Writer, shared: *const lish.Registry, config: *repl_mod.ReplConfig, color: bool) repl_mod.ConfigLoadError!void {
     var arena = std.heap.ArenaAllocator.init(init.gpa);
     defer arena.deinit();
 
-    switch (try repl_mod.loadConfig(init.io, init.minimal.environ, config, arena.allocator())) {
+    switch (try repl_mod.loadConfig(init.io, init.minimal.environ, shared, config, arena.allocator())) {
         .absent => {},
         .unreadable => |unreadable| stderr.print("lish: cannot read config '{s}': {s}\n", .{ unreadable.path, fileProblem(unreadable.reason) }) catch {},
         .ran => |ran| repl_mod.writeProblems(stderr, .{ .name = ran.path, .text = ran.text }, ran.result, color),

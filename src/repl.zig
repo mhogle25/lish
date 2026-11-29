@@ -4,6 +4,7 @@ const value_mod = @import("value.zig");
 const builtins_mod = @import("builtins.zig");
 const stdlib_mod = @import("stdlib.zig");
 const on_off_mod = @import("on_off.zig");
+const random_mod = @import("random.zig");
 const process_mod = @import("process.zig");
 const session_mod = @import("session.zig");
 const line_editor_mod = @import("line_editor.zig");
@@ -365,33 +366,34 @@ pub const ConfigLoad = union(enum) {
     };
 };
 
-/// `arena` owns everything returned.
-pub fn loadConfig(io: std.Io, environ: std.process.Environ, config: *ReplConfig, arena: Allocator) Allocator.Error!ConfigLoad {
+pub const ConfigLoadError = exec_mod.RegisterOperationError || error{ParentNotFrozen};
+
+/// What scripts and the REPL add on top of `registerCoreAndStdlib`.
+pub const SCRIPT_FRAGMENTS = [_]process_mod.RegistryFragment{ &builtins_mod.registerOutput, &random_mod.registerAll };
+
+/// What scripts and config files share: every op except `say` and `error`, plus the stdlib.
+pub fn registerCoreAndStdlib(registry: *exec_mod.Registry, allocator: Allocator) exec_mod.RegisterOperationError!void {
+    try builtins_mod.registerCore(registry, allocator);
+    try stdlib_mod.register(registry, allocator);
+}
+
+/// The config file runs in a child of `shared`, which must be frozen. `arena` owns everything returned.
+pub fn loadConfig(io: std.Io, environ: std.process.Environ, shared: *const exec_mod.Registry, config: *ReplConfig, arena: Allocator) ConfigLoadError!ConfigLoad {
     const path = (try configFilePath(environ, arena)) orelse return .absent;
     const text = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(CONFIG_FILE_MAX_SIZE)) catch |err| switch (err) {
         error.FileNotFound => return .absent,
         error.OutOfMemory => return error.OutOfMemory,
         else => |reason| return .{ .unreadable = .{ .path = path, .reason = reason } },
     };
-    return .{ .ran = .{ .path = path, .text = text, .result = try applyConfig(config, text, arena) } };
+    return .{ .ran = .{ .path = path, .text = text, .result = try applyConfig(shared, config, text, arena) } };
 }
 
-/// Panics on a refusal: the config vocabulary and its registry are built only here, so a refusal is a bug in lish.
-fn applyConfig(config: *ReplConfig, text: []const u8, arena: Allocator) Allocator.Error!process_mod.ProcessResult {
-    var registry = exec_mod.Registry.init(arena);
-    registerConfigVocabulary(&registry, config, arena) catch |err| switch (err) {
-        error.OutOfMemory => return error.OutOfMemory,
-        else => |refusal| std.debug.panic("lish's config vocabulary was refused: {s} '{s}'", .{ @errorName(refusal), registry.refused_name orelse "" }),
-    };
+fn applyConfig(shared: *const exec_mod.Registry, config: *ReplConfig, text: []const u8, arena: Allocator) ConfigLoadError!process_mod.ProcessResult {
+    var registry = try exec_mod.Registry.initChild(arena, shared);
+    try registerConfigOps(&registry, config, arena);
 
     var env = exec_mod.Env{ .registry = &registry, .allocator = arena };
     return process_mod.processRaw(&env, text, null);
-}
-
-fn registerConfigVocabulary(registry: *exec_mod.Registry, config: *ReplConfig, arena: Allocator) exec_mod.RegisterOperationError!void {
-    try builtins_mod.registerCore(registry, arena);
-    try stdlib_mod.register(registry, arena);
-    try registerConfigOps(registry, config, arena);
 }
 
 pub fn expandHome(allocator: Allocator, path: []const u8, home: ?[]const u8) Allocator.Error![]const u8 {
@@ -517,12 +519,20 @@ test "writeResult renders source style" {
     try std.testing.expectEqualStrings("=> [1 \"a\" $none]", list_writer.buffered());
 }
 
+fn sharedForTest(memory: Allocator) !*exec_mod.Registry {
+    const shared = try memory.create(exec_mod.Registry);
+    shared.* = exec_mod.Registry.init(memory);
+    try registerCoreAndStdlib(shared, memory);
+    shared.freeze();
+    return shared;
+}
+
 test "applyConfig sets indent-width, history-size, and prompt" {
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     var config = ReplConfig.init(arena.allocator());
 
-    try expectApplied(try applyConfig(&config, "proc (indent-width 2) (history-size 500) (prompt \"# \")", arena.allocator()));
+    try expectApplied(try applyConfig(try sharedForTest(arena.allocator()), &config, "proc (indent-width 2) (history-size 500) (prompt \"# \")", arena.allocator()));
 
     try testing.expectEqual(@as(usize, 2), config.indent_width);
     try testing.expectEqual(@as(usize, 500), config.history_size);
@@ -534,7 +544,7 @@ test "applyConfig applies the shipped starter config (comments + multiline)" {
     defer arena.deinit();
     var config = ReplConfig.init(arena.allocator());
 
-    try expectApplied(try applyConfig(&config, STARTER_CONFIG, arena.allocator()));
+    try expectApplied(try applyConfig(try sharedForTest(arena.allocator()), &config, STARTER_CONFIG, arena.allocator()));
 
     try testing.expectEqual(@as(usize, 4), config.indent_width);
     try testing.expectEqual(@as(usize, 1000), config.history_size);
@@ -554,7 +564,7 @@ test "applyConfig reports a failing setting with where it is, keeping the settin
     var config = ReplConfig.init(arena.allocator());
 
     const text = "\n\nproc (prompt \"# \") (indent-width 0) (history-size 9)";
-    switch (try applyConfig(&config, text, arena.allocator())) {
+    switch (try applyConfig(try sharedForTest(arena.allocator()), &config, text, arena.allocator())) {
         .runtime_err => |problem| {
             try testing.expectEqualStrings("indent-width must be a positive integer", problem.message);
             const position = problem.position orelse return error.TestUnexpectedResult;
@@ -572,7 +582,7 @@ test "applyConfig reports a syntax error" {
     defer arena.deinit();
     var config = ReplConfig.init(arena.allocator());
 
-    switch (try applyConfig(&config, "proc (indent-width 2", arena.allocator())) {
+    switch (try applyConfig(try sharedForTest(arena.allocator()), &config, "proc (indent-width 2", arena.allocator())) {
         .validation_err => |errors| try testing.expectEqualStrings("Missing closing parenthesis", errors[0].message),
         .ok, .runtime_err => return error.TestUnexpectedResult,
     }
@@ -584,7 +594,7 @@ test "applyConfig turns settings off with $off and keeps applying the rest" {
     defer arena.deinit();
     var config = ReplConfig.init(arena.allocator());
 
-    try expectApplied(try applyConfig(&config, "proc (highlight $off) (autopair-insert $off) (fuel 500) (fuel $off) (indent-width 2)", arena.allocator()));
+    try expectApplied(try applyConfig(try sharedForTest(arena.allocator()), &config, "proc (highlight $off) (autopair-insert $off) (fuel 500) (fuel $off) (indent-width 2)", arena.allocator()));
 
     try testing.expect(!config.highlight);
     try testing.expect(!config.autopair_insert);
@@ -597,7 +607,7 @@ test "applyConfig turns a setting back on with $on" {
     defer arena.deinit();
     var config = ReplConfig.init(arena.allocator());
 
-    try expectApplied(try applyConfig(&config, "proc (bracket-expand $off) (bracket-expand $on)", arena.allocator()));
+    try expectApplied(try applyConfig(try sharedForTest(arena.allocator()), &config, "proc (bracket-expand $off) (bracket-expand $on)", arena.allocator()));
     try testing.expect(config.bracket_expand);
 }
 
@@ -606,7 +616,7 @@ test "applyConfig applies the docs/repl.md example" {
     defer arena.deinit();
     var config = ReplConfig.init(arena.allocator());
 
-    try expectApplied(try applyConfig(&config,
+    try expectApplied(try applyConfig(try sharedForTest(arena.allocator()), &config,
         \\proc
         \\    (autopair-insert $off)
         \\    (autopair-delete $off)
@@ -632,7 +642,7 @@ test "applyConfig: a config with no expression is a syntax error, like any lish 
     var config = ReplConfig.init(arena.allocator());
 
     for ([_][]const u8{ "", "   \n  ", "## only a comment\n" }) |text| {
-        switch (try applyConfig(&config, text, arena.allocator())) {
+        switch (try applyConfig(try sharedForTest(arena.allocator()), &config, text, arena.allocator())) {
             .validation_err => {},
             .ok, .runtime_err => return error.TestUnexpectedResult,
         }
@@ -658,17 +668,17 @@ test "loadConfig: no file is absent, a folder in its place is unreadable, a file
     const environ = try environForTest(memory, config_home);
     var config = ReplConfig.init(memory);
 
-    try testing.expectEqual(ConfigLoad.absent, try loadConfig(io, environ, &config, memory));
+    try testing.expectEqual(ConfigLoad.absent, try loadConfig(io, environ, try sharedForTest(memory), &config, memory));
 
     try tmp.dir.createDirPath(io, "lish/config.lish");
-    switch (try loadConfig(io, environ, &config, memory)) {
+    switch (try loadConfig(io, environ, try sharedForTest(memory), &config, memory)) {
         .unreadable => |unreadable| try testing.expectEqual(error.IsDir, unreadable.reason),
         .absent, .ran => return error.TestUnexpectedResult,
     }
 
     try tmp.dir.deleteDir(io, "lish/config.lish");
     try tmp.dir.writeFile(io, .{ .sub_path = "lish/config.lish", .data = "indent-width 2" });
-    switch (try loadConfig(io, environ, &config, memory)) {
+    switch (try loadConfig(io, environ, try sharedForTest(memory), &config, memory)) {
         .ran => |ran| {
             try expectApplied(ran.result);
             try testing.expectEqualStrings("indent-width 2", ran.text);
