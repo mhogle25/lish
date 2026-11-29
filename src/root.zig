@@ -1,6 +1,7 @@
 pub const value = @import("value.zig");
 pub const token = @import("token.zig");
 pub const scanner_corpus = @import("scanner_corpus.zig");
+pub const fail_once = @import("fail_once.zig");
 
 pub const Value = value.Value;
 pub const LishType = value.LishType;
@@ -95,6 +96,7 @@ test {
     _ = introspect;
     _ = boundary;
     _ = scanner_corpus;
+    _ = fail_once;
     _ = macro_parser;
     _ = cache;
     _ = process;

@@ -87,10 +87,11 @@ pub const MacroModuleWithComments = struct {
 };
 
 pub fn parseMacroModuleWithComments(allocator: Allocator, source: []const u8) Allocator.Error!MacroModuleWithComments {
-    var comments: std.ArrayList(CommentSpan) = .empty;
-    var parser = MacroParser.init(allocator, source, .{ .list = &comments, .allocator = allocator });
+    var sink = CommentSink.init(allocator);
+    var parser = MacroParser.init(allocator, source, &sink);
     const module = try parser.parse();
-    return .{ .module = module, .comments = comments.items };
+    if (sink.out_of_memory) return error.OutOfMemory;
+    return .{ .module = module, .comments = sink.spans.items };
 }
 
 const MacroParser = struct {
@@ -107,7 +108,7 @@ const MacroParser = struct {
 
     /// Comment sink shared with the lexer (and sub-parsers). When set, each
     /// macro's leading comment run becomes its `description`.
-    comment_sink: ?CommentSink = null,
+    comment_sink: ?*CommentSink = null,
 
     /// Byte offset where the current macro's header starts (its name token),
     /// used to find its docstring.
@@ -124,7 +125,7 @@ const MacroParser = struct {
         .column = 0,
     };
 
-    fn init(allocator: Allocator, source: []const u8, comment_sink: ?CommentSink) MacroParser {
+    fn init(allocator: Allocator, source: []const u8, comment_sink: ?*CommentSink) MacroParser {
         var lexer = Lexer{ .source = source, .comment_sink = comment_sink, .mode = .header };
         const first_token = lexer.nextToken();
 
@@ -291,7 +292,7 @@ const MacroParser = struct {
 
     fn docstringBefore(self: *MacroParser, header_start: u32) []const u8 {
         const sink = self.comment_sink orelse return "";
-        const items = sink.list.items;
+        const items = sink.spans.items;
         const source = self.lexer.source;
 
         var run_end = items.len;
@@ -793,4 +794,20 @@ test "docstring: each macro gets its own (second enters via body-stop path)" {
     try std.testing.expectEqual(@as(usize, 2), result.module.macros.len);
     try std.testing.expectEqualStrings("## first", result.module.macros[0].macro.description);
     try std.testing.expectEqualStrings("## second", result.module.macros[1].macro.description);
+}
+
+test "parseMacroModuleWithComments never drops a comment: it keeps all of them or fails with OutOfMemory" {
+    const source = "## doubles a number\ndouble x | * :x 2 ; ## trailing\n";
+    var fail_index: usize = 0;
+    while (true) : (fail_index += 1) {
+        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        defer arena.deinit();
+        var fail_once = @import("fail_once.zig").FailOnceAllocator.init(arena.allocator(), fail_index);
+        const result = parseMacroModuleWithComments(fail_once.allocator(), source) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        try std.testing.expectEqual(@as(usize, 2), result.comments.len);
+        if (!fail_once.failed) break;
+    }
 }

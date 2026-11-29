@@ -66,10 +66,11 @@ pub const ParseWithComments = struct {
 };
 
 pub fn parseWithComments(allocator: Allocator, source: []const u8) Allocator.Error!ParseWithComments {
-    var comments: std.ArrayList(tok.CommentSpan) = .empty;
+    var sink = lex_mod.CommentSink.init(allocator);
     var expression_parser = Parser.init(allocator, &.{});
-    const root = try expression_parser.getWithComments(source, .{ .list = &comments, .allocator = allocator });
-    return .{ .root = root, .comments = comments.items };
+    const root = try expression_parser.getWithComments(source, &sink);
+    if (sink.out_of_memory) return error.OutOfMemory;
+    return .{ .root = root, .comments = sink.spans.items };
 }
 
 pub fn parseFromLexer(allocator: Allocator, lexer: *Lexer, eof_at: []const TokenType) Allocator.Error!ParserResult {
@@ -112,7 +113,7 @@ pub const Parser = struct {
         return (try self.topLevelExpression(1)) orelse self.noExpressionErr(source);
     }
 
-    pub fn getWithComments(self: *Parser, source: []const u8, sink: lex_mod.CommentSink) Allocator.Error!*AstNode {
+    pub fn getWithComments(self: *Parser, source: []const u8, sink: *lex_mod.CommentSink) Allocator.Error!*AstNode {
         self.lexer = .{ .source = source, .comment_sink = sink };
         self.token = self.lexer.nextToken();
         return (try self.topLevelExpression(1)) orelse self.noExpressionErr(source);
@@ -839,4 +840,20 @@ test "quote field distinguishes a string literal from a bare identifier" {
     const str_node = str_root.body.expression.id;
     try std.testing.expectEqualStrings("foo", str_node.body.value_literal.string);
     try std.testing.expectEqual(@as(?u8, '"'), str_node.quote);
+}
+
+test "parseWithComments never drops a comment: it keeps all of them or fails with OutOfMemory" {
+    const source = "## first\n+ 1 2 ## second\n";
+    var fail_index: usize = 0;
+    while (true) : (fail_index += 1) {
+        var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+        defer arena.deinit();
+        var fail_once = @import("fail_once.zig").FailOnceAllocator.init(arena.allocator(), fail_index);
+        const result = parseWithComments(fail_once.allocator(), source) catch |err| {
+            try std.testing.expectEqual(error.OutOfMemory, err);
+            continue;
+        };
+        try std.testing.expectEqual(@as(usize, 2), result.comments.len);
+        if (!fail_once.failed) break;
+    }
 }

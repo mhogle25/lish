@@ -6,17 +6,21 @@ const Token = tok.Token;
 const TokenType = tok.TokenType;
 const CommentSpan = tok.CommentSpan;
 
-/// Optional collaborator that gathers comment spans the lexer would otherwise
-/// discard. Tooling (the LSP) attaches one before lexing; the executable path
-/// leaves it null and pays nothing. `record` is infallible by design: the
-/// lexer's `nextToken` cannot return an error, so a comment dropped under memory
-/// pressure simply goes un-highlighted rather than failing the parse.
+/// Gathers comment spans for tooling. `nextToken` can't return an error, so a span that can't be
+/// stored sets `out_of_memory`, and the parse that owns the sink then returns `OutOfMemory`.
 pub const CommentSink = struct {
-    list: *std.ArrayList(CommentSpan),
+    spans: std.ArrayList(CommentSpan),
     allocator: Allocator,
+    out_of_memory: bool,
 
-    fn record(self: CommentSink, start: u32, end: u32) void {
-        self.list.append(self.allocator, .{ .start = start, .end = end }) catch {};
+    pub fn init(allocator: Allocator) CommentSink {
+        return .{ .spans = .empty, .allocator = allocator, .out_of_memory = false };
+    }
+
+    fn record(self: *CommentSink, start: u32, end: u32) void {
+        self.spans.append(self.allocator, .{ .start = start, .end = end }) catch |err| switch (err) {
+            error.OutOfMemory => self.out_of_memory = true,
+        };
     }
 };
 
@@ -59,7 +63,7 @@ pub const Lexer = struct {
     /// When set, `## comment` spans are recorded here instead of being silently
     /// skipped. Null by default, so non-tooling callers are unaffected. Attach
     /// it before the first `nextToken` to catch leading comments.
-    comment_sink: ?CommentSink = null,
+    comment_sink: ?*CommentSink = null,
 
     pub const State = struct {
         idx: usize,
@@ -599,10 +603,10 @@ test "lex comment: single # in term is valid identifier" {
 }
 
 fn collectComments(source: []const u8, allocator: Allocator) ![]CommentSpan {
-    var list: std.ArrayList(CommentSpan) = .empty;
-    var lex = Lexer{ .source = source, .comment_sink = .{ .list = &list, .allocator = allocator } };
+    var sink = CommentSink.init(allocator);
+    var lex = Lexer{ .source = source, .comment_sink = &sink };
     while (lex.nextToken().type != .eof) {}
-    return list.items;
+    return sink.spans.items;
 }
 
 test "comment sink records inline and to-EOL spans" {
