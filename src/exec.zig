@@ -309,9 +309,15 @@ pub const Arg = struct {
         return try self.get() orelse return failValueMissing(self.env, op);
     }
 
+    /// For names and keys: the text must fit in `buf`. Text to show or work on uses `resolveText`.
     pub fn resolveString(self: Arg, op: []const u8, buf: []u8) ExecError![]const u8 {
         const result = try self.resolve(op);
         return result.getS(buf) catch return failTooLong(self.env, op, result, buf.len);
+    }
+
+    /// Any value as text: a number in `buffer` when it fits, else allocated; a list allocated, bounded by `max_string_length`.
+    pub fn resolveText(self: Arg, op: []const u8, buffer: []u8) ExecError![]const u8 {
+        return textOf(self.env, op, try self.resolve(op), buffer);
     }
 
     pub fn resolveInt(self: Arg, op: []const u8) ExecError!i64 {
@@ -349,6 +355,28 @@ fn failValueMissing(env: *Env, op: []const u8) error{RuntimeError} {
 fn failWrongType(env: *Env, op: []const u8, wanted: []const u8, got: Value) error{RuntimeError} {
     @branchHint(.cold);
     return env.failFmt(.type_mismatch, "'{s}' expects {s}, got {s}", .{ op, wanted, got.typeName() });
+}
+
+/// Room for the text of almost any number; a longer one (a huge float) is allocated instead.
+pub const NUMBER_TEXT_BYTES = 64;
+
+/// A value as text: a number in `buffer` when it fits, else allocated; a list allocated, bounded by `max_string_length`.
+pub fn textOf(env: *Env, op: []const u8, value: Value, buffer: []u8) ExecError![]const u8 {
+    return switch (value) {
+        .string => |text| text,
+        .int => |int| try numberText(env, buffer, int),
+        .float => |float| try numberText(env, buffer, float),
+        .list => value.sourceText(env.allocator, env.bounds.max_string_length) catch |err| switch (err) {
+            error.OutOfMemory => error.OutOfMemory,
+            error.StringTooLarge => env.failFmt(.string_too_large, "'{s}': list text longer than max_string_length ({?d})", .{ op, env.bounds.max_string_length }),
+        },
+    };
+}
+
+fn numberText(env: *Env, buffer: []u8, number: anytype) Allocator.Error![]const u8 {
+    return std.fmt.bufPrint(buffer, "{d}", .{number}) catch |err| switch (err) {
+        error.NoSpaceLeft => env.allocator.print("{d}", .{number}),
+    };
 }
 
 fn failTooLong(env: *Env, op: []const u8, got: Value, buffer_length: usize) error{RuntimeError} {

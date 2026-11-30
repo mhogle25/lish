@@ -8,16 +8,6 @@ const Args = exec.Args;
 const Env = exec.Env;
 const ExecError = exec.ExecError;
 
-pub fn getString(env: *Env, op_name: []const u8, value: Value, buf: []u8) ExecError![]const u8 {
-    if (value == .list) {
-        return value.sourceText(env.allocator, env.bounds.max_string_length) catch |err| switch (err) {
-            error.OutOfMemory => error.OutOfMemory,
-            error.StringTooLarge => env.failFmt(.string_too_large, "'{s}': list text longer than max_string_length ({?d})", .{ op_name, env.bounds.max_string_length }),
-        };
-    }
-    return value.getS(buf) catch env.failFmt(.out_of_space, "'{s}': a {s} does not fit in the {d}-byte string buffer", .{ op_name, value.typeName(), buf.len });
-}
-
 pub fn checkListLength(env: *Env, n: usize) ExecError!void {
     if (env.bounds.max_list_length) |limit| {
         if (n > limit) {

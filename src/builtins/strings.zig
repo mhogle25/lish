@@ -109,11 +109,11 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 fn concatOp(args: Args) ExecError!?Value {
     try args.expectMinCount(CONCAT_ID, 2);
     var result = std.ArrayList(u8).empty;
+    var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
     for (0..args.count()) |i| {
         const maybe_value = try args.at(i).get();
         if (maybe_value) |value| {
-            var buf: [256]u8 = undefined;
-            const str = try helpers.getString(args.env, "concat", value, &buf);
+            const str = try exec.textOf(args.env, CONCAT_ID, value, &number_text);
             try helpers.checkStringLength(args.env, result.items.len + str.len);
             try result.appendSlice(args.env.allocator, str);
         }
@@ -123,20 +123,19 @@ fn concatOp(args: Args) ExecError!?Value {
 
 fn joinOp(args: Args) ExecError!?Value {
     try args.expectMinCount(JOIN_ID, 3);
-    var sep_buf: [256]u8 = undefined;
-    const separator = try args.at(0).resolveString(JOIN_ID, &sep_buf);
-    const separator_owned = try args.env.allocator.dupe(u8, separator);
+    var separator_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+    const separator = try args.at(0).resolveText(JOIN_ID, &separator_text);
+    var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
 
     var result = std.ArrayList(u8).empty;
     for (1..args.count()) |i| {
         if (i > 1) {
-            try helpers.checkStringLength(args.env, result.items.len + separator_owned.len);
-            try result.appendSlice(args.env.allocator, separator_owned);
+            try helpers.checkStringLength(args.env, result.items.len + separator.len);
+            try result.appendSlice(args.env.allocator, separator);
         }
         const maybe_value = try args.at(i).get();
         if (maybe_value) |value| {
-            var buf: [256]u8 = undefined;
-            const str = try helpers.getString(args.env, "join", value, &buf);
+            const str = try exec.textOf(args.env, JOIN_ID, value, &number_text);
 
             try helpers.checkStringLength(args.env, result.items.len + str.len);
             try result.appendSlice(args.env.allocator, str);
@@ -147,8 +146,8 @@ fn joinOp(args: Args) ExecError!?Value {
 
 fn splitOp(args: Args) ExecError!?Value {
     try args.expectCount(SPLIT_ID, 2);
-    var sep_buf: [256]u8 = undefined;
-    const separator = try args.at(0).resolveString(SPLIT_ID, &sep_buf);
+    var separator_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+    const separator = try args.at(0).resolveText(SPLIT_ID, &separator_text);
     const target = try args.at(1).resolve(SPLIT_ID);
     const string = target.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ SPLIT_ID ++ "' expects a string as second argument, got {s}", .{target.typeName()});
 
@@ -287,8 +286,8 @@ fn formatOp(args: Args) ExecError!?Value {
         if (arg_index < args.count()) {
             const arg_val = try args.at(arg_index).get();
             if (arg_val) |value| {
-                var buf: [256]u8 = undefined;
-                const str = try helpers.getString(args.env, "format", value, &buf);
+                var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+                const str = try exec.textOf(args.env, FORMAT_ID, value, &number_text);
 
                 try helpers.checkStringLength(args.env, result.items.len + str.len);
                 try result.appendSlice(alloc, str);
@@ -304,11 +303,11 @@ fn formatOp(args: Args) ExecError!?Value {
 
 fn prefixOp(args: Args) ExecError!?Value {
     try args.expectCount(PREFIX_ID, 2);
-    var pattern_buf: [256]u8 = undefined;
-    const pattern = try args.at(0).resolveString(PREFIX_ID, &pattern_buf);
+    var pattern_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+    const pattern = try args.at(0).resolveText(PREFIX_ID, &pattern_text);
     const pattern_len = pattern.len;
-    var target_buf: [256]u8 = undefined;
-    const target = try args.at(1).resolveString(PREFIX_ID, &target_buf);
+    var target_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+    const target = try args.at(1).resolveText(PREFIX_ID, &target_text);
     if (!std.mem.startsWith(u8, target, pattern)) return null;
     const remainder = try args.env.allocator.dupe(u8, target[pattern_len..]);
     return .{ .string = remainder };
@@ -316,11 +315,11 @@ fn prefixOp(args: Args) ExecError!?Value {
 
 fn suffixOp(args: Args) ExecError!?Value {
     try args.expectCount(SUFFIX_ID, 2);
-    var pattern_buf: [256]u8 = undefined;
-    const pattern = try args.at(0).resolveString(SUFFIX_ID, &pattern_buf);
+    var pattern_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+    const pattern = try args.at(0).resolveText(SUFFIX_ID, &pattern_text);
     const pattern_len = pattern.len;
-    var target_buf: [256]u8 = undefined;
-    const target = try args.at(1).resolveString(SUFFIX_ID, &target_buf);
+    var target_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+    const target = try args.at(1).resolveText(SUFFIX_ID, &target_text);
     if (!std.mem.endsWith(u8, target, pattern)) return null;
     const remainder = try args.env.allocator.dupe(u8, target[0 .. target.len - pattern_len]);
     return .{ .string = remainder };
@@ -332,8 +331,8 @@ fn inOp(args: Args) ExecError!?Value {
     const haystack = try args.at(1).resolve(IN_ID);
     return switch (haystack) {
         .string => |haystack_str| {
-            var needle_buf: [256]u8 = undefined;
-            const needle_str = try helpers.getString(args.env, "in", needle, &needle_buf);
+            var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+            const needle_str = try exec.textOf(args.env, IN_ID, needle, &number_text);
 
             if (std.mem.find(u8, haystack_str, needle_str) != null) return needle;
             return null;
@@ -354,8 +353,8 @@ fn findOp(args: Args) ExecError!?Value {
     const haystack = try args.at(1).resolve(FIND_ID);
     return switch (haystack) {
         .string => |haystack_str| {
-            var needle_buf: [256]u8 = undefined;
-            const needle_str = try helpers.getString(args.env, "find", needle, &needle_buf);
+            var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+            const needle_str = try exec.textOf(args.env, FIND_ID, needle, &number_text);
             const index = std.mem.find(u8, haystack_str, needle_str) orelse return null;
             return .{ .int = @intCast(index) };
         },
@@ -709,4 +708,43 @@ test "find: first index when duplicates" {
     defer arena.deinit();
     const result = try testing.evalWithBuiltins(arena.allocator(), "find 5 [1 5 5 5]");
     try std.testing.expectEqual(@as(i64, 1), result.?.int);
+}
+
+test "text arguments longer than 256 bytes: separators, prefix and suffix, panic" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    // A list's text is built in place, so a list past 256 characters is what a fixed buffer couldn't hold.
+    const long = "(fillby 200 7)";
+
+    const joined = try testing.evalWithBuiltins(memory, "join " ++ long ++ " \"x\" \"y\"");
+    try std.testing.expect(joined.?.string.len > 400);
+
+    const parts = try testing.evalWithBuiltins(memory, "split " ++ long ++ " (concat \"x\" " ++ long ++ " \"y\")");
+    try std.testing.expectEqual(@as(usize, 2), parts.?.list.len);
+
+    const rest = try testing.evalWithBuiltins(memory, "prefix " ++ long ++ " (concat " ++ long ++ " \"z\")");
+    try std.testing.expectEqualStrings("z", rest.?.string);
+
+    const front = try testing.evalWithBuiltins(memory, "suffix " ++ long ++ " (concat \"z\" " ++ long ++ ")");
+    try std.testing.expectEqualStrings("z", front.?.string);
+
+    var session = try @import("../session.zig").Session.init(std.testing.allocator, .{
+        .io = std.Io.failing,
+        .registry = .{ .build = &.{&@import("../builtins.zig").registerAll} },
+    });
+    defer session.deinit();
+    const panicked = try session.execute("panic " ++ long);
+    try std.testing.expect(panicked.runtime_err.message.len > 400);
+}
+
+test "a list's text is bounded by max_string_length" {
+    var session = try @import("../session.zig").Session.init(std.testing.allocator, .{
+        .io = std.Io.failing,
+        .registry = .{ .build = &.{&@import("../builtins.zig").registerAll} },
+        .bounds = .{ .max_string_length = 10 },
+    });
+    defer session.deinit();
+    const result = try session.execute("concat (fillby 20 7) \"\"");
+    try std.testing.expectEqualStrings("'concat': list text longer than max_string_length (10)", result.runtime_err.message);
 }

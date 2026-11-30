@@ -93,8 +93,8 @@ fn matchOp(args: Args) ExecError!?Value {
 
 fn panicOp(args: Args) ExecError!?Value {
     if (args.count() != 1) return args.env.fail(.arity_mismatch, "'" ++ PANIC_ID ++ "' expects 1 argument");
-    var msg_buf: [512]u8 = undefined;
-    const message = try args.at(0).resolveString(PANIC_ID, &msg_buf);
+    var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+    const message = try args.at(0).resolveText(PANIC_ID, &number_text);
     return args.env.failFmt(.user, "{s}", .{message});
 }
 

@@ -85,10 +85,9 @@ fn stringOp(args: Args) ExecError!?Value {
     return switch (value) {
         .string => value,
         .int, .float, .list => {
-            var buf: [256]u8 = undefined;
-            const str = try helpers.getString(args.env, "string", value, &buf);
-            const owned = try args.env.allocator.dupe(u8, str);
-            return .{ .string = owned };
+            var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
+            const text = try exec.textOf(args.env, STRING_ID, value, &number_text);
+            return .{ .string = try args.env.allocator.dupe(u8, text) };
         },
     };
 }

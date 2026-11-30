@@ -223,8 +223,8 @@ fn historySizeOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?v
 }
 
 fn promptOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    var buf: [256]u8 = undefined;
-    const text = try (try args.single(op_prompt)).resolveString(op_prompt, &buf);
+    var number_text: [exec_mod.NUMBER_TEXT_BYTES]u8 = undefined;
+    const text = try (try args.single(op_prompt)).resolveText(op_prompt, &number_text);
     const owned = config.allocator.dupe(u8, text) catch return error.OutOfMemory;
     if (config.prompt) |old| config.allocator.free(old);
     config.prompt = owned;
