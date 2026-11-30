@@ -288,7 +288,7 @@ fn runLish(
     const stderr = &output.stderr.interface;
     const allocator = init.gpa;
     const io = init.io;
-    const error_color = useColor(init, std.Io.File.stderr());
+    const error_color = lish.diagnostics.useColor(init.io, init.minimal.environ, std.Io.File.stderr());
 
     var shared = lish.Registry.init(allocator);
     defer shared.deinit(allocator);
@@ -336,7 +336,7 @@ fn runLish(
 
             const status = try repl_mod.runRepl(&session, &editor, &output.stdout, stderr, .{
                 .errors = error_color,
-                .results = useColor(init, std.Io.File.stdout()),
+                .results = lish.diagnostics.useColor(init.io, init.minimal.environ, std.Io.File.stdout()),
             });
             return @backingInt(status);
         },
@@ -368,13 +368,6 @@ fn loadMacros(session: *lish.Session, allocator: Allocator, stderr: *std.Io.Writ
 
 fn outputWriter(file: std.Io.File, io: std.Io, buffer: []u8) std.Io.File.Writer {
     return file.writerStreaming(io, buffer);
-}
-
-fn useColor(init: std.process.Init, file: std.Io.File) bool {
-    if (init.minimal.environ.getPosix("NO_COLOR")) |value| {
-        if (value.len > 0) return false;
-    }
-    return file.isTty(init.io) catch false;
 }
 
 fn fileProblem(err: anyerror) []const u8 {

@@ -48,6 +48,15 @@ pub fn locate(source: []const u8, offset: usize) Location {
     };
 }
 
+/// Color for a terminal, unless `NO_COLOR` is set (https://no-color.org). A file whose kind can't be
+/// told is written plain.
+pub fn useColor(io: std.Io, environ: std.process.Environ, file: std.Io.File) bool {
+    if (environ.getPosix("NO_COLOR")) |value| {
+        if (value.len > 0) return false;
+    }
+    return file.isTty(io) catch false;
+}
+
 pub fn writeReport(writer: *std.Io.Writer, report: Report, color: bool) std.Io.Writer.Error!void {
     const location = if (report.span) |span| locateFrom(report.source, span.start, report.first_line) else null;
 
