@@ -29,28 +29,23 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 }
 
 fn sayOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(SAY_ID, 1);
-    const writer = args.env.stdout orelse return null;
-    for (0..args.count()) |i| {
-        var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
-        const str = try args.at(i).resolveText(SAY_ID, &number_text);
-        writer.writeAll(str) catch return args.env.fail(.internal, "Failed to write to stdout");
-    }
-    writer.writeByte('\n') catch return args.env.fail(.internal, "Failed to write to stdout");
-    writer.flush() catch return args.env.fail(.internal, "Failed to write to stdout");
-    return null;
+    return writeLine(args, SAY_ID, args.env.stdout, "stdout");
 }
 
 fn errorOp(args: Args) ExecError!?Value {
-    try args.expectMinCount(ERROR_ID, 1);
-    const writer = args.env.stderr orelse return null;
+    return writeLine(args, ERROR_ID, args.env.stderr, "stderr");
+}
+
+fn writeLine(args: Args, comptime op: []const u8, stream: ?*std.Io.Writer, comptime stream_name: []const u8) ExecError!?Value {
+    try args.expectMinCount(op, 1);
+    const writer = stream orelse return null;
     for (0..args.count()) |i| {
         var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
-        const str = try args.at(i).resolveText(ERROR_ID, &number_text);
-        writer.writeAll(str) catch return args.env.fail(.internal, "Failed to write to stderr");
+        const text = try args.at(i).resolveText(op, &number_text);
+        writer.writeAll(text) catch return args.env.fail(.internal, "Failed to write to " ++ stream_name);
     }
-    writer.writeByte('\n') catch return args.env.fail(.internal, "Failed to write to stderr");
-    writer.flush() catch return args.env.fail(.internal, "Failed to write to stderr");
+    writer.writeByte('\n') catch return args.env.fail(.internal, "Failed to write to " ++ stream_name);
+    writer.flush() catch return args.env.fail(.internal, "Failed to write to " ++ stream_name);
     return null;
 }
 

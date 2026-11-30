@@ -221,24 +221,19 @@ fn trimOp(args: Args) ExecError!?Value {
 }
 
 fn upperOp(args: Args) ExecError!?Value {
-    try args.expectCount(UPPER_ID, 1);
-    const value = try args.at(0).resolve(UPPER_ID);
-    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ UPPER_ID ++ "' expects a string, got {s}", .{value.typeName()});
-    const result = try args.env.allocator.dupe(u8, string);
-    for (result) |*char| {
-        char.* = std.ascii.toUpper(char.*);
-    }
-    return .{ .string = result };
+    return convertCase(args, UPPER_ID, std.ascii.toUpper);
 }
 
 fn lowerOp(args: Args) ExecError!?Value {
-    try args.expectCount(LOWER_ID, 1);
-    const value = try args.at(0).resolve(LOWER_ID);
-    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ LOWER_ID ++ "' expects a string, got {s}", .{value.typeName()});
+    return convertCase(args, LOWER_ID, std.ascii.toLower);
+}
+
+fn convertCase(args: Args, comptime op: []const u8, comptime convert: fn (u8) u8) ExecError!?Value {
+    try args.expectCount(op, 1);
+    const value = try args.at(0).resolve(op);
+    const string = value.asString() orelse return args.env.failFmt(.type_mismatch, "'" ++ op ++ "' expects a string, got {s}", .{value.typeName()});
     const result = try args.env.allocator.dupe(u8, string);
-    for (result) |*char| {
-        char.* = std.ascii.toLower(char.*);
-    }
+    for (result) |*character| character.* = convert(character.*);
     return .{ .string = result };
 }
 

@@ -139,34 +139,36 @@ fn absOp(args: Args) ExecError!?Value {
     };
 }
 
-fn floorOp(args: Args) ExecError!?Value {
-    try args.expectCount(FLOOR_ID, 1);
-    const value = try args.at(0).resolve(FLOOR_ID);
+const Rounding = enum { floor, ceil, round };
+
+fn roundedOp(args: Args, comptime op: []const u8, comptime rounding: Rounding) ExecError!?Value {
+    try args.expectCount(op, 1);
+    const value = try args.at(0).resolve(op);
     return switch (value) {
         .int => value,
-        .float => |float_val| .{ .int = val.floatToInt(@floor(float_val)) },
-        else => args.env.failFmt(.type_mismatch, "'" ++ FLOOR_ID ++ "' expects a number, got {s}", .{value.typeName()}),
+        .float => |float| .{ .int = val.floatToInt(rounded(float, rounding)) },
+        else => args.env.failFmt(.type_mismatch, "'" ++ op ++ "' expects a number, got {s}", .{value.typeName()}),
     };
+}
+
+fn rounded(float: f64, comptime rounding: Rounding) f64 {
+    return switch (rounding) {
+        .floor => @floor(float),
+        .ceil => @ceil(float),
+        .round => @round(float),
+    };
+}
+
+fn floorOp(args: Args) ExecError!?Value {
+    return roundedOp(args, FLOOR_ID, .floor);
 }
 
 fn ceilOp(args: Args) ExecError!?Value {
-    try args.expectCount(CEIL_ID, 1);
-    const value = try args.at(0).resolve(CEIL_ID);
-    return switch (value) {
-        .int => value,
-        .float => |float_val| .{ .int = val.floatToInt(@ceil(float_val)) },
-        else => args.env.failFmt(.type_mismatch, "'" ++ CEIL_ID ++ "' expects a number, got {s}", .{value.typeName()}),
-    };
+    return roundedOp(args, CEIL_ID, .ceil);
 }
 
 fn roundOp(args: Args) ExecError!?Value {
-    try args.expectCount(ROUND_ID, 1);
-    const value = try args.at(0).resolve(ROUND_ID);
-    return switch (value) {
-        .int => value,
-        .float => |float_val| .{ .int = val.floatToInt(@round(float_val)) },
-        else => args.env.failFmt(.type_mismatch, "'" ++ ROUND_ID ++ "' expects a number, got {s}", .{value.typeName()}),
-    };
+    return roundedOp(args, ROUND_ID, .round);
 }
 
 fn evenOp(args: Args) ExecError!?Value {

@@ -85,44 +85,30 @@ pub const ReplConfig = struct {
     }
 };
 
-fn autopairInsertOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn setToggle(setting: *bool, args: exec_mod.Args, comptime op: []const u8) exec_mod.ExecError!?value_mod.Value {
     switch (args.count()) {
-        0 => config.autopair_insert = true,
-        1 => config.autopair_insert = (try args.at(0).get()) != null,
-        else => return args.env.fail(.arity_mismatch, op_autopair_insert ++ " takes 0 or 1 argument"),
+        0 => setting.* = true,
+        1 => setting.* = (try args.at(0).get()) != null,
+        else => return args.env.fail(.arity_mismatch, op ++ " takes 0 or 1 argument"),
     }
 
     return null;
+}
+
+fn autopairInsertOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+    return setToggle(&config.autopair_insert, args, op_autopair_insert);
 }
 
 fn autopairDeleteOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    switch (args.count()) {
-        0 => config.autopair_delete = true,
-        1 => config.autopair_delete = (try args.at(0).get()) != null,
-        else => return args.env.fail(.arity_mismatch, op_autopair_delete ++ " takes 0 or 1 argument"),
-    }
-
-    return null;
+    return setToggle(&config.autopair_delete, args, op_autopair_delete);
 }
 
 fn bracketExpandOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    switch (args.count()) {
-        0 => config.bracket_expand = true,
-        1 => config.bracket_expand = (try args.at(0).get()) != null,
-        else => return args.env.fail(.arity_mismatch, op_bracket_expand ++ " takes 0 or 1 argument"),
-    }
-
-    return null;
+    return setToggle(&config.bracket_expand, args, op_bracket_expand);
 }
 
 fn highlightOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    switch (args.count()) {
-        0 => config.highlight = true,
-        1 => config.highlight = (try args.at(0).get()) != null,
-        else => return args.env.fail(.arity_mismatch, op_highlight ++ " takes 0 or 1 argument"),
-    }
-
-    return null;
+    return setToggle(&config.highlight, args, op_highlight);
 }
 
 fn maxCallDepthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
@@ -135,70 +121,39 @@ fn maxCallDepthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?
     return null;
 }
 
-fn fuelOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const value = try (try args.single(op_fuel)).get() orelse {
-        config.bounds.fuel = null;
+fn setLimit(limit: *?usize, args: exec_mod.Args, comptime op: []const u8) exec_mod.ExecError!?value_mod.Value {
+    const value = try (try args.single(op)).get() orelse {
+        limit.* = null;
         return null;
     };
 
-    const n = value.getI() catch return args.env.failFmt(.type_mismatch, "{s} expects an integer or $off, got {s}", .{ op_fuel, value.typeName() });
-
-    if (n < 1) return args.env.fail(.invalid_argument, op_fuel ++ " must be a positive integer");
-
-    config.bounds.fuel = @intCast(n);
+    const number = value.getI() catch return args.env.failFmt(.type_mismatch, "{s} expects an integer or $off, got {s}", .{ op, value.typeName() });
+    if (number < 1) return args.env.fail(.invalid_argument, op ++ " must be a positive integer");
+    limit.* = @intCast(number);
 
     return null;
+}
+
+fn fuelOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+    return setLimit(&config.bounds.fuel, args, op_fuel);
 }
 
 fn maxListLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const value = try (try args.single(op_max_list_length)).get() orelse {
-        config.bounds.max_list_length = null;
-        return null;
-    };
-
-    const n = value.getI() catch return args.env.failFmt(.type_mismatch, "{s} expects an integer or $off, got {s}", .{ op_max_list_length, value.typeName() });
-
-    if (n < 1) return args.env.fail(.invalid_argument, op_max_list_length ++ " must be a positive integer");
-
-    config.bounds.max_list_length = @intCast(n);
-
-    return null;
+    return setLimit(&config.bounds.max_list_length, args, op_max_list_length);
 }
 
 fn maxStringLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const value = try (try args.single(op_max_string_length)).get() orelse {
-        config.bounds.max_string_length = null;
-        return null;
-    };
-
-    const n = value.getI() catch return args.env.failFmt(.type_mismatch, "{s} expects an integer or $off, got {s}", .{ op_max_string_length, value.typeName() });
-
-    if (n < 1) return args.env.fail(.invalid_argument, op_max_string_length ++ " must be a positive integer");
-
-    config.bounds.max_string_length = @intCast(n);
-
-    return null;
+    return setLimit(&config.bounds.max_string_length, args, op_max_string_length);
 }
 
 fn maxEvalBytesOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const value = try (try args.single(op_max_eval_bytes)).get() orelse {
-        config.bounds.max_eval_bytes = null;
-        return null;
-    };
-
-    const n = value.getI() catch return args.env.failFmt(.type_mismatch, "{s} expects an integer or $off, got {s}", .{ op_max_eval_bytes, value.typeName() });
-
-    if (n < 1) return args.env.fail(.invalid_argument, op_max_eval_bytes ++ " must be a positive integer");
-
-    config.bounds.max_eval_bytes = @intCast(n);
-
-    return null;
+    return setLimit(&config.bounds.max_eval_bytes, args, op_max_eval_bytes);
 }
 
 fn macrosOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
     var path_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
     const path = try (try args.single(MACROS_ID)).resolveString(MACROS_ID, &path_buf);
-    const owned = config.allocator.dupe(u8, path) catch return error.OutOfMemory;
+    const owned = try config.allocator.dupe(u8, path);
 
     config.macro_dirs.append(config.allocator, owned) catch {
         config.allocator.free(owned);
@@ -225,7 +180,7 @@ fn historySizeOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?v
 fn promptOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
     var number_text: [exec_mod.NUMBER_TEXT_BYTES]u8 = undefined;
     const text = try (try args.single(op_prompt)).resolveText(op_prompt, &number_text);
-    const owned = config.allocator.dupe(u8, text) catch return error.OutOfMemory;
+    const owned = try config.allocator.dupe(u8, text);
     if (config.prompt) |old| config.allocator.free(old);
     config.prompt = owned;
     return null;
@@ -641,6 +596,26 @@ test "applyConfig turns a setting back on with $on" {
 
     try expectApplied(try applyConfig(try sharedForTest(arena.allocator()), &config, "proc (bracket-expand $off) (bracket-expand $on)", arena.allocator()));
     try testing.expect(config.bracket_expand);
+}
+
+test "applyConfig turns a setting on with no argument" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var config = ReplConfig.init(arena.allocator());
+
+    try expectApplied(try applyConfig(try sharedForTest(arena.allocator()), &config, "proc (highlight $off) (highlight)", arena.allocator()));
+    try testing.expect(config.highlight);
+}
+
+test "applyConfig rejects a zero limit" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var config = ReplConfig.init(arena.allocator());
+
+    switch (try applyConfig(try sharedForTest(arena.allocator()), &config, "proc (fuel 0)", arena.allocator())) {
+        .runtime_err => |problem| try testing.expectEqualStrings("fuel must be a positive integer", problem.message),
+        .ok, .validation_err => return error.TestUnexpectedResult,
+    }
 }
 
 test "applyConfig applies the docs/repl.md example" {
