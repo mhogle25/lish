@@ -245,17 +245,17 @@ fn reverseOp(args: Args) ExecError!?Value {
 
 fn rangeOp(args: Args) ExecError!?Value {
     const count = args.count();
-    if (count < 2 or count > 3) return args.env.fail(.arity_mismatch, "'" ++ RANGE_ID ++ "' expects 2 or 3 arguments");
+    if (count < 2 or count > 3) return args.env.failFmt(.arity_mismatch, "'" ++ RANGE_ID ++ "' expects 2 or 3 arguments, got {d}", .{count});
 
     const start_value = try args.at(0).resolve(RANGE_ID);
     const end_value = try args.at(1).resolve(RANGE_ID);
-    const start = start_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ RANGE_ID ++ "' expects integer arguments");
-    const end = end_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ RANGE_ID ++ "' expects integer arguments");
+    const start = start_value.asInt() orelse return args.env.failFmt(.type_mismatch, "'" ++ RANGE_ID ++ "' expects integers, got {s}", .{start_value.typeName()});
+    const end = end_value.asInt() orelse return args.env.failFmt(.type_mismatch, "'" ++ RANGE_ID ++ "' expects integers, got {s}", .{end_value.typeName()});
 
     var step: i64 = if (start <= end) 1 else -1;
     if (count == 3) {
         const step_value = try args.at(2).resolve(RANGE_ID);
-        step = step_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ RANGE_ID ++ "' expects an integer step");
+        step = step_value.asInt() orelse return args.env.failFmt(.type_mismatch, "'" ++ RANGE_ID ++ "' expects an integer step, got {s}", .{step_value.typeName()});
         if (step == 0) return args.env.fail(.arithmetic, "'" ++ RANGE_ID ++ "' step cannot be zero");
     }
 
@@ -277,17 +277,17 @@ fn rangeOp(args: Args) ExecError!?Value {
 
 fn untilOp(args: Args) ExecError!?Value {
     const count = args.count();
-    if (count < 2 or count > 3) return args.env.fail(.arity_mismatch, "'" ++ UNTIL_ID ++ "' expects 2 or 3 arguments");
+    if (count < 2 or count > 3) return args.env.failFmt(.arity_mismatch, "'" ++ UNTIL_ID ++ "' expects 2 or 3 arguments, got {d}", .{count});
 
     const start_value = try args.at(0).resolve(UNTIL_ID);
     const end_value = try args.at(1).resolve(UNTIL_ID);
-    const start = start_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ UNTIL_ID ++ "' expects integer arguments");
-    const end = end_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ UNTIL_ID ++ "' expects integer arguments");
+    const start = start_value.asInt() orelse return args.env.failFmt(.type_mismatch, "'" ++ UNTIL_ID ++ "' expects integers, got {s}", .{start_value.typeName()});
+    const end = end_value.asInt() orelse return args.env.failFmt(.type_mismatch, "'" ++ UNTIL_ID ++ "' expects integers, got {s}", .{end_value.typeName()});
 
     var step: i64 = if (start <= end) 1 else -1;
     if (count == 3) {
         const step_value = try args.at(2).resolve(UNTIL_ID);
-        step = step_value.getI() catch return args.env.fail(.type_mismatch, "'" ++ UNTIL_ID ++ "' expects an integer step");
+        step = step_value.asInt() orelse return args.env.failFmt(.type_mismatch, "'" ++ UNTIL_ID ++ "' expects an integer step, got {s}", .{step_value.typeName()});
         if (step == 0) return args.env.fail(.arithmetic, "'" ++ UNTIL_ID ++ "' step cannot be zero");
     }
 
@@ -1034,4 +1034,20 @@ test "slice: end before start errors" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     try std.testing.expectError(error.RuntimeError, testing.evalWithBuiltins(arena.allocator(), "slice 5 2 [1 2 3 4 5]"));
+}
+
+test "range and until say what they got" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    const cases = [_]struct { source: []const u8, message: []const u8 }{
+        .{ .source = "range 1", .message = "'range' expects 2 or 3 arguments, got 1" },
+        .{ .source = "range \"a\" 3", .message = "'range' expects integers, got string" },
+        .{ .source = "range 1 2.5", .message = "'range' expects integers, got float" },
+        .{ .source = "range 1 5 [2]", .message = "'range' expects an integer step, got list" },
+        .{ .source = "until 1 2 3 4", .message = "'until' expects 2 or 3 arguments, got 4" },
+        .{ .source = "until 0 [3]", .message = "'until' expects integers, got list" },
+        .{ .source = "until 0 9 1.5", .message = "'until' expects an integer step, got float" },
+    };
+    for (cases) |case| try std.testing.expectEqualStrings(case.message, try testing.runtimeErrorMessage(memory, case.source));
 }
