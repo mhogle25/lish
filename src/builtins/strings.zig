@@ -242,17 +242,31 @@ fn lowerOp(args: Args) ExecError!?Value {
     return .{ .string = result };
 }
 
+const ReplaceTexts = struct {
+    pattern: []const u8,
+    replacement: []const u8,
+    target: []const u8,
+};
+
+fn replaceTexts(pattern: Value, replacement: Value, target: Value) ?ReplaceTexts {
+    return .{
+        .pattern = pattern.asString() orelse return null,
+        .replacement = replacement.asString() orelse return null,
+        .target = target.asString() orelse return null,
+    };
+}
+
 fn replaceOp(args: Args) ExecError!?Value {
     try args.expectCount(REPLACE_ID, 3);
     const pattern_val = try args.at(0).resolve(REPLACE_ID);
     const replacement_val = try args.at(1).resolve(REPLACE_ID);
     const target_val = try args.at(2).resolve(REPLACE_ID);
-    if (pattern_val != .string or replacement_val != .string or target_val != .string)
+    const texts = replaceTexts(pattern_val, replacement_val, target_val) orelse
         return args.env.failFmt(.type_mismatch, "'" ++ REPLACE_ID ++ "' expects string arguments (pattern, replacement, target), got {s}, {s}, {s}", .{ pattern_val.typeName(), replacement_val.typeName(), target_val.typeName() });
 
-    const pattern = pattern_val.string;
-    const replacement = replacement_val.string;
-    const target = target_val.string;
+    const pattern = texts.pattern;
+    const replacement = texts.replacement;
+    const target = texts.target;
     const alloc = args.env.allocator;
 
     if (pattern.len == 0) return .{ .string = target };

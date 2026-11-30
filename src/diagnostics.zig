@@ -334,8 +334,8 @@ fn testMacro(id: []const u8, text: []const u8) Macro {
     return .{ .id = id, .id_position = .synthetic, .text = text, .parameters = &.{}, .body = undefined, .body_position = .synthetic };
 }
 
-fn spanOf(text: []const u8, piece: []const u8) Position {
-    const start: u32 = @intCast(std.mem.indexOf(u8, text, piece).?);
+fn spanOf(text: []const u8, piece: []const u8) error{TestPieceMissing}!Position {
+    const start: u32 = @intCast(std.mem.indexOf(u8, text, piece) orelse return error.TestPieceMissing);
     return .{ .start = start, .end = start + @as(u32, @intCast(piece.len)) };
 }
 
@@ -352,13 +352,13 @@ test "diagnostics: a runtime error shows your call, then each macro inward to wh
     const run_text = "list 1\n  (clamp01 \"a\")\n";
 
     const steps = [_]ErrorStep{
-        .{ .macro = &clamp, .position = spanOf(clamp.text, "(max :lo :v)") },
-        .{ .macro = &clamp01, .position = spanOf(clamp01.text, "clamp :v 0 1") },
+        .{ .macro = &clamp, .position = try spanOf(clamp.text, "(max :lo :v)") },
+        .{ .macro = &clamp01, .position = try spanOf(clamp01.text, "clamp :v 0 1") },
     };
     try expectRuntimeReport("backup.lish", run_text, .{
         .category = .type_mismatch,
         .message = "'max' expects numbers, got string",
-        .position = spanOf(run_text, "(clamp01 \"a\")"),
+        .position = try spanOf(run_text, "(clamp01 \"a\")"),
         .steps = &steps,
     },
         \\backup.lish:2:3: 'max' expects numbers, got string
@@ -379,13 +379,13 @@ test "diagnostics: stepping back into your text, repeats, and lost steps are eac
     const run_text = "(twice (nosuchop))";
 
     const steps = [_]ErrorStep{
-        .{ .macro = null, .position = spanOf(run_text, "(nosuchop)") },
-        .{ .macro = &twice, .position = spanOf(twice.text, ":x"), .repeats = 2 },
+        .{ .macro = null, .position = try spanOf(run_text, "(nosuchop)") },
+        .{ .macro = &twice, .position = try spanOf(twice.text, ":x"), .repeats = 2 },
     };
     try expectRuntimeReport(null, run_text, .{
         .category = .unknown_op,
         .message = "Unknown operation or macro: 'nosuchop'",
-        .position = spanOf(run_text, run_text),
+        .position = try spanOf(run_text, run_text),
         .steps = &steps,
         .steps_incomplete = true,
     },
@@ -425,15 +425,15 @@ test "diagnostics: text that starts partway through its input counts lines from 
     const command = "list 1\n  (twice (nosuchop))";
 
     const steps = [_]ErrorStep{
-        .{ .macro = null, .position = spanOf(command, "(nosuchop)") },
-        .{ .macro = &twice, .position = spanOf(twice.text, ":x") },
+        .{ .macro = null, .position = try spanOf(command, "(nosuchop)") },
+        .{ .macro = &twice, .position = try spanOf(twice.text, ":x") },
     };
     var output: std.Io.Writer.Allocating = .init(std.testing.allocator);
     defer output.deinit();
     try writeRuntimeReport(&output.writer, .{ .name = "<stdin>", .text = command, .first_line = 1204 }, .{
         .category = .unknown_op,
         .message = "Unknown operation or macro: 'nosuchop'",
-        .position = spanOf(command, "(twice (nosuchop))"),
+        .position = try spanOf(command, "(twice (nosuchop))"),
         .steps = &steps,
     }, false);
     try std.testing.expectEqualStrings(

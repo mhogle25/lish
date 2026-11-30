@@ -196,7 +196,8 @@ const reentry_meta: exec_mod.Operation.Meta = .{
 };
 
 fn reenterHoldingOp(args: exec_mod.Args) exec_mod.ExecError!?Value {
-    const held = (try args.at(0).get()).?.string;
+    const held_value = (try args.at(0).get()) orelse return args.env.fail(.internal, "reenter-holding needs a value");
+    const held = held_value.asString() orelse return args.env.fail(.internal, "reenter-holding needs a string");
     const nested = try reentrant_session.execute("concat \"XXXXXXXXXX\" \"Y\"");
     if (nested != .runtime_err) return args.env.fail(.internal, "nested execute() was not refused");
     return .{ .string = held };
