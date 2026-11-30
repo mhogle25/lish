@@ -29,21 +29,22 @@ const Allocator = std.mem.Allocator;
 
 const JSON_OPTIONS: std.json.Stringify.Options = .{ .whitespace = .indent_2, .emit_null_optional_fields = false };
 
-const OperationEntry = struct {
+/// One op of a `serializeOperations` dump; a hand-written vocabulary may leave out every field but `name`.
+pub const OperationEntry = struct {
     name: []const u8,
-    category: ?[]const u8,
-    signature: []const u8,
-    description: []const u8,
-    returns: TypeEntry,
-    binding_pairs: ?bool,
-    params: []const ParamEntry,
+    category: ?[]const u8 = null,
+    signature: []const u8 = "",
+    description: []const u8 = "",
+    returns: TypeEntry = .{ .lish_type = .any },
+    binding_pairs: ?bool = null,
+    params: []const ParamEntry = &.{},
 };
 
-const ParamEntry = struct {
+pub const ParamEntry = struct {
     name: []const u8,
-    type: TypeEntry,
-    role: Param.Role,
-    arity: Param.Arity,
+    type: TypeEntry = .{ .lish_type = .any },
+    role: Param.Role = .value,
+    arity: Param.Arity = .single,
 };
 
 const MacroEntry = struct {
@@ -53,20 +54,20 @@ const MacroEntry = struct {
 };
 
 /// A plain type is written as its name; `literal` and `one_of` as objects.
-const TypeEntry = struct {
+pub const TypeEntry = struct {
     lish_type: LishType,
 
     pub fn jsonStringify(self: TypeEntry, writer: *std.json.Stringify) std.json.Stringify.Error!void {
         switch (self.lish_type) {
             .literal => |text| {
                 try writer.beginObject();
-                try writer.objectField("literal");
+                try writer.objectField(@tagName(self.lish_type));
                 try writer.write(text);
                 try writer.endObject();
             },
             .one_of => |members| {
                 try writer.beginObject();
-                try writer.objectField("one_of");
+                try writer.objectField(@tagName(self.lish_type));
                 try writer.beginArray();
                 for (members) |member| try writer.write(TypeEntry{ .lish_type = member });
                 try writer.endArray();
@@ -75,7 +76,49 @@ const TypeEntry = struct {
             else => try writer.write(@tagName(self.lish_type)),
         }
     }
+
+    pub fn jsonParse(allocator: Allocator, source: anytype, options: std.json.ParseOptions) std.json.ParseError(@TypeOf(source.*))!TypeEntry {
+        switch (try source.peekNextTokenType()) {
+            .string => {
+                const name = try std.json.innerParse([]const u8, allocator, source, options);
+                return .{ .lish_type = plainType(name) orelse return error.InvalidEnumTag };
+            },
+            .object_begin => {
+                _ = try source.next();
+                return .{ .lish_type = try compoundType(allocator, source, options) };
+            },
+            else => return error.UnexpectedToken,
+        }
+    }
 };
+
+fn plainType(name: []const u8) ?LishType {
+    const tag = std.meta.stringToEnum(std.meta.Tag(LishType), name) orelse return null;
+    return switch (tag) {
+        .literal, .one_of => null,
+        inline else => |plain| plain,
+    };
+}
+
+fn compoundType(allocator: Allocator, source: anytype, options: std.json.ParseOptions) std.json.ParseError(@TypeOf(source.*))!LishType {
+    const field = try std.json.innerParse([]const u8, allocator, source, options);
+    const tag = std.meta.stringToEnum(std.meta.Tag(LishType), field) orelse return error.UnknownField;
+    const lish_type: LishType = switch (tag) {
+        .literal => .{ .literal = try std.json.innerParse([]const u8, allocator, source, options) },
+        .one_of => .{ .one_of = try memberTypes(allocator, source, options) },
+        else => return error.UnknownField,
+    };
+
+    if (try source.next() != .object_end) return error.UnexpectedToken;
+    return lish_type;
+}
+
+fn memberTypes(allocator: Allocator, source: anytype, options: std.json.ParseOptions) std.json.ParseError(@TypeOf(source.*))![]const LishType {
+    const entries = try std.json.innerParse([]const TypeEntry, allocator, source, options);
+    const members = try allocator.alloc(LishType, entries.len);
+    for (entries, members) |entry, *member| member.* = entry.lish_type;
+    return members;
+}
 
 pub fn serializeOperations(writer: *std.Io.Writer, registry: *const Registry, allocator: Allocator) !void {
     var arena = std.heap.ArenaAllocator.init(allocator);
@@ -277,4 +320,64 @@ test "introspect: control characters in a description come back exactly, and a l
     const signature = ops[1].object.get("signature").?.string;
     try std.testing.expect(signature.len > 512);
     try std.testing.expectEqual(@as(usize, 40), std.mem.count(u8, signature, LONG_PARAMETER_NAME));
+}
+
+test "introspect: a dump reads back into the entry types and writes out the same bytes" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var registry = Registry.init(allocator);
+    try @import("builtins.zig").registerAll(&registry, allocator);
+    try registry.group(allocator, "demo").register("zip-it", Operation.fromFn(noopOp, .{
+        .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "items", .type = .number, .arity = .variadic } }, .returns = .none, .binding_pairs = true },
+        .description = "Says \"hi\" \\ and\nmore.",
+    }));
+    try registry.registerOperation(allocator, "alpha", Operation.fromFn(noopOp, .{
+        .signature = .{ .params = comptime &.{}, .returns = comptime LishType.oneOf(&.{.int}, &.{"auto"}) },
+        .description = "First by name.",
+    }));
+
+    var dump: std.Io.Writer.Allocating = .init(allocator);
+    try serializeOperations(&dump.writer, &registry, allocator);
+    const entries = try std.json.parseFromSliceLeaky([]const OperationEntry, allocator, dump.written(), .{});
+    try std.testing.expectEqual(registry.operationCount(), entries.len);
+
+    var rewritten: std.Io.Writer.Allocating = .init(allocator);
+    try writeJson(&rewritten.writer, entries);
+    try std.testing.expectEqualStrings(dump.written(), rewritten.written());
+}
+
+test "introspect: a hand-written entry may leave out every field but name" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+
+    const entries = try std.json.parseFromSliceLeaky([]const OperationEntry, arena.allocator(), "[{\"name\":\"each\",\"params\":[{\"name\":\"item\"}]}]", .{});
+    try std.testing.expectEqualStrings("each", entries[0].name);
+    try std.testing.expectEqual(LishType.any, entries[0].returns.lish_type);
+    try std.testing.expectEqual(Param.Role.value, entries[0].params[0].role);
+    try std.testing.expectEqual(Param.Arity.single, entries[0].params[0].arity);
+}
+
+test "introspect: an unknown type, an unknown or extra type field, and a literal that isn't text are refused" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const cases = [_]struct { returns: []const u8, expected: anyerror }{
+        .{ .returns = "\"nonee\"", .expected = error.InvalidEnumTag },
+        .{ .returns = "\"literal\"", .expected = error.InvalidEnumTag },
+        .{ .returns = "{\"one_of\":[\"int\",\"strng\"]}", .expected = error.InvalidEnumTag },
+        .{ .returns = "{\"lteral\":\"a\"}", .expected = error.UnknownField },
+        .{ .returns = "{\"int\":\"a\"}", .expected = error.UnknownField },
+        .{ .returns = "{\"literal\":5}", .expected = error.UnexpectedToken },
+        .{ .returns = "{\"literal\":\"a\",\"one_of\":[]}", .expected = error.UnexpectedToken },
+        .{ .returns = "{\"literal\":\"a\",\"literal\":\"b\"}", .expected = error.UnexpectedToken },
+        .{ .returns = "{}", .expected = error.UnexpectedToken },
+        .{ .returns = "5", .expected = error.UnexpectedToken },
+    };
+    for (cases) |case| {
+        const json = try std.fmt.allocPrint(allocator, "[{{\"name\":\"op\",\"returns\":{s}}}]", .{case.returns});
+        try std.testing.expectError(case.expected, std.json.parseFromSliceLeaky([]const OperationEntry, allocator, json, .{}));
+    }
 }

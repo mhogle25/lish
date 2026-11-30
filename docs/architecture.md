@@ -12,7 +12,7 @@
 | `exec.zig`         | Runtime: Thunk, Expression, Scope, Env, Registry                                              |
 | `builtins.zig`     | Registration entry point for the 109 built-in operations                                      |
 | `builtins/`        | One module per category (arithmetic, lists, strings, higher_order, binding, types, ...)       |
-| `introspect.zig`   | Registry self-description: serialize ops/macros to JSON (`lish --dump-ops` / `--dump-macros`) |
+| `introspect.zig`   | Registry self-description: serialize ops/macros to JSON (`lish --dump-ops` / `--dump-macros`); tooling reads a dump back into its entry types |
 | `boundary.zig`     | Shared expression-boundary finder for embedders (folio's `{...}`, macro body `...;`)          |
 | `macro_parser.zig` | Macro definition parser and validator                                                         |
 | `cache.zig`        | Generic LRU cache (`LruCache(V)`)                                                             |
