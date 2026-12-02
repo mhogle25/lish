@@ -140,15 +140,10 @@ pub fn LruCache(comptime V: type) type {
     };
 }
 
-/// LRU of lowered top-level units, keyed by source. A cached Unit points into the
-/// parse allocator, which must outlive the cache (a session-scoped arena).
+/// Keyed by source; its units point into the parse allocator, which must outlive the cache.
 pub const ExpressionCache = LruCache(Unit);
 
-/// Per-registry name resolution: a pin-aware LRU keyed by a unit's `unit_id`, each
-/// entry owning that unit's `[]?Resolution`. Per-unit keying makes site-id
-/// aliasing impossible. Eviction frees the slot array, so an entry whose slots are
-/// live on the stack is pinned (re-entrant count); eviction skips pinned entries,
-/// and the new unit runs un-cached if all are pinned.
+/// One slot array per unit, keyed by `unit_id`; an entry whose slots are live on the stack is pinned, and when every entry is pinned the new unit runs uncached.
 pub const ResolutionCache = struct {
     const Node = struct {
         unit_id: u64 = 0,
@@ -160,7 +155,7 @@ pub const ResolutionCache = struct {
     };
 
     nodes: []Node = &.{}, // allocated lazily on first use so init can't fail
-    map: std.AutoHashMapUnmanaged(u64, usize) = .{},
+    map: std.AutoHashMapUnmanaged(u64, usize) = .empty,
     head: ?usize = null,
     tail: ?usize = null,
     len: usize = 0,
@@ -479,7 +474,7 @@ test "resolution cache: a pinned entry is never evicted" {
     var cache = ResolutionCache.init(std.testing.allocator, 2);
     defer cache.deinit();
 
-    const s1 = (try cache.enter(1, 1)).?;
+    const first = (try cache.enter(1, 1)).?;
     _ = (try cache.enter(2, 1)).?;
     cache.unpin(2);
 
@@ -487,8 +482,8 @@ test "resolution cache: a pinned entry is never evicted" {
     cache.unpin(3);
     cache.unpin(1);
 
-    const s1b = (try cache.enter(1, 1)).?;
-    try std.testing.expectEqual(s1.ptr, s1b.ptr);
+    const again = (try cache.enter(1, 1)).?;
+    try std.testing.expectEqual(first.ptr, again.ptr);
     cache.unpin(1);
 }
 

@@ -8,8 +8,6 @@ const TRUNCATED_LIST_SOURCE = std.fmt.comptimePrint("{c} ... {c}", .{ tok.LIST_O
 
 const LIST_ITEM_SEPARATOR = ' ';
 
-/// The core value type for the shell language.
-/// Represents one of four types: string, integer, float, or list.
 pub const Value = union(enum) {
     string: []const u8,
     int: i64,
@@ -76,13 +74,13 @@ pub const Value = union(enum) {
         };
     }
 
-    pub fn getS(self: Value, buf: []u8) ![]const u8 {
+    pub fn getS(self: Value, buffer: []u8) ![]const u8 {
         return switch (self) {
-            .string => |str| str,
-            .int => |int_val| try std.mem.print(buf, "{d}", .{int_val}),
-            .float => |float_val| try std.mem.print(buf, "{d}", .{float_val}),
+            .string => |text| text,
+            .int => |int_val| try std.mem.print(buffer, "{d}", .{int_val}),
+            .float => |float_val| try std.mem.print(buffer, "{d}", .{float_val}),
             .list => {
-                var writer = std.Io.Writer.fixed(buf);
+                var writer = std.Io.Writer.fixed(buffer);
                 try self.format(&writer);
                 return writer.buffered();
             },
@@ -142,7 +140,7 @@ pub const Value = union(enum) {
     pub fn dupe(self: Value, allocator: std.mem.Allocator) std.mem.Allocator.Error!Value {
         switch (self) {
             .int, .float => return self,
-            .string => |str| return .{ .string = try allocator.dupe(u8, str) },
+            .string => |text| return .{ .string = try allocator.dupe(u8, text) },
             .list => {},
         }
 
@@ -160,7 +158,7 @@ pub const Value = union(enum) {
 
                 switch (inner) {
                     .int, .float => slot.* = inner,
-                    .string => |str| slot.* = .{ .string = try allocator.dupe(u8, str) },
+                    .string => |text| slot.* = .{ .string = try allocator.dupe(u8, text) },
                     .list => |items| {
                         const copy = try allocator.alloc(?Value, items.len);
                         slot.* = .{ .list = copy };
@@ -287,16 +285,16 @@ fn writeValue(comptime Mode: type, mode: *Mode, value: Value, writer: *std.Io.Wr
     }
 }
 
-fn writeQuotedString(writer: *std.Io.Writer, s: []const u8) std.Io.Writer.Error!void {
+fn writeQuotedString(writer: *std.Io.Writer, text: []const u8) std.Io.Writer.Error!void {
     try writer.writeByte(tok.QUOTE_DOUBLE);
-    for (s) |c| {
-        switch (c) {
+    for (text) |character| {
+        switch (character) {
             tok.QUOTE_DOUBLE => try writer.writeAll("\\\""),
             tok.BACKSLASH => try writer.writeAll("\\\\"),
             tok.NEWLINE => try writer.writeAll("\\n"),
             tok.CARRIAGE_RETURN => try writer.writeAll("\\r"),
             tok.TAB => try writer.writeAll("\\t"),
-            else => try writer.writeByte(c),
+            else => try writer.writeByte(character),
         }
     }
     try writer.writeByte(tok.QUOTE_DOUBLE);
@@ -439,33 +437,25 @@ pub fn floatToInt(float_val: f64) i64 {
     return @trunc(float_val);
 }
 
-/// The type vocabulary an operation declares in its `Signature` (parameter
-/// types and return type), authored as structured data instead of free-form
-/// strings. `render` is the single source of truth for how each form is
-/// spelled, so the conventions can't drift op-to-op.
-///
-/// The concrete forms mirror `Value` (`string`/`int`/`float`/`list`); `number`
-/// is the `int|float` shorthand; `collection` is the `string|list` (iterable)
-/// shorthand; `any` is any present value; `some`/`none` are the `$some`/`$none`
-/// sentinels; `literal` is one concrete string value (e.g. `"ortho"`); `one_of`
-/// is an arbitrary union, and since it carries `literal` members too, a union
-/// can mix generic types with literals (`string|"ortho"`).
-///
-/// This is a description vocabulary for signatures, NOT a runtime type system:
-/// nothing here is enforced; it guides the programmer and feeds tooling.
+/// How a `Signature` describes its types, for people and tooling; nothing enforces it, and `render` is the one place each form is spelled.
 pub const LishType = union(enum) {
+    /// Any present value.
     any,
     string,
     int,
     float,
     list,
+    /// int or float.
     number,
+    /// string or list: anything an op can walk.
     collection,
     some,
     none,
     // TODO: numeric literals (int/float, rendered bare) when a "must be 0|1|2"-style op appears
+    /// One exact string, such as `"ortho"`.
     literal: []const u8,
     // TODO: element/tuple shapes (`list of int`, `[int, string]`) when an op needs them
+    /// Any of these; may mix types and literals (`string|"ortho"`).
     one_of: []const LishType,
 
     pub fn oneOf(comptime types: []const LishType, comptime names: []const []const u8) LishType {
@@ -499,38 +489,38 @@ fn oneOfMembers(comptime types: []const LishType, comptime names: []const []cons
 }
 
 test "LishType.render spells a union mixing generic types and quoted literals" {
-    var buf: [64]u8 = undefined;
-    var writer = std.Io.Writer.fixed(&buf);
-    const t = LishType{ .one_of = &.{ .number, .{ .literal = "slow" }, .{ .literal = "fast" }, .none } };
-    try t.render(&writer);
+    var buffer: [64]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
+    const lish_type = LishType{ .one_of = &.{ .number, .{ .literal = "slow" }, .{ .literal = "fast" }, .none } };
+    try lish_type.render(&writer);
     try std.testing.expectEqualStrings("number|\"slow\"|\"fast\"|$none", writer.buffered());
 }
 
 test "LishType.oneOf derives literal members from a name list" {
-    var buf: [64]u8 = undefined;
-    var writer = std.Io.Writer.fixed(&buf);
-    const t = LishType.oneOf(&.{.number}, &.{ "slow", "fast" });
-    try t.render(&writer);
+    var buffer: [64]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
+    const lish_type = LishType.oneOf(&.{.number}, &.{ "slow", "fast" });
+    try lish_type.render(&writer);
     try std.testing.expectEqualStrings("number|\"slow\"|\"fast\"", writer.buffered());
 }
 
 test "value int" {
-    const val: Value = .{ .int = 42 };
-    try std.testing.expectEqual(@as(i64, 42), try val.getI());
-    try std.testing.expectEqual(@as(f64, 42.0), try val.getF());
+    const value: Value = .{ .int = 42 };
+    try std.testing.expectEqual(@as(i64, 42), try value.getI());
+    try std.testing.expectEqual(@as(f64, 42.0), try value.getF());
 }
 
 test "value float" {
-    const val: Value = .{ .float = 3.14 };
-    try std.testing.expectEqual(@as(f64, 3.14), try val.getF());
-    try std.testing.expectEqual(@as(i64, 3), try val.getI());
+    const value: Value = .{ .float = 3.14 };
+    try std.testing.expectEqual(@as(f64, 3.14), try value.getF());
+    try std.testing.expectEqual(@as(i64, 3), try value.getI());
 }
 
 test "value string" {
-    const val: Value = .{ .string = "hello" };
-    var buf: [64]u8 = undefined;
-    try std.testing.expectEqualStrings("hello", try val.getS(&buf));
-    try std.testing.expectError(error.TypeMismatch, val.getI());
+    const value: Value = .{ .string = "hello" };
+    var buffer: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("hello", try value.getS(&buffer));
+    try std.testing.expectError(error.TypeMismatch, value.getI());
 }
 
 test "value list" {
@@ -539,8 +529,8 @@ test "value list" {
         .{ .int = 2 },
         null,
     };
-    const val: Value = .{ .list = &items };
-    const list = try val.getL();
+    const value: Value = .{ .list = &items };
+    const list = try value.getL();
     try std.testing.expectEqual(@as(usize, 3), list.len);
     try std.testing.expectEqual(@as(i64, 1), list[0].?.int);
     try std.testing.expectEqual(@as(i64, 2), list[1].?.int);
@@ -706,7 +696,7 @@ test "value dupe survives its source arena" {
 
 fn freeValue(allocator: std.mem.Allocator, value: Value) void {
     switch (value) {
-        .string => |str| allocator.free(str),
+        .string => |text| allocator.free(text),
         .list => |items| {
             for (items) |item| if (item) |inner| freeValue(allocator, inner);
             allocator.free(items);
@@ -771,8 +761,8 @@ test "value: format renders source style with quoting and $none" {
     const items = [_]?Value{ .{ .int = 1 }, .{ .string = "a b" }, null };
     const value: Value = .{ .list = &items };
 
-    var buf: [64]u8 = undefined;
-    var writer = std.Io.Writer.fixed(&buf);
+    var buffer: [64]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
     try value.format(&writer);
     try std.testing.expectEqualStrings("[1 \"a b\" $none]", writer.buffered());
 
@@ -814,8 +804,8 @@ test "value: sourceText enforces the length limit partway through a nested list"
     try std.testing.expectEqualStrings(expected, try value.sourceText(alloc, expected.len));
     try std.testing.expectError(error.StringTooLarge, value.sourceText(alloc, expected.len - 1));
 
-    var buf: [64]u8 = undefined;
-    var writer = std.Io.Writer.fixed(&buf);
+    var buffer: [64]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
     try value.format(&writer);
     try std.testing.expectEqualStrings(expected, writer.buffered());
 }
@@ -827,8 +817,8 @@ test "value: format and sourceText write a lone scalar the same way" {
 
     const values = [_]Value{ .{ .int = 5 }, .{ .float = 2.5 }, .{ .string = "a \"b\"" } };
     for (values) |value| {
-        var buf: [64]u8 = undefined;
-        var writer = std.Io.Writer.fixed(&buf);
+        var buffer: [64]u8 = undefined;
+        var writer = std.Io.Writer.fixed(&buffer);
         try value.format(&writer);
         try std.testing.expectEqualStrings(writer.buffered(), try value.sourceText(alloc, null));
     }

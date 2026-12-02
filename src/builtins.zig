@@ -25,9 +25,7 @@ pub const output = @import("builtins/output.zig");
 
 const RegisterFn = *const fn (*Registry, Allocator) exec.RegisterOperationError!void;
 
-/// Pure operation groups, in registration order. Each `register` names its own
-/// category (via `registry.group`); this list only fixes ordering. Excludes
-/// `output` (side-effecting).
+/// Registration order only (each `register` names its category); `output` is left out because it has side effects.
 const core_groups = [_]RegisterFn{
     constants.register,
     arithmetic.register,

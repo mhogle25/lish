@@ -330,7 +330,7 @@ fn addDocExamples(b: *std.Build, test_step: *std.Build.Step, lish: *std.Build.Mo
 
     const extract = b.addRunArtifact(extractor);
     const examples_folder = extract.addOutputDirectoryArg2("doc_examples", .{});
-    for (DOCS) |doc| extract.addFileArg(b.path(doc));
+    for (DOCS) |document| extract.addFileArg(b.path(document));
 
     const examples = b.addTest(.{
         .name = "doc_examples",

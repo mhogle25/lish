@@ -22,7 +22,7 @@ const Options = struct {
     max_list_length: ?usize = null,
 };
 
-fn eval(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, src: []const u8) exec.ExecError!?Value {
+fn eval(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, source: []const u8) exec.ExecError!?Value {
     var registry = exec.Registry.init(alloc);
     builtins.registerAll(&registry, alloc) catch return error.OutOfMemory;
     if (opts.with_random) random.registerAll(&registry, alloc) catch return error.OutOfMemory;
@@ -30,7 +30,7 @@ fn eval(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, src: []const u8) e
     var env = exec.Env{ .registry = &registry, .allocator = alloc, .io = io };
     env.bounds.max_list_length = opts.max_list_length;
 
-    const ast_root = try parser.parse(alloc, src);
+    const ast_root = try parser.parse(alloc, source);
     const result = try validation.validate(alloc, ast_root);
     return switch (result) {
         .ok => |unit| runUnit(&env, unit),
@@ -45,8 +45,8 @@ fn runUnit(env: *exec.Env, unit: exec.Unit) !?Value {
 }
 
 fn sweepNoTrap(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, cases: []const []const u8) !void {
-    for (cases) |src| {
-        _ = eval(alloc, io, opts, src) catch |err| switch (err) {
+    for (cases) |source| {
+        _ = eval(alloc, io, opts, source) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => {},
         };

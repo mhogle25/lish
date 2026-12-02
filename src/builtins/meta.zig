@@ -17,18 +17,18 @@ const KNOWN_ID = "known";
 const OPS_ID = "ops";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "meta");
-    try g.register(APPLY_ID, Operation.fromFn(applyOp, .{
+    const group = registry.group(allocator, "meta");
+    try group.register(APPLY_ID, Operation.fromFn(applyOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .type = .string }, Param{ .name = "list", .type = .list } }, .returns = .any },
         .description = "Call the operation named by the first argument with the elements of the list as its arguments.",
     }));
 
-    try g.register(KNOWN_ID, Operation.fromFn(knownOp, .{
+    try group.register(KNOWN_ID, Operation.fromFn(knownOp, .{
         .signature = .{ .params = comptime &.{Param{ .name = "name", .type = .string }}, .returns = .{ .one_of = &.{ .string, .none } } },
         .description = "Returns the name when it is a registered operation or macro, else $none.",
     }));
 
-    try g.register(OPS_ID, Operation.fromFn(opsOp, .{
+    try group.register(OPS_ID, Operation.fromFn(opsOp, .{
         .signature = .{ .returns = .list },
         .description = "Returns a list of all registered operation and macro names.",
     }));

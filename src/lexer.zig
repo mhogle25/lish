@@ -6,8 +6,7 @@ const Token = tok.Token;
 const TokenType = tok.TokenType;
 const CommentSpan = tok.CommentSpan;
 
-/// Gathers comment spans for tooling. `nextToken` can't return an error, so a span that can't be
-/// stored sets `out_of_memory`, and the parse that owns the sink then returns `OutOfMemory`.
+/// `nextToken` can't return an error, so a span that can't be stored sets `out_of_memory`, and the owning parse returns `OutOfMemory`.
 pub const CommentSink = struct {
     spans: std.ArrayList(CommentSpan),
     allocator: Allocator,
@@ -37,15 +36,11 @@ pub const CommentSink = struct {
 // (new sigil, new string form, new comment shape), update boundary.zig and add
 // cases to src/scanner_corpus/; embedder CI will fail until they're updated.
 
-/// What the lexer treats as a token boundary. A macro module flips between the
-/// two as it crosses the structural glyphs; a plain `.lish` file / the REPL is
-/// always `.body`. See `isHeaderWall` / `isReservedChar` in token.zig.
+/// What ends a token. A macro module flips between the two at its structural glyphs; a `.lish` file and the REPL are always `.body`.
 pub const Mode = enum {
-    /// A macro header (its start up to the first `|`). Adds `~` and `|` to the
-    /// walls, so `~cond` splits and the `|` ends the header.
+    /// A macro header, up to the first `|`: `~` and `|` are walls too, so `~cond` splits and `|` ends the header.
     header,
-    /// A macro body, and all plain expression / REPL text. Base walls only;
-    /// `~` and `|` glue like ordinary operator chars (`~5` is the term "~5").
+    /// A macro body, a `.lish` file or the REPL: `~` and `|` are ordinary operator characters (`~5` is one term).
     body,
 };
 
@@ -55,14 +50,10 @@ pub const Lexer = struct {
     line: usize = 1,
     column: usize = 1,
 
-    /// Current boundary mode. Defaults to `.body` so the plain expression parser
-    /// and the REPL never see `~`/`|` as special. The macro-module parser sets
-    /// `.header` at each macro start and `.body` after the header's `|`.
+    /// The macro-module parser sets `.header` at each macro's start and `.body` after its `|`.
     mode: Mode = .body,
 
-    /// When set, `## comment` spans are recorded here instead of being silently
-    /// skipped. Null by default, so non-tooling callers are unaffected. Attach
-    /// it before the first `nextToken` to catch leading comments.
+    /// When set, `## comment` spans are recorded here; attach it before the first `nextToken` to catch leading comments.
     comment_sink: ?*CommentSink = null,
 
     pub const State = struct {
@@ -177,7 +168,7 @@ pub const Lexer = struct {
 
     fn singleCharToken(self: *Lexer, token_type: TokenType, start: usize) Token {
         self.idx += 1;
-        const col = self.column;
+        const column = self.column;
         self.column += 1;
         return .{
             .type = token_type,
@@ -185,7 +176,7 @@ pub const Lexer = struct {
             .start = @intCast(start),
             .end = @intCast(self.idx),
             .line = @intCast(self.line),
-            .column = @intCast(col),
+            .column = @intCast(column),
         };
     }
 
@@ -352,101 +343,101 @@ fn isWhitespace(char: u8) bool {
 }
 
 test "lex simple expression" {
-    var lex = Lexer{ .source = "say \"hello\" 42" };
+    var lexer = Lexer{ .source = "say \"hello\" 42" };
 
-    const t1 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.identifier, t1.type);
-    try std.testing.expectEqualStrings("say", t1.lexeme);
+    const first = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.identifier, first.type);
+    try std.testing.expectEqualStrings("say", first.lexeme);
 
-    const t2 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.string_literal, t2.type);
-    try std.testing.expectEqualStrings("hello", t2.lexeme);
+    const second = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.string_literal, second.type);
+    try std.testing.expectEqualStrings("hello", second.lexeme);
 
-    const t3 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.int, t3.type);
-    try std.testing.expectEqualStrings("42", t3.lexeme);
+    const third = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.int, third.type);
+    try std.testing.expectEqualStrings("42", third.lexeme);
 
-    const t4 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.eof, t4.type);
+    const fourth = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.eof, fourth.type);
 }
 
 test "lex brackets" {
-    var lex = Lexer{ .source = "(+ [1 2] {3})" };
+    var lexer = Lexer{ .source = "(+ [1 2] {3})" };
 
-    try std.testing.expectEqual(TokenType.expression_opening_bracket, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.identifier, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.list_opening_bracket, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.int, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.int, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.list_closing_bracket, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.block_opening_bracket, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.int, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.block_closing_bracket, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.expression_closing_bracket, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
+    try std.testing.expectEqual(TokenType.expression_opening_bracket, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.identifier, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.list_opening_bracket, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.int, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.int, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.list_closing_bracket, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.block_opening_bracket, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.int, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.block_closing_bracket, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.expression_closing_bracket, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.eof, lexer.nextToken().type);
 }
 
 test "lex symbols" {
-    var lex = Lexer{ .source = "$foo :bar" };
+    var lexer = Lexer{ .source = "$foo :bar" };
 
-    try std.testing.expectEqual(TokenType.call_expression_symbol, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.identifier, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.call_scope_thunk_symbol, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.identifier, lex.nextToken().type);
+    try std.testing.expectEqual(TokenType.call_expression_symbol, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.identifier, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.call_scope_thunk_symbol, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.identifier, lexer.nextToken().type);
 }
 
 test "lex header mode: ~ and | are walls" {
-    var lex = Lexer{ .source = "double x ~body |", .mode = .header };
+    var lexer = Lexer{ .source = "double x ~body |", .mode = .header };
 
-    const id = lex.nextToken();
+    const id = lexer.nextToken();
     try std.testing.expectEqual(TokenType.identifier, id.type);
     try std.testing.expectEqualStrings("double", id.lexeme);
-    try std.testing.expectEqual(TokenType.identifier, lex.nextToken().type);
+    try std.testing.expectEqual(TokenType.identifier, lexer.nextToken().type);
 
-    const tilde = lex.nextToken();
+    const tilde = lexer.nextToken();
     try std.testing.expectEqual(TokenType.deferred_macro_param_symbol, tilde.type);
-    const body = lex.nextToken();
+    const body = lexer.nextToken();
     try std.testing.expectEqual(TokenType.identifier, body.type);
     try std.testing.expectEqualStrings("body", body.lexeme);
 
-    try std.testing.expectEqual(TokenType.macro_separator, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
+    try std.testing.expectEqual(TokenType.macro_separator, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.eof, lexer.nextToken().type);
 }
 
 test "lex body mode: ~5 globs into one term" {
-    var lex = Lexer{ .source = "~5", .mode = .body };
-    const t = lex.nextToken();
-    try std.testing.expectEqual(TokenType.identifier, t.type);
-    try std.testing.expectEqualStrings("~5", t.lexeme);
-    try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
+    var lexer = Lexer{ .source = "~5", .mode = .body };
+    const token = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.identifier, token.type);
+    try std.testing.expectEqualStrings("~5", token.lexeme);
+    try std.testing.expectEqual(TokenType.eof, lexer.nextToken().type);
 }
 
 test "lex body mode: ~ space 5 is two tokens (NOT op)" {
-    var lex = Lexer{ .source = "~ 5", .mode = .body };
-    const op = lex.nextToken();
+    var lexer = Lexer{ .source = "~ 5", .mode = .body };
+    const op = lexer.nextToken();
     try std.testing.expectEqual(TokenType.identifier, op.type);
     try std.testing.expectEqualStrings("~", op.lexeme);
-    const five = lex.nextToken();
+    const five = lexer.nextToken();
     try std.testing.expectEqual(TokenType.int, five.type);
     try std.testing.expectEqualStrings("5", five.lexeme);
 }
 
 test "lex body mode: | is an operator term, split by base walls" {
-    var lex = Lexer{ .source = "| :a :b", .mode = .body };
-    const bor = lex.nextToken();
-    try std.testing.expectEqual(TokenType.identifier, bor.type);
-    try std.testing.expectEqualStrings("|", bor.lexeme);
-    try std.testing.expectEqual(TokenType.call_scope_thunk_symbol, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.identifier, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.call_scope_thunk_symbol, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.identifier, lex.nextToken().type);
+    var lexer = Lexer{ .source = "| :a :b", .mode = .body };
+    const bitwise_or = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.identifier, bitwise_or.type);
+    try std.testing.expectEqualStrings("|", bitwise_or.lexeme);
+    try std.testing.expectEqual(TokenType.call_scope_thunk_symbol, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.identifier, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.call_scope_thunk_symbol, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.identifier, lexer.nextToken().type);
 }
 
 test "lex body mode: a|b is a single bare term" {
-    var lex = Lexer{ .source = "a|b", .mode = .body };
-    const t = lex.nextToken();
-    try std.testing.expectEqual(TokenType.identifier, t.type);
-    try std.testing.expectEqualStrings("a|b", t.lexeme);
+    var lexer = Lexer{ .source = "a|b", .mode = .body };
+    const token = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.identifier, token.type);
+    try std.testing.expectEqualStrings("a|b", token.lexeme);
 }
 
 test "lex semicolon is a macro_break in every mode" {
@@ -458,164 +449,164 @@ test "lex semicolon is a macro_break in every mode" {
 }
 
 test "lex numbers" {
-    var lex = Lexer{ .source = "42 3.14 -7 -2.5 5. -" };
+    var lexer = Lexer{ .source = "42 3.14 -7 -2.5 5. -" };
 
-    const t1 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.int, t1.type);
-    try std.testing.expectEqualStrings("42", t1.lexeme);
+    const first = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.int, first.type);
+    try std.testing.expectEqualStrings("42", first.lexeme);
 
-    const t2 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.float, t2.type);
-    try std.testing.expectEqualStrings("3.14", t2.lexeme);
+    const second = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.float, second.type);
+    try std.testing.expectEqualStrings("3.14", second.lexeme);
 
-    const t3 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.int, t3.type);
-    try std.testing.expectEqualStrings("-7", t3.lexeme);
+    const third = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.int, third.type);
+    try std.testing.expectEqualStrings("-7", third.lexeme);
 
-    const t4 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.float, t4.type);
-    try std.testing.expectEqualStrings("-2.5", t4.lexeme);
+    const fourth = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.float, fourth.type);
+    try std.testing.expectEqualStrings("-2.5", fourth.lexeme);
 
-    const t5 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.identifier, t5.type);
-    try std.testing.expectEqualStrings("5.", t5.lexeme);
+    const fifth = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.identifier, fifth.type);
+    try std.testing.expectEqualStrings("5.", fifth.lexeme);
 
-    const t6 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.identifier, t6.type);
-    try std.testing.expectEqualStrings("-", t6.lexeme);
+    const sixth = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.identifier, sixth.type);
+    try std.testing.expectEqualStrings("-", sixth.lexeme);
 }
 
 test "lex unterminated string" {
-    var lex = Lexer{ .source = "\"hello" };
-    const t = lex.nextToken();
-    try std.testing.expectEqual(TokenType.unterminated_string, t.type);
-    try std.testing.expectEqualStrings("hello", t.lexeme);
-    try std.testing.expectEqual(@as(u32, 1), t.start);
-    try std.testing.expectEqual(@as(?u8, '"'), t.quote);
+    var lexer = Lexer{ .source = "\"hello" };
+    const token = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.unterminated_string, token.type);
+    try std.testing.expectEqualStrings("hello", token.lexeme);
+    try std.testing.expectEqual(@as(u32, 1), token.start);
+    try std.testing.expectEqual(@as(?u8, '"'), token.quote);
 }
 
 test "lex a quote at the very end, then end of input" {
-    var lex = Lexer{ .source = "abc \"" };
-    try std.testing.expectEqual(TokenType.identifier, lex.nextToken().type);
+    var lexer = Lexer{ .source = "abc \"" };
+    try std.testing.expectEqual(TokenType.identifier, lexer.nextToken().type);
 
-    const quote = lex.nextToken();
+    const quote = lexer.nextToken();
     try std.testing.expectEqual(TokenType.unterminated_string, quote.type);
     try std.testing.expectEqualStrings("", quote.lexeme);
     try std.testing.expectEqual(@as(u32, 5), quote.start);
     try std.testing.expectEqual(@as(?u8, '"'), quote.quote);
 
-    try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
-    try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
+    try std.testing.expectEqual(TokenType.eof, lexer.nextToken().type);
+    try std.testing.expectEqual(TokenType.eof, lexer.nextToken().type);
 }
 
 test "lex string with escapes" {
-    var lex = Lexer{ .source = "\"hello\\nworld\"" };
-    const t = lex.nextToken();
-    try std.testing.expectEqual(TokenType.string_literal, t.type);
-    try std.testing.expectEqualStrings("hello\\nworld", t.lexeme);
-    try std.testing.expectEqual(@as(usize, 0), t.invalid_escape_count);
+    var lexer = Lexer{ .source = "\"hello\\nworld\"" };
+    const token = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.string_literal, token.type);
+    try std.testing.expectEqualStrings("hello\\nworld", token.lexeme);
+    try std.testing.expectEqual(@as(usize, 0), token.invalid_escape_count);
 }
 
 test "lex string with escaped quotes" {
-    var lex = Lexer{ .source = "\"say \\\"hi\\\"\"" };
-    const t = lex.nextToken();
-    try std.testing.expectEqual(TokenType.string_literal, t.type);
-    try std.testing.expectEqualStrings("say \\\"hi\\\"", t.lexeme);
-    try std.testing.expectEqual(@as(usize, 0), t.invalid_escape_count);
+    var lexer = Lexer{ .source = "\"say \\\"hi\\\"\"" };
+    const token = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.string_literal, token.type);
+    try std.testing.expectEqualStrings("say \\\"hi\\\"", token.lexeme);
+    try std.testing.expectEqual(@as(usize, 0), token.invalid_escape_count);
 }
 
 test "lex single-quoted string with escaped single quote" {
-    var lex = Lexer{ .source = "'it\\'s alive'" };
-    const t = lex.nextToken();
-    try std.testing.expectEqual(TokenType.string_literal, t.type);
-    try std.testing.expectEqualStrings("it\\'s alive", t.lexeme);
-    try std.testing.expectEqual(@as(usize, 0), t.invalid_escape_count);
+    var lexer = Lexer{ .source = "'it\\'s alive'" };
+    const token = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.string_literal, token.type);
+    try std.testing.expectEqualStrings("it\\'s alive", token.lexeme);
+    try std.testing.expectEqual(@as(usize, 0), token.invalid_escape_count);
 }
 
 test "lex string with invalid escape" {
-    var lex = Lexer{ .source = "\"hello\\xworld\"" };
-    const t = lex.nextToken();
-    try std.testing.expectEqual(TokenType.string_literal, t.type);
-    try std.testing.expectEqual(@as(usize, 1), t.invalid_escape_count);
+    var lexer = Lexer{ .source = "\"hello\\xworld\"" };
+    const token = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.string_literal, token.type);
+    try std.testing.expectEqual(@as(usize, 1), token.invalid_escape_count);
 }
 
 test "lex tracks line and column" {
-    var lex = Lexer{ .source = "a\nb c" };
+    var lexer = Lexer{ .source = "a\nb c" };
 
-    const t1 = lex.nextToken();
-    try std.testing.expectEqual(@as(usize, 1), t1.line);
-    try std.testing.expectEqual(@as(usize, 1), t1.column);
+    const first = lexer.nextToken();
+    try std.testing.expectEqual(@as(usize, 1), first.line);
+    try std.testing.expectEqual(@as(usize, 1), first.column);
 
-    const t2 = lex.nextToken();
-    try std.testing.expectEqual(@as(usize, 2), t2.line);
-    try std.testing.expectEqual(@as(usize, 1), t2.column);
+    const second = lexer.nextToken();
+    try std.testing.expectEqual(@as(usize, 2), second.line);
+    try std.testing.expectEqual(@as(usize, 1), second.column);
 
-    const t3 = lex.nextToken();
-    try std.testing.expectEqual(@as(usize, 2), t3.line);
-    try std.testing.expectEqual(@as(usize, 3), t3.column);
+    const third = lexer.nextToken();
+    try std.testing.expectEqual(@as(usize, 2), third.line);
+    try std.testing.expectEqual(@as(usize, 3), third.column);
 }
 
 test "lex empty input" {
-    var lex = Lexer{ .source = "" };
-    try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
+    var lexer = Lexer{ .source = "" };
+    try std.testing.expectEqual(TokenType.eof, lexer.nextToken().type);
 }
 
 test "lex whitespace only" {
-    var lex = Lexer{ .source = "   \t\n  " };
-    try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
+    var lexer = Lexer{ .source = "   \t\n  " };
+    try std.testing.expectEqual(TokenType.eof, lexer.nextToken().type);
 }
 
 test "lex comment: line comment produces no tokens" {
-    var lex = Lexer{ .source = "## line comment" };
-    try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
+    var lexer = Lexer{ .source = "## line comment" };
+    try std.testing.expectEqual(TokenType.eof, lexer.nextToken().type);
 }
 
 test "lex comment: inline comment" {
-    var lex = Lexer{ .source = "+ 1 ## inline ## 2" };
+    var lexer = Lexer{ .source = "+ 1 ## inline ## 2" };
 
-    const t1 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.identifier, t1.type);
-    try std.testing.expectEqualStrings("+", t1.lexeme);
+    const first = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.identifier, first.type);
+    try std.testing.expectEqualStrings("+", first.lexeme);
 
-    const t2 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.int, t2.type);
-    try std.testing.expectEqualStrings("1", t2.lexeme);
+    const second = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.int, second.type);
+    try std.testing.expectEqualStrings("1", second.lexeme);
 
-    const t3 = lex.nextToken();
-    try std.testing.expectEqual(TokenType.int, t3.type);
-    try std.testing.expectEqualStrings("2", t3.lexeme);
+    const third = lexer.nextToken();
+    try std.testing.expectEqual(TokenType.int, third.type);
+    try std.testing.expectEqualStrings("2", third.lexeme);
 
-    try std.testing.expectEqual(TokenType.eof, lex.nextToken().type);
+    try std.testing.expectEqual(TokenType.eof, lexer.nextToken().type);
 }
 
 test "lex comment: ## inside string literal is not a comment" {
-    var lex = Lexer{ .source = "\"string with ## in it\"" };
-    const token = lex.nextToken();
+    var lexer = Lexer{ .source = "\"string with ## in it\"" };
+    const token = lexer.nextToken();
     try std.testing.expectEqual(TokenType.string_literal, token.type);
     try std.testing.expectEqualStrings("string with ## in it", token.lexeme);
 }
 
 test "lex comment: single # in term is valid identifier" {
-    var lex = Lexer{ .source = "#hello" };
-    const token = lex.nextToken();
+    var lexer = Lexer{ .source = "#hello" };
+    const token = lexer.nextToken();
     try std.testing.expectEqual(TokenType.identifier, token.type);
     try std.testing.expectEqualStrings("#hello", token.lexeme);
 }
 
 fn collectComments(source: []const u8, allocator: Allocator) ![]CommentSpan {
     var sink = CommentSink.init(allocator);
-    var lex = Lexer{ .source = source, .comment_sink = &sink };
-    while (lex.nextToken().type != .eof) {}
+    var lexer = Lexer{ .source = source, .comment_sink = &sink };
+    while (lexer.nextToken().type != .eof) {}
     return sink.spans.items;
 }
 
 test "comment sink records inline and to-EOL spans" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const memory = arena.allocator();
 
     const source = "## lead ##\nfoo ## trail";
-    const comments = try collectComments(source, a);
+    const comments = try collectComments(source, memory);
 
     try std.testing.expectEqual(@as(usize, 2), comments.len);
     try std.testing.expectEqualStrings("## lead ##", source[comments[0].start..comments[0].end]);
@@ -625,18 +616,18 @@ test "comment sink records inline and to-EOL spans" {
 test "comment sink ignores ## inside a string literal" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const memory = arena.allocator();
 
-    const comments = try collectComments("\"a ## b\"", a);
+    const comments = try collectComments("\"a ## b\"", memory);
     try std.testing.expectEqual(@as(usize, 0), comments.len);
 }
 
 test "string token carries its quote delimiter; identifier has none" {
-    var dq = Lexer{ .source = "\"hi\"" };
-    try std.testing.expectEqual(@as(?u8, '"'), dq.nextToken().quote);
+    var double_quoted = Lexer{ .source = "\"hi\"" };
+    try std.testing.expectEqual(@as(?u8, '"'), double_quoted.nextToken().quote);
 
-    var sq = Lexer{ .source = "'hi'" };
-    try std.testing.expectEqual(@as(?u8, '\''), sq.nextToken().quote);
+    var single_quoted = Lexer{ .source = "'hi'" };
+    try std.testing.expectEqual(@as(?u8, '\''), single_quoted.nextToken().quote);
 
     var id = Lexer{ .source = "hi" };
     try std.testing.expectEqual(@as(?u8, null), id.nextToken().quote);

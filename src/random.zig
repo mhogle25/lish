@@ -18,18 +18,18 @@ const RANDOM_EXCLUSIVE_ID = "?<";
 const RANDOM_PICK_ID = "??";
 
 pub fn registerAll(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "random");
-    try g.register(RANDOM_INCLUSIVE_ID, Operation.fromFn(randInclusiveOp, .{
+    const group = registry.group(allocator, "random");
+    try group.register(RANDOM_INCLUSIVE_ID, Operation.fromFn(randInclusiveOp, .{
         .signature = .{ .params = &x_y, .returns = .number },
         .description = "Random number in the inclusive range [x, y].",
     }));
 
-    try g.register(RANDOM_EXCLUSIVE_ID, Operation.fromFn(randExclusiveOp, .{
+    try group.register(RANDOM_EXCLUSIVE_ID, Operation.fromFn(randExclusiveOp, .{
         .signature = .{ .params = &x_y, .returns = .number },
         .description = "Random number in the upper-exclusive range [x, y).",
     }));
 
-    try g.register(RANDOM_PICK_ID, Operation.fromFn(randPickOp, .{
+    try group.register(RANDOM_PICK_ID, Operation.fromFn(randPickOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b", .arity = .variadic } }, .returns = .any },
         .description = "Pick one argument at random; only the chosen argument is evaluated.",
     }));
@@ -52,9 +52,9 @@ fn randomIntRangeAtMost(io: std.Io, comptime T: type, at_least: T, at_most: T) T
     const span: U = @as(U, @bitCast(at_most)) -% lo;
 
     const range = @as(u64, span) +| 1;
-    const r: U = @intCast(randomU64(io) % range);
+    const offset: U = @intCast(randomU64(io) % range);
 
-    return @bitCast(lo +% r);
+    return @bitCast(lo +% offset);
 }
 
 fn randomIntRangeLessThan(io: std.Io, comptime T: type, at_least: T, less_than: T) T {

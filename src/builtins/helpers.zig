@@ -8,10 +8,10 @@ const Args = exec.Args;
 const Env = exec.Env;
 const ExecError = exec.ExecError;
 
-pub fn checkListLength(env: *Env, n: usize) ExecError!void {
+pub fn checkListLength(env: *Env, length: usize) ExecError!void {
     if (env.bounds.max_list_length) |limit| {
-        if (n > limit) {
-            return env.failFmt(.invalid_argument, "List length {d} exceeds limit {d}", .{ n, limit });
+        if (length > limit) {
+            return env.failFmt(.invalid_argument, "List length {d} exceeds limit {d}", .{ length, limit });
         }
     }
 }
@@ -24,10 +24,10 @@ pub fn lettersOf(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocat
     return letters;
 }
 
-pub fn checkStringLength(env: *Env, n: usize) ExecError!void {
+pub fn checkStringLength(env: *Env, length: usize) ExecError!void {
     if (env.bounds.max_string_length) |limit| {
-        if (n > limit) {
-            return env.failFmt(.invalid_argument, "String length {d} exceeds limit {d}", .{ n, limit });
+        if (length > limit) {
+            return env.failFmt(.invalid_argument, "String length {d} exceeds limit {d}", .{ length, limit });
         }
     }
 }

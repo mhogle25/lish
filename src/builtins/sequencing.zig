@@ -15,18 +15,18 @@ const LOOP_ID = "loop";
 const WHILE_ID = "while";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "sequencing");
-    try g.register(ast.BLOCK_ID, Operation.fromFn(procOp, .{
+    const group = registry.group(allocator, "sequencing");
+    try group.register(ast.BLOCK_ID, Operation.fromFn(procOp, .{
         .signature = .{ .params = comptime &.{Param{ .name = "expr", .arity = .variadic }}, .returns = .any },
         .description = "Evaluate each argument in order and return the last result.",
     }));
 
-    try g.register(LOOP_ID, Operation.fromFn(loopOp, .{
+    try group.register(LOOP_ID, Operation.fromFn(loopOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding, .arity = .optional }, Param{ .name = "n", .type = .int }, Param{ .name = "body", .role = .body } }, .returns = .none },
         .description = "Evaluate the body n times; the 3-arg form binds the iteration index to a name.",
     }));
 
-    try g.register(WHILE_ID, Operation.fromFn(whileOp, .{
+    try group.register(WHILE_ID, Operation.fromFn(whileOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "cond" }, Param{ .name = "body" } }, .returns = .none },
         .description = "Evaluate the body repeatedly while the condition stays truthy.",
     }));
@@ -42,14 +42,14 @@ fn procOp(args: Args) ExecError!?Value {
 }
 
 fn loopOp(args: Args) ExecError!?Value {
-    const count = args.count();
-    if (count != 2 and count != 3) return args.env.fail(.arity_mismatch, "'" ++ LOOP_ID ++ "' expects 2 or 3 arguments");
+    const argument_count = args.count();
+    if (argument_count != 2 and argument_count != 3) return args.env.fail(.arity_mismatch, "'" ++ LOOP_ID ++ "' expects 2 or 3 arguments");
 
-    if (count == 2) {
-        const n = try args.at(0).resolveInt(LOOP_ID);
-        if (n < 0) return args.env.fail(.invalid_argument, "'" ++ LOOP_ID ++ "' count cannot be negative");
+    if (argument_count == 2) {
+        const count = try args.at(0).resolveInt(LOOP_ID);
+        if (count < 0) return args.env.fail(.invalid_argument, "'" ++ LOOP_ID ++ "' count cannot be negative");
         var i: i64 = 0;
-        while (i < n) : (i += 1) {
+        while (i < count) : (i += 1) {
             try args.env.spendFuel();
             _ = try args.at(1).get();
         }
@@ -63,13 +63,13 @@ fn loopOp(args: Args) ExecError!?Value {
     const raw_name = try args.at(0).resolveString(LOOP_ID, &name_buf);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
-    const n = try args.at(1).resolveInt(LOOP_ID);
-    if (n < 0) return args.env.fail(.invalid_argument, "'" ++ LOOP_ID ++ "' count cannot be negative");
+    const count = try args.at(1).resolveInt(LOOP_ID);
+    if (count < 0) return args.env.fail(.invalid_argument, "'" ++ LOOP_ID ++ "' count cannot be negative");
 
     const body = args.items[2];
     const index_entry = try iter_scope.getOrPut(args.env.allocator, name);
     var i: i64 = 0;
-    while (i < n) : (i += 1) {
+    while (i < count) : (i += 1) {
         try args.env.spendFuel();
         index_entry.* = .{ .value = .{ .int = i } };
         _ = try body.proc(args.env, &iter_scope);

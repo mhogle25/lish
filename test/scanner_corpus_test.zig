@@ -21,12 +21,12 @@ fn openFor(terminator: u8) ?u8 {
 }
 
 fn findMacroBreakBoundary(source: []const u8) ?u32 {
-    var lex = Lexer{ .source = source, .mode = .body };
+    var lexer = Lexer{ .source = source, .mode = .body };
     while (true) {
-        const t = lex.nextToken();
-        switch (t.type) {
+        const token = lexer.nextToken();
+        switch (token.type) {
             .eof => return null,
-            .macro_break => return t.start,
+            .macro_break => return token.start,
             else => {},
         }
     }

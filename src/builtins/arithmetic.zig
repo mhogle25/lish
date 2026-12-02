@@ -41,104 +41,104 @@ const int_fold = [_]Param{ .{ .name = "a", .type = .int }, .{ .name = "b", .type
 const shift = [_]Param{ .{ .name = "base", .type = .int }, .{ .name = "dist", .type = .int, .arity = .variadic } };
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "arithmetic");
-    try g.register(ADD_ID, Operation.fromFn(addOp, .{
+    const group = registry.group(allocator, "arithmetic");
+    try group.register(ADD_ID, Operation.fromFn(addOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },
         .description = "Sum all arguments; integer overflow saturates to the 64-bit bounds.",
     }));
 
-    try g.register(SUBTRACT_ID, Operation.fromFn(subtractOp, .{
+    try group.register(SUBTRACT_ID, Operation.fromFn(subtractOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },
         .description = "Subtract the remaining arguments from the first; integer overflow saturates.",
     }));
 
-    try g.register(MULTIPLY_ID, Operation.fromFn(multiplyOp, .{
+    try group.register(MULTIPLY_ID, Operation.fromFn(multiplyOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },
         .description = "Multiply all arguments; integer overflow saturates to the 64-bit bounds.",
     }));
 
-    try g.register(DIVIDE_ID, Operation.fromFn(divideOp, .{
+    try group.register(DIVIDE_ID, Operation.fromFn(divideOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },
         .description = "Divide the first argument by the rest; integer division truncates and division by zero yields 0.",
     }));
 
-    try g.register(MODULO_ID, Operation.fromFn(moduloOp, .{
+    try group.register(MODULO_ID, Operation.fromFn(moduloOp, .{
         .signature = .{ .params = &number_fold, .returns = .number },
         .description = "Modulo of the first argument by the rest; modulo by zero yields 0.",
     }));
 
-    try g.register(POWER_ID, Operation.fromFn(powerOp, .{
+    try group.register(POWER_ID, Operation.fromFn(powerOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "base", .type = .number }, Param{ .name = "exp", .type = .number, .arity = .variadic } }, .returns = .number },
         .description = "Raise the first argument to each subsequent power, left to right; integer overflow saturates.",
     }));
 
     // Overflow-explicit integer variants
-    try g.register(ADD_WRAP_ID, Operation.fromFn(addWrapOp, .{
+    try group.register(ADD_WRAP_ID, Operation.fromFn(addWrapOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Add integers with wraparound (modular) on overflow.",
     }));
 
-    try g.register(SUBTRACT_WRAP_ID, Operation.fromFn(subtractWrapOp, .{
+    try group.register(SUBTRACT_WRAP_ID, Operation.fromFn(subtractWrapOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Subtract integers with wraparound (modular) on overflow.",
     }));
 
-    try g.register(MULTIPLY_WRAP_ID, Operation.fromFn(multiplyWrapOp, .{
+    try group.register(MULTIPLY_WRAP_ID, Operation.fromFn(multiplyWrapOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Multiply integers with wraparound (modular) on overflow.",
     }));
 
-    try g.register(POWER_WRAP_ID, Operation.fromFn(powerWrapOp, .{
+    try group.register(POWER_WRAP_ID, Operation.fromFn(powerWrapOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Raise integers to each power with wraparound (modular) on overflow.",
     }));
 
-    try g.register(ADD_CHECKED_ID, Operation.fromFn(addCheckedOp, .{
+    try group.register(ADD_CHECKED_ID, Operation.fromFn(addCheckedOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Add integers, yielding $none on overflow instead of a wrong result.",
     }));
 
-    try g.register(SUBTRACT_CHECKED_ID, Operation.fromFn(subtractCheckedOp, .{
+    try group.register(SUBTRACT_CHECKED_ID, Operation.fromFn(subtractCheckedOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Subtract integers, yielding $none on overflow instead of a wrong result.",
     }));
 
-    try g.register(MULTIPLY_CHECKED_ID, Operation.fromFn(multiplyCheckedOp, .{
+    try group.register(MULTIPLY_CHECKED_ID, Operation.fromFn(multiplyCheckedOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Multiply integers, yielding $none on overflow instead of a wrong result.",
     }));
 
-    try g.register(POWER_CHECKED_ID, Operation.fromFn(powerCheckedOp, .{
+    try group.register(POWER_CHECKED_ID, Operation.fromFn(powerCheckedOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Raise integers to each power, yielding $none on overflow instead of a wrong result.",
     }));
 
-    try g.register(BITWISE_AND_ID, Operation.fromFn(bitwiseAndOp, .{
+    try group.register(BITWISE_AND_ID, Operation.fromFn(bitwiseAndOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Bitwise AND all integers.",
     }));
 
-    try g.register(BITWISE_OR_ID, Operation.fromFn(bitwiseOrOp, .{
+    try group.register(BITWISE_OR_ID, Operation.fromFn(bitwiseOrOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Bitwise OR all integers.",
     }));
 
-    try g.register(BITWISE_XOR_ID, Operation.fromFn(bitwiseXorOp, .{
+    try group.register(BITWISE_XOR_ID, Operation.fromFn(bitwiseXorOp, .{
         .signature = .{ .params = &int_fold, .returns = .int },
         .description = "Bitwise XOR all integers.",
     }));
 
-    try g.register(BITWISE_NOT_ID, Operation.fromFn(bitwiseNotOp, .{
+    try group.register(BITWISE_NOT_ID, Operation.fromFn(bitwiseNotOp, .{
         .signature = .{ .params = comptime &.{Param{ .name = "a", .type = .int }}, .returns = .int },
         .description = "Bitwise NOT an integer.",
     }));
 
-    try g.register(SHIFT_LEFT_ID, Operation.fromFn(shiftLeftOp, .{
+    try group.register(SHIFT_LEFT_ID, Operation.fromFn(shiftLeftOp, .{
         .signature = .{ .params = &shift, .returns = .int },
         .description = "Shift an integer's bits left by any integral amount; each amount after the first further shifts the integer.",
     }));
 
-    try g.register(SHIFT_RIGHT_ID, Operation.fromFn(shiftRightOp, .{
+    try group.register(SHIFT_RIGHT_ID, Operation.fromFn(shiftRightOp, .{
         .signature = .{ .params = &shift, .returns = .int },
         .description = "Shift an integer's bits right by any integral amount; each amount after the first further shifts the integer.",
     }));

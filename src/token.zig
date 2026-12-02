@@ -5,8 +5,7 @@ pub const TokenType = enum {
     int,
     float,
 
-    /// The `|` that separates a macro header from its body. Emitted only in
-    /// HEADER lexer mode; in BODY mode `|` is an ordinary operator/term char.
+    /// The `|` between a macro's header and body; only emitted in header mode.
     macro_separator,
     macro_break,
 
@@ -96,9 +95,7 @@ pub const Token = struct {
     line: u32,
     column: u32,
     invalid_escape_count: usize = 0,
-    /// The delimiter of a string-literal token (`"` or `'`), or null for any
-    /// other token. Lets consumers distinguish a quoted string from a bare
-    /// identifier, which are otherwise indistinguishable once parsed.
+    /// `"` or `'` for a string literal, else null: the only thing telling it from a bare identifier once parsed.
     quote: ?u8 = null,
 
     pub fn hasInvalidEscapes(self: Token) bool {
@@ -106,10 +103,7 @@ pub const Token = struct {
     }
 };
 
-/// Byte span of a `##` comment in source. The lexer discards comments from the
-/// token stream; tooling that wants them (the LSP) collects spans into a sink
-/// (see `lexer.CommentSink`). `start` is the opening `#`; `end` is one past the
-/// comment's last byte.
+/// `start` is the opening `#`, `end` one past the comment's last byte.
 pub const CommentSpan = struct {
     start: u32,
     end: u32,

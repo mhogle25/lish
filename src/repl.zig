@@ -56,7 +56,6 @@ pub fn writeResult(writer: *std.Io.Writer, value: value_mod.Value) std.Io.Writer
     try value.format(writer);
 }
 
-/// Maximum size of the REPL config file read from `~/.config/lish/config`.
 const CONFIG_FILE_MAX_SIZE = 64 * 1024;
 
 pub const ReplConfig = struct {
@@ -113,10 +112,10 @@ fn highlightOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?val
 
 fn maxCallDepthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
     const value = try args.single(op_max_call_depth);
-    const n = try value.resolveInt(op_max_call_depth);
-    if (n < 1) return args.env.fail(.invalid_argument, op_max_call_depth ++ " must be a positive integer");
+    const number = try value.resolveInt(op_max_call_depth);
+    if (number < 1) return args.env.fail(.invalid_argument, op_max_call_depth ++ " must be a positive integer");
 
-    config.bounds.max_call_depth = @intCast(n);
+    config.bounds.max_call_depth = @intCast(number);
 
     return null;
 }
@@ -164,16 +163,16 @@ fn macrosOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_
 }
 
 fn indentWidthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const n = try (try args.single(op_indent_width)).resolveInt(op_indent_width);
-    if (n < 1) return args.env.fail(.invalid_argument, op_indent_width ++ " must be a positive integer");
-    config.indent_width = @intCast(n);
+    const number = try (try args.single(op_indent_width)).resolveInt(op_indent_width);
+    if (number < 1) return args.env.fail(.invalid_argument, op_indent_width ++ " must be a positive integer");
+    config.indent_width = @intCast(number);
     return null;
 }
 
 fn historySizeOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const n = try (try args.single(op_history_size)).resolveInt(op_history_size);
-    if (n < 1) return args.env.fail(.invalid_argument, op_history_size ++ " must be a positive integer");
-    config.history_size = @intCast(n);
+    const number = try (try args.single(op_history_size)).resolveInt(op_history_size);
+    if (number < 1) return args.env.fail(.invalid_argument, op_history_size ++ " must be a positive integer");
+    config.history_size = @intCast(number);
     return null;
 }
 
@@ -191,7 +190,7 @@ pub const CONFIG_DIRECTORY_NAME = "lish";
 pub const CONFIG_FILE_NAME = "config" ++ process_mod.LISH_EXTENSION;
 
 fn configFilePath(environ: std.process.Environ, allocator: Allocator) Allocator.Error!?[]const u8 {
-    if (environ.getPosix("XDG_CONFIG_HOME")) |xdg| return try std.Io.Dir.path.join(allocator, &.{ xdg, CONFIG_DIRECTORY_NAME, CONFIG_FILE_NAME });
+    if (environ.getPosix("XDG_CONFIG_HOME")) |config_home| return try std.Io.Dir.path.join(allocator, &.{ config_home, CONFIG_DIRECTORY_NAME, CONFIG_FILE_NAME });
     if (environ.getPosix("HOME")) |home| return try std.Io.Dir.path.join(allocator, &.{ home, ".config", CONFIG_DIRECTORY_NAME, CONFIG_FILE_NAME });
     return null;
 }
@@ -222,11 +221,11 @@ pub fn initConfig(io: std.Io, environ: std.process.Environ, allocator: Allocator
     const path = (try configFilePath(environ, allocator)) orelse return null;
     errdefer allocator.free(path);
 
-    const cwd = std.Io.Dir.cwd();
-    cwd.access(io, path, .{}) catch |err| switch (err) {
+    const working_directory = std.Io.Dir.cwd();
+    working_directory.access(io, path, .{}) catch |err| switch (err) {
         error.FileNotFound => {
-            if (std.Io.Dir.path.dirname(path)) |dir| try cwd.createDirPath(io, dir);
-            try cwd.writeFile(io, .{ .sub_path = path, .data = STARTER_CONFIG });
+            if (std.Io.Dir.path.dirname(path)) |directory| try working_directory.createDirPath(io, directory);
+            try working_directory.writeFile(io, .{ .sub_path = path, .data = STARTER_CONFIG });
             return .{ .path = path, .created = true };
         },
         else => return err,
@@ -237,68 +236,68 @@ pub fn initConfig(io: std.Io, environ: std.process.Environ, allocator: Allocator
 const MACROS_ID = "macros";
 
 pub fn registerConfigOps(registry: *exec_mod.Registry, config: *ReplConfig, allocator: Allocator) exec_mod.RegisterOperationError!void {
-    const g = registry.group(allocator, "repl-config");
-    try g.register(op_autopair_insert, exec_mod.Operation.fromBoundFn(ReplConfig, autopairInsertOp, config, .{
+    const group = registry.group(allocator, "repl-config");
+    try group.register(op_autopair_insert, exec_mod.Operation.fromBoundFn(ReplConfig, autopairInsertOp, config, .{
         .signature = .{ .params = &on_off, .returns = .none },
         .description = "REPL config: insert the matching closer when you type an opening bracket or quote.",
     }));
 
-    try g.register(op_autopair_delete, exec_mod.Operation.fromBoundFn(ReplConfig, autopairDeleteOp, config, .{
+    try group.register(op_autopair_delete, exec_mod.Operation.fromBoundFn(ReplConfig, autopairDeleteOp, config, .{
         .signature = .{ .params = &on_off, .returns = .none },
         .description = "REPL config: delete the matching closer when you backspace an opening bracket.",
     }));
 
-    try g.register(op_bracket_expand, exec_mod.Operation.fromBoundFn(ReplConfig, bracketExpandOp, config, .{
+    try group.register(op_bracket_expand, exec_mod.Operation.fromBoundFn(ReplConfig, bracketExpandOp, config, .{
         .signature = .{ .params = &on_off, .returns = .none },
         .description = "REPL config: Alt+Enter inside a bracket pair expands it across lines; backspace collapses it.",
     }));
 
-    try g.register(op_highlight, exec_mod.Operation.fromBoundFn(ReplConfig, highlightOp, config, .{
+    try group.register(op_highlight, exec_mod.Operation.fromBoundFn(ReplConfig, highlightOp, config, .{
         .signature = .{ .params = &on_off, .returns = .none },
         .description = "REPL config: syntax highlighting of the input line.",
     }));
 
-    try g.register(op_max_call_depth, exec_mod.Operation.fromBoundFn(ReplConfig, maxCallDepthOp, config, .{
+    try group.register(op_max_call_depth, exec_mod.Operation.fromBoundFn(ReplConfig, maxCallDepthOp, config, .{
         .signature = .{ .params = comptime &.{Param{ .name = "n" }}, .returns = .none },
         .description = "REPL config: maximum operation call-stack depth before recursion is stopped.",
     }));
 
-    try g.register(op_fuel, exec_mod.Operation.fromBoundFn(ReplConfig, fuelOp, config, .{
+    try group.register(op_fuel, exec_mod.Operation.fromBoundFn(ReplConfig, fuelOp, config, .{
         .signature = .{ .params = &n_off, .returns = .none },
         .description = "REPL config: maximum evaluation steps per expression, or $off to disable.",
     }));
 
-    try g.register(op_max_list_length, exec_mod.Operation.fromBoundFn(ReplConfig, maxListLengthOp, config, .{
+    try group.register(op_max_list_length, exec_mod.Operation.fromBoundFn(ReplConfig, maxListLengthOp, config, .{
         .signature = .{ .params = &n_off, .returns = .none },
         .description = "REPL config: maximum list length, or $off to disable.",
     }));
 
-    try g.register(op_max_string_length, exec_mod.Operation.fromBoundFn(ReplConfig, maxStringLengthOp, config, .{
+    try group.register(op_max_string_length, exec_mod.Operation.fromBoundFn(ReplConfig, maxStringLengthOp, config, .{
         .signature = .{ .params = &n_off, .returns = .none },
         .description = "REPL config: maximum string length, or $off to disable.",
     }));
 
-    try g.register(op_max_eval_bytes, exec_mod.Operation.fromBoundFn(ReplConfig, maxEvalBytesOp, config, .{
+    try group.register(op_max_eval_bytes, exec_mod.Operation.fromBoundFn(ReplConfig, maxEvalBytesOp, config, .{
         .signature = .{ .params = &n_off, .returns = .none },
         .description = "REPL config: maximum bytes one evaluation may allocate, or $off to disable.",
     }));
 
-    try g.register(MACROS_ID, exec_mod.Operation.fromBoundFn(ReplConfig, macrosOp, config, .{
+    try group.register(MACROS_ID, exec_mod.Operation.fromBoundFn(ReplConfig, macrosOp, config, .{
         .signature = .{ .params = comptime &.{Param{ .name = "path" }}, .returns = .none },
         .description = "REPL config: load macros from a .lishmacro file or a folder of them; a leading ~/ is your home folder.",
     }));
 
-    try g.register(op_indent_width, exec_mod.Operation.fromBoundFn(ReplConfig, indentWidthOp, config, .{
+    try group.register(op_indent_width, exec_mod.Operation.fromBoundFn(ReplConfig, indentWidthOp, config, .{
         .signature = .{ .params = comptime &.{Param{ .name = "n" }}, .returns = .none },
         .description = "REPL config: spaces per Tab / indent level.",
     }));
 
-    try g.register(op_history_size, exec_mod.Operation.fromBoundFn(ReplConfig, historySizeOp, config, .{
+    try group.register(op_history_size, exec_mod.Operation.fromBoundFn(ReplConfig, historySizeOp, config, .{
         .signature = .{ .params = comptime &.{Param{ .name = "n" }}, .returns = .none },
         .description = "REPL config: lines of command history to retain.",
     }));
 
-    try g.register(op_prompt, exec_mod.Operation.fromBoundFn(ReplConfig, promptOp, config, .{
+    try group.register(op_prompt, exec_mod.Operation.fromBoundFn(ReplConfig, promptOp, config, .{
         .signature = .{ .params = comptime &.{Param{ .name = "text" }}, .returns = .none },
         .description = "REPL config: the input prompt string.",
     }));
@@ -496,8 +495,8 @@ test "piped input and script files share one size limit" {
 }
 
 test "writeResult renders source style" {
-    var buf: [64]u8 = undefined;
-    var writer = std.Io.Writer.fixed(&buf);
+    var buffer: [64]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
     try writeResult(&writer, .{ .string = "hi" });
     try std.testing.expectEqualStrings("=> \"hi\"", writer.buffered());
 
@@ -671,22 +670,22 @@ test "loadConfig: no file is absent, a folder in its place is unreadable, a file
     defer arena.deinit();
     const memory = arena.allocator();
 
-    var tmp = testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const config_home = try std.Io.Dir.path.join(memory, &.{ ".zig-cache", "tmp", tmp.sub_path[0..] });
+    var temporary = testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const config_home = try std.Io.Dir.path.join(memory, &.{ ".zig-cache", "tmp", temporary.sub_path[0..] });
     const environ = try environForTest(memory, config_home);
     var config = ReplConfig.init(memory);
 
     try testing.expectEqual(ConfigLoad.absent, try loadConfig(io, environ, try sharedForTest(memory), &config, memory));
 
-    try tmp.dir.createDirPath(io, "lish/config.lish");
+    try temporary.dir.createDirPath(io, "lish/config.lish");
     switch (try loadConfig(io, environ, try sharedForTest(memory), &config, memory)) {
         .unreadable => |unreadable| try testing.expectEqual(error.IsDir, unreadable.reason),
         .absent, .ran => return error.TestUnexpectedResult,
     }
 
-    try tmp.dir.deleteDir(io, "lish/config.lish");
-    try tmp.dir.writeFile(io, .{ .sub_path = "lish/config.lish", .data = "indent-width 2" });
+    try temporary.dir.deleteDir(io, "lish/config.lish");
+    try temporary.dir.writeFile(io, .{ .sub_path = "lish/config.lish", .data = "indent-width 2" });
     switch (try loadConfig(io, environ, try sharedForTest(memory), &config, memory)) {
         .ran => |ran| {
             try expectApplied(ran.result);
@@ -718,9 +717,9 @@ const CommandRun = struct {
 
 fn runForTest(allocator: Allocator, source: diagnostics.Source, color: ReplColor) !CommandRun {
     const io = testing.io;
-    var tmp = testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const out_file = try tmp.dir.createFile(io, "out", .{});
+    var temporary = testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const out_file = try temporary.dir.createFile(io, "out", .{});
     defer out_file.close(io);
     var out_buffer: [4096]u8 = undefined;
     var out = out_file.writerStreaming(io, &out_buffer);
@@ -734,7 +733,7 @@ fn runForTest(allocator: Allocator, source: diagnostics.Source, color: ReplColor
 
     var err: std.Io.Writer.Allocating = .init(allocator);
     const status = try runCommand(&session, source, &out, &err.writer, color);
-    const written = try tmp.dir.readFileAlloc(io, "out", allocator, .unlimited);
+    const written = try temporary.dir.readFileAlloc(io, "out", allocator, .unlimited);
     return .{ .status = status, .out = written, .err = err.written() };
 }
 
@@ -742,9 +741,9 @@ const no_color: ReplColor = .{ .errors = false, .results = false };
 
 test "runCommand: each command's output is on the screen, in order, as soon as the command finishes" {
     const io = testing.io;
-    var tmp = testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const screen = try tmp.dir.createFile(io, "screen", .{});
+    var temporary = testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const screen = try temporary.dir.createFile(io, "screen", .{});
     defer screen.close(io);
 
     var stdout_buffer: [4096]u8 = undefined;
@@ -769,7 +768,7 @@ test "runCommand: each command's output is on the screen, in order, as soon as t
     };
     for (steps) |step| {
         _ = try runCommand(&session, .{ .name = null, .text = step.command }, &stdout_writer, &stderr_writer.interface, no_color);
-        const contents = try tmp.dir.readFile(io, "screen", &contents_buffer);
+        const contents = try temporary.dir.readFile(io, "screen", &contents_buffer);
         const added = contents[shown..];
         if (step.exactly) try testing.expectEqualStrings(step.adds, added) else try testing.expect(std.mem.indexOf(u8, added, step.adds) != null);
         shown = contents.len;
@@ -849,9 +848,9 @@ test "runCommand: output that can't be written ends the command with WriteFailed
 
 test "runCommand: a problem report that can't be written ends the command with WriteFailed" {
     const io = testing.io;
-    var tmp = testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const out_file = try tmp.dir.createFile(io, "out", .{});
+    var temporary = testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const out_file = try temporary.dir.createFile(io, "out", .{});
     defer out_file.close(io);
     var out_buffer: [64]u8 = undefined;
     var out = out_file.writerStreaming(io, &out_buffer);
@@ -869,9 +868,9 @@ test "runCommand: a problem report that can't be written ends the command with W
 
 test "runLine: blank lines keep the last status, exit and quit end the REPL, clear and commands report failed writes" {
     const io = testing.io;
-    var tmp = testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const out_file = try tmp.dir.createFile(io, "out", .{});
+    var temporary = testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const out_file = try temporary.dir.createFile(io, "out", .{});
     defer out_file.close(io);
     var out_buffer: [64]u8 = undefined;
     var out = out_file.writerStreaming(io, &out_buffer);

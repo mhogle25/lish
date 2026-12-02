@@ -36,8 +36,8 @@ pub fn main(init: std.process.Init) !void {
     try output_dir.writeFile(io, .{ .sub_path = ROOT_FILE, .data = root.written() });
 }
 
-/// Returns whether the doc has any block.
 fn writeDocAsZig(output: *std.Io.Writer, doc_path: []const u8, markdown: []const u8) !bool {
+    // Returns whether the doc has any block.
     var lines = std.mem.splitScalar(u8, markdown, '\n');
     var line_number: usize = 0;
     var open_block_line: ?usize = null;

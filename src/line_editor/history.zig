@@ -5,27 +5,21 @@ const Allocator = std.mem.Allocator;
 const LineBuffer = buffer_mod.LineBuffer;
 const EditError = buffer_mod.EditError;
 
-/// Physical ring capacity. The active `limit` (how many lines are actually
-/// retained) is configurable up to this; the rest of the array stays unused.
+/// The ring's fixed size; the configurable `limit` can be at most this.
 pub const HISTORY_CAPACITY = 1024;
-/// Default retained history size.
 pub const DEFAULT_HISTORY_SIZE = 256;
 
-/// Ring buffer of past input lines plus browse state. Methods that change the
-/// current input take a `*LineBuffer` so History stays decoupled from the
-/// editor's orchestration role.
+/// Methods that change the current input take a `*LineBuffer`, so History doesn't depend on the editor.
 pub const History = struct {
     entries: [HISTORY_CAPACITY]?[]const u8 = @splat(null),
     count: usize = 0,
     write_index: usize = 0,
-    /// Active retained-history size (the logical ring length). Set before use.
+    /// How many lines are kept, up to `HISTORY_CAPACITY`.
     limit: usize = DEFAULT_HISTORY_SIZE,
-    /// When browsing, index into `entries` of the currently-displayed entry.
-    /// Null means not browsing.
+    /// Index into `entries` of the entry shown while browsing; null when not browsing.
     browse_index: ?usize = null,
 
-    /// Backup of the in-progress line captured when browsing starts so that
-    /// stepping past the newest entry restores what the user was typing.
+    /// The line being typed when browsing started, restored by stepping past the newest entry.
     saved_line: std.ArrayList(u8) = .empty,
 
     allocator: Allocator,
@@ -34,8 +28,8 @@ pub const History = struct {
         return .{ .allocator = allocator };
     }
 
-    pub fn setLimit(self: *History, n: usize) void {
-        self.limit = @min(@max(n, 1), HISTORY_CAPACITY);
+    pub fn setLimit(self: *History, limit: usize) void {
+        self.limit = @min(@max(limit, 1), HISTORY_CAPACITY);
     }
 
     pub fn deinit(self: *History) void {
@@ -119,9 +113,7 @@ pub const History = struct {
         self.browse_index = null;
     }
 
-    /// Where to place the cursor after loading a recalled entry. `up` lands at
-    /// the end and `down` at the start so multiline navigation continues in the
-    /// direction the user was already moving.
+    /// `up` lands at the end and `down` at the start, so multiline navigation keeps going the way the user was moving.
     const CursorAt = enum { start, end };
 
     fn loadEntry(self: *History, index: usize, buffer: *LineBuffer, cursor_at: CursorAt) EditError!void {
@@ -225,9 +217,9 @@ test "history: ring buffer wrapping" {
     var history = History.init(std.testing.allocator);
     defer history.deinit();
 
-    for (0..DEFAULT_HISTORY_SIZE + 10) |idx| {
+    for (0..DEFAULT_HISTORY_SIZE + 10) |index| {
         var num_buf: [16]u8 = undefined;
-        const num_str = std.mem.print(&num_buf, "cmd {d}", .{idx}) catch continue;
+        const num_str = std.mem.print(&num_buf, "cmd {d}", .{index}) catch continue;
         try history.add(num_str);
     }
 

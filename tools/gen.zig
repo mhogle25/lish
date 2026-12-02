@@ -70,8 +70,8 @@ const limits = collect(LIMIT_MIN, std.math.maxInt(i128));
 fn longestName(comptime sets: []const []const Constant) comptime_int {
     comptime {
         var max = 0;
-        for (sets) |set| for (set) |c| {
-            if (c.name.len > max) max = c.name.len;
+        for (sets) |set| for (set) |constant| {
+            if (constant.name.len > max) max = constant.name.len;
         };
         return max;
     }
@@ -87,7 +87,7 @@ fn jsValue(comptime value: i128) []const u8 {
     return switch (@as(u8, @intCast(value))) {
         '\'' => "\"'\"",
         '\\' => "'\\\\'",
-        else => |ch| std.fmt.comptimePrint("'{c}'", .{ch}),
+        else => |character| std.fmt.comptimePrint("'{c}'", .{character}),
     };
 }
 
@@ -96,7 +96,7 @@ fn cValue(comptime value: i128) []const u8 {
     return switch (@as(u8, @intCast(value))) {
         '\'' => "'\\''",
         '\\' => "'\\\\'",
-        else => |ch| std.fmt.comptimePrint("'{c}'", .{ch}),
+        else => |character| std.fmt.comptimePrint("'{c}'", .{character}),
     };
 }
 
@@ -105,12 +105,12 @@ fn buildJs() []const u8 {
         const width = longestName(&.{ characters, limits });
         var out: []const u8 = HEADER ++ "\nmodule.exports = {\n";
         out = out ++ "    // Structural source characters.\n";
-        for (characters) |c| {
-            out = out ++ "    " ++ c.name ++ ":" ++ padding(c.name, width) ++ jsValue(c.value) ++ ",\n";
+        for (characters) |constant| {
+            out = out ++ "    " ++ constant.name ++ ":" ++ padding(constant.name, width) ++ jsValue(constant.value) ++ ",\n";
         }
         out = out ++ "\n    // Parse-time limits.\n";
-        for (limits) |c| {
-            out = out ++ "    " ++ c.name ++ ":" ++ padding(c.name, width) ++ jsValue(c.value) ++ ",\n";
+        for (limits) |constant| {
+            out = out ++ "    " ++ constant.name ++ ":" ++ padding(constant.name, width) ++ jsValue(constant.value) ++ ",\n";
         }
         return out ++ "};\n";
     }
@@ -128,14 +128,14 @@ fn buildC() []const u8 {
             \\// Structural source characters.
             \\
         ;
-        for (characters) |c| {
-            const name = prefix ++ c.name;
-            out = out ++ "#define " ++ name ++ padding(name, width) ++ cValue(c.value) ++ "\n";
+        for (characters) |constant| {
+            const name = prefix ++ constant.name;
+            out = out ++ "#define " ++ name ++ padding(name, width) ++ cValue(constant.value) ++ "\n";
         }
         out = out ++ "\n// Parse-time limits.\n";
-        for (limits) |c| {
-            const name = prefix ++ c.name;
-            out = out ++ "#define " ++ name ++ padding(name, width) ++ cValue(c.value) ++ "\n";
+        for (limits) |constant| {
+            const name = prefix ++ constant.name;
+            out = out ++ "#define " ++ name ++ padding(name, width) ++ cValue(constant.value) ++ "\n";
         }
         return out ++ "\n#endif\n";
     }
@@ -153,11 +153,11 @@ fn collectEscapeSymbols() []const u8 {
     }
 }
 
-fn jsonChar(comptime ch: u8) []const u8 {
-    return switch (ch) {
+fn jsonChar(comptime character: u8) []const u8 {
+    return switch (character) {
         '\\' => "\"\\\\\"",
         '"' => "\"\\\"\"",
-        else => std.fmt.comptimePrint("\"{c}\"", .{ch}),
+        else => std.fmt.comptimePrint("\"{c}\"", .{character}),
     };
 }
 
@@ -182,33 +182,40 @@ const js_content = buildJs();
 const c_content = buildC();
 const escapes_content = buildEscapesJs();
 
+const STDERR_BUFFER_BYTES = 256;
+const STDOUT_BUFFER_BYTES = 256;
+
 pub fn main(init: std.process.Init) !void {
     const io = init.io;
 
-    var stderr_writer = std.Io.File.stderr().writer(io, &.{});
+    var stderr_buffer: [STDERR_BUFFER_BYTES]u8 = undefined;
+    var stderr_writer = std.Io.File.stderr().writer(io, &stderr_buffer);
     const stderr = &stderr_writer.interface;
 
-    var arg_iter = init.minimal.args.iterate();
-    _ = arg_iter.next();
-    const out_dir = arg_iter.next() orelse {
+    var arguments = init.minimal.args.iterate();
+    _ = arguments.next();
+    const output_directory = arguments.next() orelse {
         try stderr.writeAll("usage: gen <output-directory>\n");
+        try stderr.flush();
         return error.MissingOutputDirectory;
     };
 
-    const cwd = std.Io.Dir.cwd();
-    try cwd.createDirPath(io, out_dir);
+    const working_directory = std.Io.Dir.cwd();
+    try working_directory.createDirPath(io, output_directory);
 
-    try writeInto(io, cwd, out_dir, "constants.js", js_content);
-    try writeInto(io, cwd, out_dir, "constants.h", c_content);
-    try writeInto(io, cwd, out_dir, "escapes.js", escapes_content);
+    try writeInto(io, working_directory, output_directory, "constants.js", js_content);
+    try writeInto(io, working_directory, output_directory, "constants.h", c_content);
+    try writeInto(io, working_directory, output_directory, "escapes.js", escapes_content);
 
-    var stdout_writer = std.Io.File.stdout().writer(io, &.{});
+    var stdout_buffer: [STDOUT_BUFFER_BYTES]u8 = undefined;
+    var stdout_writer = std.Io.File.stdout().writer(io, &stdout_buffer);
     const stdout = &stdout_writer.interface;
-    try stdout.print("gen: wrote constants.js, constants.h, escapes.js to {s}\n", .{out_dir});
+    try stdout.print("gen: wrote constants.js, constants.h, escapes.js to {s}\n", .{output_directory});
+    try stdout.flush();
 }
 
-fn writeInto(io: std.Io, dir: std.Io.Dir, out_dir: []const u8, name: []const u8, data: []const u8) !void {
-    var path_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const path = try std.mem.print(&path_buf, "{s}/{s}", .{ out_dir, name });
-    try dir.writeFile(io, .{ .sub_path = path, .data = data });
+fn writeInto(io: std.Io, directory: std.Io.Dir, output_directory: []const u8, name: []const u8, data: []const u8) !void {
+    var path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try std.mem.print(&path_buffer, "{s}/{s}", .{ output_directory, name });
+    try directory.writeFile(io, .{ .sub_path = path, .data = data });
 }

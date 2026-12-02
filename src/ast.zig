@@ -7,16 +7,11 @@ const Value = val.Value;
 const Allocator = std.mem.Allocator;
 pub const Position = exec_mod.Position;
 
-/// AST node, the intermediate representation produced by parsing. Validated
-/// into executable Thunks before evaluation. Carries its source position
-/// uniformly; the variant in `body` describes what kind of node it is.
+/// What parsing produces, validated into Thunks before evaluation; `body` says what kind of node it is.
 pub const AstNode = struct {
     position: Position,
     body: AstNodeBody,
-    /// The quote delimiter (`"` or `'`) if this node is a string literal, else
-    /// null. A bare identifier and a quoted string both parse to
-    /// `value_literal: .string`; this is the only thing that tells them apart
-    /// (the executable form treats them identically). Tooling-only.
+    /// The delimiter (`"` or `'`) of a string literal, else null: the only thing telling it from a bare identifier, which parses the same. Tooling-only.
     quote: ?u8 = null,
 
     pub fn isErr(self: AstNode) bool {
@@ -56,15 +51,13 @@ pub const AstErrorType = enum {
     logical,
 };
 
-/// Error payload attached to an `err`-variant AstNode. The source position is
-/// the wrapping AstNode's `position` field; nothing duplicated here.
+/// The position is the wrapping AstNode's.
 pub const AstError = struct {
     message: []const u8,
     err_type: AstErrorType,
 };
 
-/// Bracket error nested inside an AstExpression (not wrapped in an AstNode of
-/// its own), so it carries its own position.
+/// Nested in an AstExpression rather than wrapped in an AstNode, so it carries its own position.
 pub const AstBracketError = struct {
     position: Position,
     message: []const u8,
@@ -76,9 +69,9 @@ pub const BLOCK_ID = "proc";
 
 // AST construction helpers
 
-pub fn makeValueLiteral(allocator: Allocator, position: Position, v: Value) Allocator.Error!*AstNode {
+pub fn makeValueLiteral(allocator: Allocator, position: Position, value: Value) Allocator.Error!*AstNode {
     const node = try allocator.create(AstNode);
-    node.* = .{ .position = position, .body = .{ .value_literal = v } };
+    node.* = .{ .position = position, .body = .{ .value_literal = value } };
     return node;
 }
 

@@ -25,38 +25,38 @@ const ISNT_ID = "isnt";
 const COMPARE_ID = "compare";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "comparison");
-    try g.register(LESS_ID, Operation.fromFn(lessThanOp, .{
+    const group = registry.group(allocator, "comparison");
+    try group.register(LESS_ID, Operation.fromFn(lessThanOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the arguments are strictly increasing.",
     }));
 
-    try g.register(LESS_OR_EQUAL_ID, Operation.fromFn(lessThanOrEqualOp, .{
+    try group.register(LESS_OR_EQUAL_ID, Operation.fromFn(lessThanOrEqualOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the arguments are non-decreasing.",
     }));
 
-    try g.register(GREATER_ID, Operation.fromFn(greaterThanOp, .{
+    try group.register(GREATER_ID, Operation.fromFn(greaterThanOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the arguments are strictly decreasing.",
     }));
 
-    try g.register(GREATER_OR_EQUAL_ID, Operation.fromFn(greaterThanOrEqualOp, .{
+    try group.register(GREATER_OR_EQUAL_ID, Operation.fromFn(greaterThanOrEqualOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the arguments are non-increasing.",
     }));
 
-    try g.register(IS_ID, Operation.fromFn(isOp, .{
+    try group.register(IS_ID, Operation.fromFn(isOp, .{
         .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Equality test; returns the first value when all arguments are equal, else $none.",
     }));
 
-    try g.register(ISNT_ID, Operation.fromFn(isntOp, .{
+    try group.register(ISNT_ID, Operation.fromFn(isntOp, .{
         .signature = .{ .params = &ab, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Inequality test; returns the left value when the two differ, else $none.",
     }));
 
-    try g.register(COMPARE_ID, Operation.fromFn(compareOp, .{
+    try group.register(COMPARE_ID, Operation.fromFn(compareOp, .{
         .signature = .{ .params = comptime &.{ .{ .name = "a", .type = .{ .one_of = &.{ .number, .string } } }, .{ .name = "b", .type = .{ .one_of = &.{ .number, .string } } } }, .returns = .int },
         .description = "Three-way compare; returns -1, 0, or 1 ordering two numbers or strings.",
     }));
@@ -65,9 +65,11 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 fn lessThanOp(args: Args) ExecError!?Value {
     return helpers.numericComparison(args, LESS_ID, cmpLtInt, cmpLtFloat);
 }
+
 fn cmpLtInt(left: i64, right: i64) bool {
     return left < right;
 }
+
 fn cmpLtFloat(left: f64, right: f64) bool {
     return left < right;
 }
@@ -75,9 +77,11 @@ fn cmpLtFloat(left: f64, right: f64) bool {
 fn lessThanOrEqualOp(args: Args) ExecError!?Value {
     return helpers.numericComparison(args, LESS_OR_EQUAL_ID, cmpLeInt, cmpLeFloat);
 }
+
 fn cmpLeInt(left: i64, right: i64) bool {
     return left <= right;
 }
+
 fn cmpLeFloat(left: f64, right: f64) bool {
     return left <= right;
 }
@@ -85,9 +89,11 @@ fn cmpLeFloat(left: f64, right: f64) bool {
 fn greaterThanOp(args: Args) ExecError!?Value {
     return helpers.numericComparison(args, GREATER_ID, cmpGtInt, cmpGtFloat);
 }
+
 fn cmpGtInt(left: i64, right: i64) bool {
     return left > right;
 }
+
 fn cmpGtFloat(left: f64, right: f64) bool {
     return left > right;
 }
@@ -95,9 +101,11 @@ fn cmpGtFloat(left: f64, right: f64) bool {
 fn greaterThanOrEqualOp(args: Args) ExecError!?Value {
     return helpers.numericComparison(args, GREATER_OR_EQUAL_ID, cmpGeInt, cmpGeFloat);
 }
+
 fn cmpGeInt(left: i64, right: i64) bool {
     return left >= right;
 }
+
 fn cmpGeFloat(left: f64, right: f64) bool {
     return left >= right;
 }

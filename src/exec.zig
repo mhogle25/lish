@@ -13,30 +13,18 @@ pub const ExecError = Allocator.Error || error{RuntimeError};
 
 // Position and source tracking
 
-/// Byte-offset span into a source. Line/column computed on demand by the host
-/// from these offsets plus the source content.
+/// A byte range in the source; the host works out line and column from it.
 pub const Position = struct {
     start: u32,
     end: u32,
 
-    /// Synthetic position for thunks not constructed from source (e.g.,
-    /// scope bindings created at runtime by setValue).
+    /// For thunks not built from source, such as bindings `setValue` makes at runtime.
     pub const synthetic: Position = .{ .start = 0, .end = 0 };
 };
 
 // Runtime errors
 
-/// lish signals a non-happy path in one of three tiers; pick by asking "would
-/// the caller sensibly handle this, or did they make a mistake?":
-///   - $none:      legitimate absence in the op's domain (out-of-bounds index,
-///                 no match, predicate false). Composable; the caller may handle it.
-///   - Result err: a recoverable failure carrying a reason (the [err msg] type).
-///   - panic:      a contract violation (wrong runtime type/shape, "impossible"
-///                 case). Not meant to be caught. So a wrong type is a panic,
-///                 never a silent $none.
-///
-/// ErrorCategory tags tier-3 panics so hosts can distinguish (e.g.) "fuel
-/// exhausted" from "type mismatch" without parsing the message text.
+/// What kind of panic happened, so a host needn't read the message. A panic is for a broken contract, such as a wrong type; absence is `$none`, and a failure the caller can handle is an `[err msg]` result.
 pub const ErrorCategory = enum {
     fuel_exhausted, // bounds: fuel
     memory_exhausted, // bounds: max_eval_bytes
@@ -54,8 +42,7 @@ pub const ErrorCategory = enum {
     internal, // interpreter bug / shouldn't-happen
 };
 
-/// Structured runtime error stored on Env.runtime_error after env.fail().
-/// Where it happened is captured automatically from Env at the moment of failure.
+/// Set on `Env.runtime_error` by `env.fail`, with where it happened.
 pub const RuntimeErr = struct {
     category: ErrorCategory,
     message: []const u8,
@@ -117,8 +104,7 @@ pub const ThunkBody = union(enum) {
 
 // Expression
 
-/// A call site with no slot: runtime-built expressions (e.g. `apply`) and anything
-/// never lowered. Always dispatched dynamically, never memoized.
+/// A call site with no slot, such as an expression `apply` builds at runtime: always looked up by name, never remembered.
 pub const NO_SITE: u32 = std.math.maxInt(u32);
 
 pub const Callable = union(enum) {
@@ -133,26 +119,21 @@ pub const Resolution = union(enum) {
 };
 
 pub const Expression = struct {
-    /// The call-site name: usually a string literal thunk (`+`, `map`), but may
-    /// be a computed thunk. Resolution reads this; it is never overwritten.
+    /// Usually a string literal thunk (`+`, `map`), but may be computed; never overwritten.
     name: *const Thunk,
     args: []const *const Thunk,
-    /// Call-site id local to this expression's unit (0..unit.site_count), indexing
-    /// the active unit's slot array. `NO_SITE` for runtime-built expressions.
+    /// Indexes the running unit's slot array; `NO_SITE` for runtime-built expressions.
     site: u32 = NO_SITE,
 };
 
-/// One lowered AST (a top-level parse or a macro body). Its expressions share a
-/// slot array, indexed by local `site` ids. `unit_id` keys the resolution cache;
-/// `site_count` sizes the array.
+/// One lowered AST (a top-level parse or a macro body) whose expressions share one slot array; `unit_id` keys the resolution cache.
 pub const Unit = struct {
     root: *const Thunk,
     unit_id: u64,
     site_count: u32,
 };
 
-/// Process-wide unit identities, one per lowered unit. 64 bits so the count never
-/// wraps: a reused id would hand a new unit an old unit's remembered lookups.
+/// 64 bits so it never wraps: a reused id would hand a new unit an old unit's remembered lookups.
 var unit_id_counter: std.atomic.Value(u64) = .init(0);
 
 pub fn nextUnitId() u64 {
@@ -169,13 +150,7 @@ pub const Caller = struct {
     pub const top_level: Caller = .{ .unit_slots = &.{}, .macro = null };
 };
 
-/// A scope binding is one of two things, and lookup distinguishes them with no
-/// thunk wrapper in between:
-///   - `value`:   a pre-evaluated value (value params, `let`/`loop`/`fold`/`reduce`
-///                bindings). Returned directly; never dispatches.
-///   - `closure`: a deferred thunk plus the scope it reads and where it was
-///                written (`Caller`), captured at bind time (a deferred macro arg
-///                belongs to the caller, not the macro body).
+/// `value` is already evaluated (value params, `let`/`loop`/`fold`/`reduce` bindings); `closure` is deferred, with the scope it reads and its `Caller`, since a deferred macro argument belongs to the caller.
 pub const ScopeEntry = union(enum) {
     value: ?Value,
     closure: struct {
@@ -187,15 +162,15 @@ pub const ScopeEntry = union(enum) {
     pub fn run(self: ScopeEntry, env: *Env) ExecError!?Value {
         switch (self) {
             .value => |stored| return stored,
-            .closure => |c| {
+            .closure => |closure| {
                 const saved_slots = env.unit_slots;
                 const saved_macro = env.current_macro;
                 const used_at = env.current_position;
-                env.unit_slots = c.caller.unit_slots;
-                env.current_macro = c.caller.macro;
+                env.unit_slots = closure.caller.unit_slots;
+                env.current_macro = closure.caller.macro;
                 defer env.unit_slots = saved_slots;
                 defer env.current_macro = saved_macro;
-                return c.thunk.proc(env, c.scope) catch |err| {
+                return closure.thunk.proc(env, closure.scope) catch |err| {
                     if (err == error.RuntimeError) env.leaveText(saved_macro, used_at);
                     return err;
                 };
@@ -309,10 +284,10 @@ pub const Arg = struct {
         return try self.get() orelse return failValueMissing(self.env, op);
     }
 
-    /// For names and keys: the text must fit in `buf`. Text to show or work on uses `resolveText`.
-    pub fn resolveString(self: Arg, op: []const u8, buf: []u8) ExecError![]const u8 {
+    /// For names and keys: the text must fit in `buffer`. Text to show or work on uses `resolveText`.
+    pub fn resolveString(self: Arg, op: []const u8, buffer: []u8) ExecError![]const u8 {
         const result = try self.resolve(op);
-        return result.getS(buf) catch return failTooLong(self.env, op, result, buf.len);
+        return result.getS(buffer) catch return failTooLong(self.env, op, result, buffer.len);
     }
 
     /// Any value as text: a number in `buffer` when it fits, else allocated; a list allocated, bounded by `max_string_length`.
@@ -434,9 +409,7 @@ pub const Args = struct {
 
 // Operation
 
-/// One parameter in an operation's call signature. `role` is what the parameter
-/// is semantically (a plain value, a name a binding form introduces, or a body
-/// the binding is in scope for); `arity` is how it is supplied.
+/// `role` is what the parameter means (a value, a name a binding form introduces, or a body); `arity` is how it's supplied.
 pub const Param = struct {
     name: []const u8,
     type: LishType = .any,
@@ -447,14 +420,11 @@ pub const Param = struct {
     pub const Arity = enum { single, optional, variadic };
 };
 
-/// An operation's call shape, authored as structured data. The display string
-/// (`"map name list body -> list"`) is rendered from it, and tooling reads the
-/// parameter roles directly (binding/scope analysis, signature help).
+/// An op's call shape as data: the display string (`map name list body -> list`) is rendered from it, and tooling reads the roles.
 pub const Signature = struct {
     params: []const Param = &.{},
     returns: LishType,
-    /// `let`-style: the params repeat as (binding, value) pairs before the body.
-    /// The flat `params` list cannot express this; only `let` sets it.
+    /// `let`-style: the params repeat as (binding, value) pairs before the body, which `params` can't express.
     binding_pairs: bool = false,
 
     pub fn render(self: Signature, writer: *std.Io.Writer, name: []const u8) std.Io.Writer.Error!void {
@@ -480,18 +450,11 @@ pub const Operation = struct {
     signature: Signature,
     description: []const u8,
 
-    /// Group this op belongs to (e.g. "arithmetic"), or null if registered
-    /// outside a group. Not part of `Meta`: it is a property of the group doing
-    /// the registering, stamped by `GroupRegistrar.register`, so call sites name
-    /// the category once per group rather than once per op. Surfaced by
-    /// introspection.
+    /// Stamped by `GroupRegistrar.register`; null for an op registered outside a group.
     category: ?[]const u8 = null,
 
-    /// Documentation required for every operation at construction. Surfaced by
-    /// the LSP (hover) and by `lish.introspect` (`lish --dump-ops`). Required,
-    /// not optional: an op you cannot describe is an op nobody can discover.
+    /// Required for every op, so it can be discovered: hover and `lish --dump-ops` show it.
     pub const Meta = struct {
-        /// Call shape as structured data; the display string is rendered from it.
         signature: Signature,
         /// One-line human summary.
         description: []const u8,
@@ -562,12 +525,10 @@ pub const Macro = struct {
     parameters: []const MacroParameter,
     body: Expression,
     body_position: Position,
-    /// The body is its own unit: `unit_id` keys the resolution cache, `site_count`
-    /// sizes its slots. Default 0 for test-built macros (un-cached, dynamic).
+    /// The body's own unit; 0 for a macro built in a test, which is looked up by name and never cached.
     unit_id: u64 = 0,
     site_count: u32 = 0,
-    /// One-line docstring (the `##` comment run directly above the macro head), or
-    /// empty. Surfaced by hover and `--dump-macros`, mirroring an op's description.
+    /// The `##` comment run directly above the macro head, or empty.
     description: []const u8 = "",
 
     pub fn writeSignature(self: *const Macro, writer: *std.Io.Writer) std.Io.Writer.Error!void {
@@ -639,10 +600,7 @@ pub const Macro = struct {
 
 // Registry
 
-/// Registers operations into a registry under a fixed category, carrying the
-/// registry and allocator so neither is repeated per call. Obtain one from
-/// `Registry.group`; this is how an op gets its `category` stamped (the category
-/// is a property of the group doing the registering, not of each call site).
+/// Registers ops under one category, the only way an op gets its `category`; get one from `Registry.group`.
 pub const GroupRegistrar = struct {
     registry: *Registry,
     allocator: Allocator,
@@ -655,8 +613,7 @@ pub const GroupRegistrar = struct {
     }
 };
 
-/// Default resolution-cache capacity, in units. Above the distinct units one
-/// evaluation pins at once (root + macros on the stack), so steady state evicts nothing.
+/// In units: more than one evaluation pins at once (the root plus macros on the stack), so steady state evicts nothing.
 pub const DEFAULT_RESOLUTION_CAPACITY: usize = 256;
 
 pub const RegisterMacroError = Allocator.Error || error{ DuplicateParameterName, NameIsOperation, MacroAlreadyDefined, RegistryFrozen };
@@ -678,11 +635,10 @@ pub const MacroGroupResult = union(enum) {
 };
 
 pub const Registry = struct {
-    operations: std.StringHashMapUnmanaged(Operation) = .{},
-    macros: std.StringHashMapUnmanaged(*const Macro) = .{},
+    operations: std.StringHashMapUnmanaged(Operation) = .empty,
+    macros: std.StringHashMapUnmanaged(*const Macro) = .empty,
     macro_arena: std.heap.ArenaAllocator,
-    /// Name->definition binding, kept off the AST: a pin-aware LRU of per-unit slot
-    /// arrays (see `cache.ResolutionCache`), persistent across evaluations.
+    /// Name-to-definition bindings, kept off the AST and across evaluations.
     resolution: cache.ResolutionCache,
     /// The name of the op whose registration was last refused; null until one is.
     refused_name: ?[]const u8 = null,
@@ -871,40 +827,28 @@ fn NameIterator(comptime Definition: type, comptime map_name: []const u8) type {
 
 // Runtime resource limits
 
-/// Per-evaluation resource limits. Null fields mean "unlimited".
-/// `max_call_depth` always applies (no null option) since deep recursion
-/// can crash the host process via Zig stack overflow.
+/// Per-evaluation limits; null means unlimited.
 pub const Bounds = struct {
-    /// Maximum nesting depth of `processExpression` calls. Catches runaway
-    /// macro recursion before it overflows the Zig stack.
+    /// Always applies: deep recursion would overflow the Zig stack and crash the host.
     max_call_depth: usize = 1024,
 
-    /// Maximum fuel per top-level evaluation (see `Env.spendFuel`).
-    /// Null = unlimited. The host resets this counter before each execute.
+    /// Per top-level evaluation; see `Env.spendFuel`.
     fuel: ?usize = null,
 
-    /// Maximum bytes the eval allocator may hand out per top-level evaluation.
-    /// Enforced by EvalQuota (Session wires it). Null = unlimited.
+    /// Per top-level evaluation, enforced by `EvalQuota`.
     max_eval_bytes: ?usize = null,
 
-    /// Maximum element count for any list constructed at runtime
-    /// (`list`, `range`, `until`, `fill`, `fillby`, `map`, `filter`, `flat`,
-    /// `flatten`, `zip`, `sort`, `sortby`, `sortwith`, `split`, `reduce`).
-    /// Null = unlimited.
+    /// For any list built at runtime.
     max_list_length: ?usize = null,
 
-    /// Maximum byte length for any string constructed at runtime
-    /// (`concat`, `join`, `format`, `replace`, `reverse`, `string`).
-    /// Null = unlimited.
+    /// For any string built at runtime.
     max_string_length: ?usize = null,
 };
 
 /// Headroom past max_eval_bytes so the budget-exhausted error can still format.
 const EVAL_BUDGET_GRACE: usize = 4 * 1024;
 
-/// Counting allocator enforcing Bounds.max_eval_bytes: wrap the eval arena with
-/// this (Session does) so a runaway evaluation fails cleanly instead of growing
-/// until the OS kills the process.
+/// Counting allocator for `Bounds.max_eval_bytes`: a runaway evaluation fails cleanly instead of growing until the OS kills the process.
 pub const EvalQuota = struct {
     backing: Allocator,
     env: *Env,
@@ -928,12 +872,12 @@ pub const EvalQuota = struct {
         return true;
     }
 
-    fn alloc(context: *anyopaque, len: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+    fn alloc(context: *anyopaque, length: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
         const self: *EvalQuota = @ptrCast(@alignCast(context));
-        if (self.denies(len)) return null;
+        if (self.denies(length)) return null;
 
-        const result = self.backing.rawAlloc(len, alignment, ret_addr);
-        if (result != null) self.env.eval_bytes_used += len;
+        const result = self.backing.rawAlloc(length, alignment, ret_addr);
+        if (result != null) self.env.eval_bytes_used += length;
         return result;
     }
 
@@ -973,16 +917,12 @@ pub const Env = struct {
     stdout: ?*std.Io.Writer = null,
     stderr: ?*std.Io.Writer = null,
 
-    /// Resource limits applied during evaluation.
     bounds: Bounds = .{},
 
-    /// Current recursion depth, incremented at processExpression entry,
-    /// decremented on exit. Should be 0 between top-level evaluations.
+    /// Zero between top-level evaluations.
     call_depth: usize = 0,
 
-    /// Remaining fuel for the current evaluation. Initialized from
-    /// `bounds.fuel` at the start of each top-level execute.
-    /// Null = unlimited (no decrement, no check).
+    /// Reset from `bounds.fuel` before each top-level evaluation; null is unlimited.
     fuel_remaining: ?usize = null,
 
     /// Bytes handed out by the eval allocator this evaluation (see EvalQuota).
@@ -991,9 +931,7 @@ pub const Env = struct {
     /// Set when EvalQuota denies an allocation over bounds.max_eval_bytes.
     memory_budget_tripped: bool = false,
 
-    /// Source position of the Thunk currently being evaluated. Updated on
-    /// every Thunk.proc entry, restored on exit. Read by env.fail to attach
-    /// the innermost position to runtime errors.
+    /// The innermost position, which `env.fail` attaches to a runtime error.
     current_position: ?Position = null,
 
     /// null while running the text that was run.
@@ -1001,8 +939,7 @@ pub const Env = struct {
 
     error_steps: std.ArrayList(ErrorStep) = .empty,
 
-    /// Slot array of the unit currently executing; an expression's `site` indexes
-    /// it. Empty means dispatch dynamically (un-cached unit or runtime-built site).
+    /// Empty means every name is looked up: an uncached unit or a runtime-built site.
     unit_slots: []?Resolution = &.{},
 
     /// What `exitUnit` restores: the previous slots, and whether a pin is held.
@@ -1057,9 +994,9 @@ pub const Env = struct {
         const id_value = try expression.name.proc(self, scope) orelse
             return self.fail(.invalid_argument, "Expression ID resolved to none");
         const id_string = switch (id_value) {
-            .string => |s| s,
-            .int => |n| return self.failFmt(.type_mismatch, "Expected operation name, got int: {d}", .{n}),
-            .float => |n| return self.failFmt(.type_mismatch, "Expected operation name, got float: {d}", .{n}),
+            .string => |text| text,
+            .int => |number| return self.failFmt(.type_mismatch, "Expected operation name, got int: {d}", .{number}),
+            .float => |number| return self.failFmt(.type_mismatch, "Expected operation name, got float: {d}", .{number}),
             .list => return self.fail(.type_mismatch, "Expected operation name, got list"),
         };
         const callable = self.registry.resolveId(id_string) orelse
@@ -1151,11 +1088,11 @@ fn slotResolution(slot: *?Resolution, registry: *const Registry, name: *const Th
 
 fn resolveSite(registry: *const Registry, name: *const Thunk) Resolution {
     const literal = switch (name.body) {
-        .value_literal => |v| v orelse return .dynamic,
+        .value_literal => |value| value orelse return .dynamic,
         else => return .dynamic,
     };
     const id = switch (literal) {
-        .string => |s| s,
+        .string => |text| text,
         else => return .dynamic,
     };
     const callable = registry.resolveId(id) orelse return .dynamic;
@@ -1183,8 +1120,8 @@ test "Macro.writeSignature renders params, marking deferred with ~" {
     };
     const macro = Macro{ .id = "guard", .id_position = Position.synthetic, .text = "guard lo hi ~body | :body ;", .parameters = &params, .body = undefined, .body_position = Position.synthetic };
 
-    var buf: [64]u8 = undefined;
-    var writer = std.Io.Writer.fixed(&buf);
+    var buffer: [64]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
     try macro.writeSignature(&writer);
     try std.testing.expectEqualStrings("guard lo hi ~body", writer.buffered());
 }
@@ -1753,10 +1690,10 @@ fn testOperation(description: []const u8) Operation {
 }
 
 fn registerFreshThenTaken(registry: *Registry, allocator: Allocator) RegisterOperationError!void {
-    const g = registry.group(allocator, "test");
-    try g.register("fresh", testOperation("Registered before the refusal."));
-    try g.register("add", testOperation("Refused."));
-    try g.register("never", testOperation("Never reached."));
+    const group = registry.group(allocator, "test");
+    try group.register("fresh", testOperation("Registered before the refusal."));
+    try group.register("add", testOperation("Refused."));
+    try group.register("never", testOperation("Never reached."));
 }
 
 test "registry: a group refused partway keeps what it registered before the refusal" {
@@ -1888,8 +1825,8 @@ test "registry: listing a child gives every name up the chain exactly once" {
     try expectListed(alloc, base.operationIterator(), &.{"add"});
 }
 
-/// `iterator` is an `OperationIterator` or a `MacroIterator`.
 fn expectListed(alloc: Allocator, iterator: anytype, expected: []const []const u8) !void {
+    // `iterator` is an `OperationIterator` or a `MacroIterator`.
     var entries = iterator;
     var seen: std.StringHashMapUnmanaged(void) = .empty;
     while (entries.next()) |entry| {

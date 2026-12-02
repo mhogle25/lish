@@ -16,13 +16,13 @@ const SAY_ID = "say";
 const ERROR_ID = "error";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "output");
-    try g.register(SAY_ID, Operation.fromFn(sayOp, .{
+    const group = registry.group(allocator, "output");
+    try group.register(SAY_ID, Operation.fromFn(sayOp, .{
         .signature = .{ .params = &x_variadic, .returns = .none },
         .description = "Write the arguments to stdout followed by a newline.",
     }));
 
-    try g.register(ERROR_ID, Operation.fromFn(errorOp, .{
+    try group.register(ERROR_ID, Operation.fromFn(errorOp, .{
         .signature = .{ .params = &x_variadic, .returns = .none },
         .description = "Write the arguments to stderr followed by a newline.",
     }));

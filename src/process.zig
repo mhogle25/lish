@@ -24,15 +24,12 @@ pub const LruCache = cache_mod.LruCache;
 pub const MACRO_EXTENSION = ".lishmacro";
 pub const LISH_EXTENSION = ".lish";
 
-/// Maximum size of a single `.lishmacro` file loaded from disk. Larger files
-/// fail with an IO error rather than silently consuming memory.
+/// A larger `.lishmacro` file fails with an IO error.
 pub const MACRO_FILE_MAX_SIZE = 1024 * 1024;
 
-/// Maximum size of a single `.lish` file (single-expression source) loaded
-/// from disk. Larger files fail with an IO error.
+/// A larger `.lish` file fails with an IO error.
 pub const LISH_FILE_MAX_SIZE = 1024 * 1024;
 
-/// Result of processing a raw expression string.
 pub const ProcessResult = union(enum) {
     ok: ?Value,
     validation_err: []const ValidationError,
@@ -71,8 +68,6 @@ pub const MacroPathResult = struct {
     }
 };
 
-/// A function that registers operations into a Registry.
-/// Allows modular operation registration.
 pub const RegistryFragment = *const fn (*Registry, Allocator) exec_mod.RegisterOperationError!void;
 
 pub fn processRaw(
@@ -237,14 +232,14 @@ pub fn loadMacroPath(io: std.Io, allocator: Allocator, registry: *Registry, path
 }
 
 fn loadPathInto(io: std.Io, allocator: Allocator, registry: *Registry, path: []const u8, problems: *std.ArrayList(MacroFileProblem)) exec_mod.RegisterMacrosError!usize {
-    var dir = std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch |err| switch (err) {
+    var directory = std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch |err| switch (err) {
         error.NotDir => return loadFileInto(io, allocator, registry, path, problems),
         else => {
             try addUnreadable(allocator, problems, path, err);
             return 0;
         },
     };
-    defer dir.close(io);
+    defer directory.close(io);
 
     var file_names: std.ArrayList([]const u8) = .empty;
     defer {
@@ -252,7 +247,7 @@ fn loadPathInto(io: std.Io, allocator: Allocator, registry: *Registry, path: []c
         file_names.deinit(allocator);
     }
 
-    var entries = dir.iterate();
+    var entries = directory.iterate();
     while (entries.next(io) catch |err| {
         try addUnreadable(allocator, problems, path, err);
         return 0;
@@ -365,15 +360,17 @@ test "processRaw: nested expressions" {
 fn constOneOp(_: exec_mod.Args) exec_mod.ExecError!?Value {
     return Value{ .int = 1 };
 }
+
 fn constTwoOp(_: exec_mod.Args) exec_mod.ExecError!?Value {
     return Value{ .int = 2 };
 }
+
 fn constThreeOp(_: exec_mod.Args) exec_mod.ExecError!?Value {
     return Value{ .int = 3 };
 }
 
-fn intOp(comptime n: i64) exec_mod.Operation {
-    return exec_mod.Operation.fromFn(switch (n) {
+fn intOp(comptime value: i64) exec_mod.Operation {
+    return exec_mod.Operation.fromFn(switch (value) {
         1 => constOneOp,
         2 => constTwoOp,
         else => constThreeOp,
@@ -526,8 +523,8 @@ test "processRaw: runtime error for unknown operation" {
     switch (result) {
         .ok => return error.TestUnexpectedResult,
         .validation_err => return error.TestUnexpectedResult,
-        .runtime_err => |re| {
-            try std.testing.expect(std.mem.find(u8, re.message, "nonexistent") != null);
+        .runtime_err => |problem| {
+            try std.testing.expect(std.mem.find(u8, problem.message, "nonexistent") != null);
         },
     }
 }
@@ -1028,10 +1025,10 @@ test "loadMacroPath: a macro keeps its text after the file's buffer is freed" {
 
     const io = std.testing.io;
 
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(io, .{ .sub_path = "double.lishmacro", .data = "double x | * :x 2 ;" });
-    const path = try std.Io.Dir.path.join(arena.allocator(), &.{ ".zig-cache", "tmp", tmp.sub_path[0..], "double.lishmacro" });
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    try temporary.dir.writeFile(io, .{ .sub_path = "double.lishmacro", .data = "double x | * :x 2 ;" });
+    const path = try std.Io.Dir.path.join(arena.allocator(), &.{ ".zig-cache", "tmp", temporary.sub_path[0..], "double.lishmacro" });
 
     var registry = Registry.init(arena.allocator());
     const result = try loadMacroPath(io, std.testing.allocator, &registry, path);
@@ -1040,12 +1037,12 @@ test "loadMacroPath: a macro keeps its text after the file's buffer is freed" {
     try std.testing.expectEqualStrings("double x | * :x 2 ;", registry.getMacro("double").?.text);
 }
 
-fn buildGreetMacro(b: ast_builder.AstBuilder) !AstMacro {
-    var concat_builder = b.expr("concat");
-    const concat_node = try concat_builder.arg(try b.string("hello ")).arg(try b.scope("name")).build();
-    var say_builder = b.expr("say");
+fn buildGreetMacro(builder: ast_builder.AstBuilder) !AstMacro {
+    var concat_builder = builder.expr("concat");
+    const concat_node = try concat_builder.arg(try builder.string("hello ")).arg(try builder.scope("name")).build();
+    var say_builder = builder.expr("say");
     const body = try say_builder.arg(concat_node).build();
-    var macro_builder = b.macro("greet");
+    var macro_builder = builder.macro("greet");
     return macro_builder.param("name").body(body);
 }
 
@@ -1069,10 +1066,10 @@ test "loadBuiltMacros: a built macro with a repeated parameter is rejected like 
     defer arena.deinit();
     const alloc = arena.allocator();
 
-    const b = ast_builder.AstBuilder.init(alloc);
-    var body_builder = b.expr("+");
-    const body = try body_builder.arg(try b.scope("a")).arg(try b.int(0)).build();
-    var macro_builder = b.macro("pick");
+    const builder = ast_builder.AstBuilder.init(alloc);
+    var body_builder = builder.expr("+");
+    const body = try body_builder.arg(try builder.scope("a")).arg(try builder.int(0)).build();
+    var macro_builder = builder.macro("pick");
     const pick = try macro_builder.param("a").param("a").body(body);
 
     var registry = Registry.init(alloc);
@@ -1095,11 +1092,11 @@ test "loadBuiltMacros: a macro with a part the parser marked broken is refused" 
     try std.testing.expectError(error.InvalidNode, loadBuiltMacros(&registry, &.{broken}));
 }
 
-fn macroFolderForTest(io: std.Io, tmp: *std.testing.TmpDir, allocator: Allocator) ![]const u8 {
-    try tmp.dir.writeFile(io, .{ .sub_path = "good.lishmacro", .data = "double x | * :x 2 ;" });
-    try tmp.dir.writeFile(io, .{ .sub_path = "broken.lishmacro", .data = "bad x | (+ :x 1 ;" });
-    try tmp.dir.writeFile(io, .{ .sub_path = "notes.txt", .data = "not macros" });
-    return std.Io.Dir.path.join(allocator, &.{ ".zig-cache", "tmp", tmp.sub_path[0..] });
+fn macroFolderForTest(io: std.Io, temporary: *std.testing.TmpDir, allocator: Allocator) ![]const u8 {
+    try temporary.dir.writeFile(io, .{ .sub_path = "good.lishmacro", .data = "double x | * :x 2 ;" });
+    try temporary.dir.writeFile(io, .{ .sub_path = "broken.lishmacro", .data = "bad x | (+ :x 1 ;" });
+    try temporary.dir.writeFile(io, .{ .sub_path = "notes.txt", .data = "not macros" });
+    return std.Io.Dir.path.join(allocator, &.{ ".zig-cache", "tmp", temporary.sub_path[0..] });
 }
 
 test "loadMacroPath: a folder loads its macro files and keeps a broken one's text and errors" {
@@ -1107,9 +1104,9 @@ test "loadMacroPath: a folder loads its macro files and keeps a broken one's tex
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const folder = try macroFolderForTest(io, &tmp, arena.allocator());
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const folder = try macroFolderForTest(io, &temporary, arena.allocator());
 
     var registry = Registry.init(arena.allocator());
     const result = try loadMacroPath(io, std.testing.allocator, &registry, folder);
@@ -1159,11 +1156,11 @@ test "loadMacroPath: a folder loads in name order, so the later file's repeat is
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(io, .{ .sub_path = "b.lishmacro", .data = "double x | * :x 3 ;" });
-    try tmp.dir.writeFile(io, .{ .sub_path = "a.lishmacro", .data = "double x | * :x 2 ;" });
-    const folder = try std.Io.Dir.path.join(arena.allocator(), &.{ ".zig-cache", "tmp", tmp.sub_path[0..] });
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    try temporary.dir.writeFile(io, .{ .sub_path = "b.lishmacro", .data = "double x | * :x 3 ;" });
+    try temporary.dir.writeFile(io, .{ .sub_path = "a.lishmacro", .data = "double x | * :x 2 ;" });
+    const folder = try std.Io.Dir.path.join(arena.allocator(), &.{ ".zig-cache", "tmp", temporary.sub_path[0..] });
 
     var registry = Registry.init(arena.allocator());
     const result = try loadMacroPath(io, std.testing.allocator, &registry, folder);
@@ -1184,9 +1181,9 @@ test "loadMacroPath: a file path loads just that file" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const folder = try macroFolderForTest(io, &tmp, arena.allocator());
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const folder = try macroFolderForTest(io, &temporary, arena.allocator());
     const good_path = try std.Io.Dir.path.join(arena.allocator(), &.{ folder, "good.lishmacro" });
 
     var registry = Registry.init(arena.allocator());
@@ -1232,8 +1229,8 @@ test "bounds: recursion depth halts runaway macro" {
 
     const result = try processRaw(&env, "forever", null);
     switch (result) {
-        .runtime_err => |re| {
-            try std.testing.expect(std.mem.find(u8, re.message, "Recursion depth") != null);
+        .runtime_err => |problem| {
+            try std.testing.expect(std.mem.find(u8, problem.message, "Recursion depth") != null);
         },
         else => return error.TestUnexpectedResult,
     }
@@ -1253,8 +1250,8 @@ test "bounds: fuel exhaustion halts long loop" {
 
     const result = try processRaw(&env, "loop 1000 (+ 1 1)", null);
     switch (result) {
-        .runtime_err => |re| {
-            try std.testing.expect(std.mem.find(u8, re.message, "Fuel exhausted") != null);
+        .runtime_err => |problem| {
+            try std.testing.expect(std.mem.find(u8, problem.message, "Fuel exhausted") != null);
         },
         else => return error.TestUnexpectedResult,
     }
@@ -1290,8 +1287,8 @@ test "bounds: list length cap halts huge range" {
 
     const result = try processRaw(&env, "range 0 100000", null);
     switch (result) {
-        .runtime_err => |re| {
-            try std.testing.expect(std.mem.find(u8, re.message, "List length") != null);
+        .runtime_err => |problem| {
+            try std.testing.expect(std.mem.find(u8, problem.message, "List length") != null);
         },
         else => return error.TestUnexpectedResult,
     }
@@ -1311,8 +1308,8 @@ test "bounds: list length cap halts huge fill" {
 
     const result = try processRaw(&env, "fill 1000000 0", null);
     switch (result) {
-        .runtime_err => |re| {
-            try std.testing.expect(std.mem.find(u8, re.message, "List length") != null);
+        .runtime_err => |problem| {
+            try std.testing.expect(std.mem.find(u8, problem.message, "List length") != null);
         },
         else => return error.TestUnexpectedResult,
     }
@@ -1334,8 +1331,8 @@ test "bounds: string length cap halts huge concat" {
 
     const result = try processRaw(&env, "double (double (double (double (double (double (double (double (double (double \"x\")))))))))", null);
     switch (result) {
-        .runtime_err => |re| {
-            try std.testing.expect(std.mem.find(u8, re.message, "String length") != null);
+        .runtime_err => |problem| {
+            try std.testing.expect(std.mem.find(u8, problem.message, "String length") != null);
         },
         else => return error.TestUnexpectedResult,
     }

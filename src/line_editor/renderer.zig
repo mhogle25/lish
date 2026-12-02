@@ -28,8 +28,7 @@ fn ansiFor(category: highlight.Category) []const u8 {
     };
 }
 
-/// Iterator state for walking the highlight spans in step with the content
-/// emission loop. Keeps the renderer single-pass.
+/// Walks the highlight spans in step with the content, so rendering takes one pass.
 const HighlightState = struct {
     parser: ?highlight.Highlighter = null,
     current: ?highlight.Span = null,
@@ -42,8 +41,8 @@ const HighlightState = struct {
     }
 
     fn advance(self: *HighlightState) void {
-        if (self.parser) |*p| {
-            self.current = p.next();
+        if (self.parser) |*parser| {
+            self.current = parser.next();
         }
     }
 
@@ -51,28 +50,21 @@ const HighlightState = struct {
         return self.parser != null;
     }
 
-    fn firstSpanEndingAfter(self: *HighlightState, pos: usize) ?highlight.Span {
+    fn firstSpanEndingAfter(self: *HighlightState, position: usize) ?highlight.Span {
         while (self.current) |span| {
-            if (span.end > pos) return span;
+            if (span.end > position) return span;
             self.advance();
         }
         return null;
     }
 };
 
-/// Renderer owns the terminal output side of the line editor. Takes a buffer
-/// slice plus cursor offset and emits the appropriate ANSI sequences to redraw
-/// the input area. Handles multi-row content with embedded `\n` by tracking
-/// where the previous render left the cursor (row offset from render origin)
-/// so we can navigate back before redrawing.
+/// Redraws the input area; for content spanning rows, it remembers where it left the cursor so it can return to the start first.
 pub const Renderer = struct {
     stdout: *std.Io.Writer,
     prompt: []const u8 = PROMPT,
-    /// Row offset (from render origin) where the cursor was last positioned.
-    /// Used to navigate back to the origin before redrawing.
+    /// The cursor's row after the last render, counted from where rendering starts.
     prev_cursor_row: usize = 0,
-    /// When true, content emission interleaves ANSI color escapes based on
-    /// the highlight categorization of the source.
     highlight_enabled: bool = true,
 
     pub fn init(stdout: *std.Io.Writer) Renderer {
@@ -158,13 +150,13 @@ fn emitRange(
 ) std.Io.Writer.Error!void {
     if (!state.enabled()) return writer.writeAll(content[from..to]);
 
-    var pos = from;
-    while (pos < to) {
-        const span = state.firstSpanEndingAfter(pos) orelse break;
+    var position = from;
+    while (position < to) {
+        const span = state.firstSpanEndingAfter(position) orelse break;
         if (span.start >= to) break;
 
-        if (span.start > pos) {
-            try writer.writeAll(content[pos..span.start]);
+        if (span.start > position) {
+            try writer.writeAll(content[position..span.start]);
         }
 
         const color = ansiFor(span.category);
@@ -174,10 +166,10 @@ fn emitRange(
         try writer.writeAll(content[span.start..span_end]);
         if (color.len > 0) try writer.writeAll(ANSI_RESET);
 
-        pos = span_end;
+        position = span_end;
     }
 
-    try writer.writeAll(content[pos..to]);
+    try writer.writeAll(content[position..to]);
 }
 
 fn renderLongHighlightedLine(writer: *std.Io.Writer) std.Io.Writer.Error!void {

@@ -25,9 +25,9 @@ pub fn parse(text: []const u8) !Parsed {
     var found_boundary: ?u32 = null;
 
     var rest = text;
-    while (std.mem.findScalar(u8, rest, '\n')) |nl| {
-        const line = rest[0..nl];
-        rest = rest[nl + 1 ..];
+    while (std.mem.findScalar(u8, rest, '\n')) |newline| {
+        const line = rest[0..newline];
+        rest = rest[newline + 1 ..];
 
         const trimmed = std.mem.trim(u8, line, " \t\r");
 
@@ -65,8 +65,7 @@ pub fn parse(text: []const u8) !Parsed {
     };
 }
 
-/// All corpus cases, embedded at compile time. To add a case: drop the
-/// `.case` file in `src/scanner_corpus/` and append an entry here.
+/// To add a case, drop its `.case` file in `src/scanner_corpus/` and add an entry here.
 pub const cases = [_]Case{
     .{ .name = "01_simple_pipe.case", .text = @embedFile("scanner_corpus/01_simple_pipe.case") },
     .{ .name = "02_pipe_in_double_string.case", .text = @embedFile("scanner_corpus/02_pipe_in_double_string.case") },
@@ -94,10 +93,10 @@ test "parse: minimal case" {
         \\do-thing|next
         \\
     ;
-    const p = try parse(text);
-    try std.testing.expectEqual(@as(u8, '|'), p.terminator);
-    try std.testing.expectEqual(@as(u32, 8), p.expected_boundary);
-    try std.testing.expectEqualStrings("do-thing|next", p.source);
+    const parsed = try parse(text);
+    try std.testing.expectEqual(@as(u8, '|'), parsed.terminator);
+    try std.testing.expectEqual(@as(u32, 8), parsed.expected_boundary);
+    try std.testing.expectEqualStrings("do-thing|next", parsed.source);
 }
 
 test "parse: a case without a terminator is malformed" {

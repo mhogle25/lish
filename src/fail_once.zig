@@ -34,14 +34,14 @@ pub const FailOnceAllocator = struct {
         return @ptrCast(@alignCast(context));
     }
 
-    fn alloc(context: *anyopaque, len: usize, alignment: Alignment, return_address: usize) ?[*]u8 {
+    fn alloc(context: *anyopaque, length: usize, alignment: Alignment, return_address: usize) ?[*]u8 {
         const self = fromContext(context);
         defer self.alloc_index += 1;
         if (self.alloc_index == self.fail_index) {
             self.failed = true;
             return null;
         }
-        return self.child.rawAlloc(len, alignment, return_address);
+        return self.child.rawAlloc(length, alignment, return_address);
     }
 
     fn resize(context: *anyopaque, memory: []u8, alignment: Alignment, new_len: usize, return_address: usize) bool {

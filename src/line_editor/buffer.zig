@@ -22,10 +22,7 @@ fn isMatchedPair(open: u8, close: u8) bool {
         (open == tok.QUOTE_SINGLE and close == tok.QUOTE_SINGLE);
 }
 
-/// LineBuffer holds the editable text and cursor state. All mutating
-/// operations are primitives that don't render. Rendering is owned
-/// separately by the editor's Renderer. Tests can construct a LineBuffer
-/// directly without any I/O attached.
+/// The editable text and cursor. Edits don't render (the editor's Renderer does), so tests need no I/O.
 pub const LineBuffer = struct {
     /// Only `data[0..length]` is text.
     data: []u8,
@@ -58,11 +55,11 @@ pub const LineBuffer = struct {
         return self.data[0..self.length];
     }
 
-    pub fn peek(self: *const LineBuffer, pos: usize) ?u8 {
-        return if (pos >= self.length)
+    pub fn peek(self: *const LineBuffer, position: usize) ?u8 {
+        return if (position >= self.length)
             null
         else
-            self.data[pos];
+            self.data[position];
     }
 
     pub fn reset(self: *LineBuffer) void {
@@ -160,19 +157,19 @@ pub const LineBuffer = struct {
     }
 
     pub fn cursorWordRight(self: *LineBuffer) void {
-        var pos = self.cursor;
-        while (pos < self.length and !isWordChar(self.data[pos])) pos += 1;
-        while (pos < self.length and isWordChar(self.data[pos])) pos += 1;
+        var position = self.cursor;
+        while (position < self.length and !isWordChar(self.data[position])) position += 1;
+        while (position < self.length and isWordChar(self.data[position])) position += 1;
 
-        self.cursor = pos;
+        self.cursor = position;
     }
 
     pub fn cursorWordLeft(self: *LineBuffer) void {
-        var pos = self.cursor;
-        while (pos > 0 and !isWordChar(self.data[pos - 1])) pos -= 1;
-        while (pos > 0 and isWordChar(self.data[pos - 1])) pos -= 1;
+        var position = self.cursor;
+        while (position > 0 and !isWordChar(self.data[position - 1])) position -= 1;
+        while (position > 0 and isWordChar(self.data[position - 1])) position -= 1;
 
-        self.cursor = pos;
+        self.cursor = position;
     }
 
     pub fn killAll(self: *LineBuffer) void {
@@ -255,10 +252,10 @@ pub fn colOf(content: []const u8, offset: usize) usize {
         if (content[i] == '\n') last_newline = i;
     }
 
-    return if (last_newline) |ln| offset - ln - 1 else offset;
+    return if (last_newline) |line| offset - line - 1 else offset;
 }
 
-pub fn offsetAt(content: []const u8, row: usize, col: usize) usize {
+pub fn offsetAt(content: []const u8, row: usize, column: usize) usize {
     var current_row: usize = 0;
     var row_start: usize = 0;
 
@@ -275,7 +272,7 @@ pub fn offsetAt(content: []const u8, row: usize, col: usize) usize {
     var row_end: usize = row_start;
     while (row_end < content.len and content[row_end] != '\n') : (row_end += 1) {}
 
-    return row_start + @min(col, row_end - row_start);
+    return row_start + @min(column, row_end - row_start);
 }
 
 fn testInsertString(buffer: *LineBuffer, string: []const u8) EditError!void {
@@ -524,8 +521,8 @@ test "offsetAt: round-trip with rowOf/colOf" {
     var offset: usize = 0;
     while (offset <= content.len) : (offset += 1) {
         const row = rowOf(content, offset);
-        const col = colOf(content, offset);
-        try std.testing.expectEqual(offset, offsetAt(content, row, col));
+        const column = colOf(content, offset);
+        try std.testing.expectEqual(offset, offsetAt(content, row, column));
     }
 }
 

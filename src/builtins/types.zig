@@ -20,29 +20,29 @@ const STRING_ID = "string";
 const INSPECT_ID = "inspect";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "types");
+    const group = registry.group(allocator, "types");
 
-    try g.register(TYPE_ID, Operation.fromFn(typeOp, .{
+    try group.register(TYPE_ID, Operation.fromFn(typeOp, .{
         .signature = .{ .params = &x_param, .returns = .string },
         .description = "Name of a value's type: int, float, string, list, or none.",
     }));
 
-    try g.register(INT_ID, Operation.fromFn(intOp, .{
+    try group.register(INT_ID, Operation.fromFn(intOp, .{
         .signature = .{ .params = &x_param, .returns = .int },
         .description = "Convert a number or string to an integer.",
     }));
 
-    try g.register(FLOAT_ID, Operation.fromFn(floatOp, .{
+    try group.register(FLOAT_ID, Operation.fromFn(floatOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "Convert a number or string to a float.",
     }));
 
-    try g.register(STRING_ID, Operation.fromFn(stringOp, .{
+    try group.register(STRING_ID, Operation.fromFn(stringOp, .{
         .signature = .{ .params = &x_param, .returns = .string },
         .description = "Render a value as its plain text form.",
     }));
 
-    try g.register(INSPECT_ID, Operation.fromFn(inspectOp, .{
+    try group.register(INSPECT_ID, Operation.fromFn(inspectOp, .{
         .signature = .{ .params = &x_param, .returns = .string },
         .description = "Debug representation of a value with quoted strings and list sugar; for logs and the REPL, not round-trip.",
     }));
@@ -55,8 +55,8 @@ fn intOp(args: Args) ExecError!?Value {
     return switch (value) {
         .int => value,
         .float => |float_val| .{ .int = val.floatToInt(float_val) },
-        .string => |str| {
-            const parsed = std.fmt.parseInt(i64, str, 10) catch return null;
+        .string => |text| {
+            const parsed = std.fmt.parseInt(i64, text, 10) catch return null;
             return .{ .int = parsed };
         },
         .list => null,
@@ -70,8 +70,8 @@ fn floatOp(args: Args) ExecError!?Value {
     return switch (value) {
         .float => value,
         .int => |int_val| .{ .float = @floatFromInt(int_val) },
-        .string => |str| {
-            const parsed = std.fmt.parseFloat(f64, str) catch return null;
+        .string => |text| {
+            const parsed = std.fmt.parseFloat(f64, text) catch return null;
             return .{ .float = parsed };
         },
         .list => null,

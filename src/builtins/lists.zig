@@ -39,101 +39,101 @@ const SLICE_ID = "slice";
 const ZIP_ID = "zip";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "lists");
+    const group = registry.group(allocator, "lists");
 
     // List construction / traversal
-    try g.register(ast.LIST_ID, Operation.fromFn(listOp, .{
+    try group.register(ast.LIST_ID, Operation.fromFn(listOp, .{
         .signature = .{ .params = &x_variadic, .returns = .list },
         .description = "Collect all arguments into a list.",
     }));
 
-    try g.register(FLAT_ID, Operation.fromFn(flatOp, .{
+    try group.register(FLAT_ID, Operation.fromFn(flatOp, .{
         .signature = .{ .params = &x_variadic, .returns = .list },
         .description = "Concatenate arguments into one list, splicing in one level of nested lists.",
     }));
 
-    try g.register(FLATTEN_ID, Operation.fromFn(flattenOp, .{
+    try group.register(FLATTEN_ID, Operation.fromFn(flattenOp, .{
         .signature = .{ .params = &x_variadic, .returns = .list },
         .description = "Concatenate arguments into one list, splicing nested lists at any depth.",
     }));
 
-    try g.register(RANGE_ID, Operation.fromFn(rangeOp, .{
+    try group.register(RANGE_ID, Operation.fromFn(rangeOp, .{
         .signature = .{ .params = &start_end_step, .returns = .list },
         .description = "List of integers from start to end inclusive, with an optional step.",
     }));
 
-    try g.register(UNTIL_ID, Operation.fromFn(untilOp, .{
+    try group.register(UNTIL_ID, Operation.fromFn(untilOp, .{
         .signature = .{ .params = &start_end_step, .returns = .list },
         .description = "List of integers from start up to but excluding end, with an optional step.",
     }));
 
-    try g.register(SORT_ID, Operation.fromFn(sortOp, .{
+    try group.register(SORT_ID, Operation.fromFn(sortOp, .{
         .signature = .{ .params = &list_param, .returns = .list },
         .description = "Sort a list in ascending order.",
     }));
 
-    try g.register(SORTBY_ID, Operation.fromFn(sortbyOp, .{
+    try group.register(SORTBY_ID, Operation.fromFn(sortbyOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "list", .type = .list }, Param{ .name = "body", .role = .body } }, .returns = .list },
         .description = "Sort a list ascending by the key the body computes for each element bound to name.",
     }));
 
-    try g.register(SORTWITH_ID, Operation.fromFn(sortwithOp, .{
+    try group.register(SORTWITH_ID, Operation.fromFn(sortwithOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a", .role = .binding }, Param{ .name = "b", .role = .binding }, Param{ .name = "list", .type = .list }, Param{ .name = "body", .role = .body } }, .returns = .list },
         .description = "Sort a list using a comparator body that returns negative, zero, or positive for the pair bound to a and b.",
     }));
 
-    try g.register(FILLBY_ID, Operation.fromFn(fillbyOp, .{
+    try group.register(FILLBY_ID, Operation.fromFn(fillbyOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding, .arity = .optional }, Param{ .name = "n", .type = .int }, Param{ .name = "body", .role = .body } }, .returns = .list },
         .description = "Build a list of n elements from the body; the 3-arg form binds the slot index to name.",
     }));
 
     // Collection access
-    try g.register(LENGTH_ID, Operation.fromFn(lengthOp, .{
+    try group.register(LENGTH_ID, Operation.fromFn(lengthOp, .{
         .signature = .{ .params = &collection_param, .returns = .int },
         .description = "Number of elements in a list or characters in a string.",
     }));
 
-    try g.register(FIRST_ID, Operation.fromFn(firstOp, .{
+    try group.register(FIRST_ID, Operation.fromFn(firstOp, .{
         .signature = .{ .params = &collection_param, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "First element of a list, or first character of a string; else $none.",
     }));
 
-    try g.register(LAST_ID, Operation.fromFn(lastOp, .{
+    try group.register(LAST_ID, Operation.fromFn(lastOp, .{
         .signature = .{ .params = &collection_param, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Last element of a list, or last character of a string; else $none.",
     }));
 
-    try g.register(REST_ID, Operation.fromFn(restOp, .{
+    try group.register(REST_ID, Operation.fromFn(restOp, .{
         .signature = .{ .params = &collection_param, .returns = .collection },
         .description = "A list without its first element, or a string without its first character.",
     }));
 
-    try g.register(AT_ID, Operation.fromFn(atOp, .{
+    try group.register(AT_ID, Operation.fromFn(atOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "index", .type = .int }, Param{ .name = "collection", .type = .collection } }, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Element at the index in a list or string, else $none.",
     }));
 
-    try g.register(REVERSE_ID, Operation.fromFn(reverseOp, .{
+    try group.register(REVERSE_ID, Operation.fromFn(reverseOp, .{
         .signature = .{ .params = &collection_param, .returns = .collection },
         .description = "Reverse a list or string.",
     }));
 
-    try g.register(TAKE_ID, Operation.fromFn(takeOp, .{
+    try group.register(TAKE_ID, Operation.fromFn(takeOp, .{
         .signature = .{ .params = &n_collection, .returns = .collection },
         .description = "First n elements of a list or characters of a string.",
     }));
 
-    try g.register(DROP_ID, Operation.fromFn(dropOp, .{
+    try group.register(DROP_ID, Operation.fromFn(dropOp, .{
         .signature = .{ .params = &n_collection, .returns = .collection },
         .description = "Collection with the first n elements or characters removed.",
     }));
 
-    try g.register(SLICE_ID, Operation.fromFn(sliceOp, .{
+    try group.register(SLICE_ID, Operation.fromFn(sliceOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "start", .type = .int }, Param{ .name = "end", .type = .int }, Param{ .name = "collection", .type = .collection } }, .returns = .collection },
         .description = "Sub-range of a list or string from start up to but excluding end.",
     }));
 
-    try g.register(ZIP_ID, Operation.fromFn(zipOp, .{
+    try group.register(ZIP_ID, Operation.fromFn(zipOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a", .type = .list }, Param{ .name = "b", .type = .list } }, .returns = .list },
         .description = "Pair up two lists element-wise into a list of two-element lists, truncating to the shorter.",
     }));
@@ -175,7 +175,7 @@ fn lengthOp(args: Args) ExecError!?Value {
     const value = try args.at(0).resolve(LENGTH_ID);
     return switch (value) {
         .list => |items| .{ .int = @intCast(items.len) },
-        .string => |str| .{ .int = @intCast(str.len) },
+        .string => |text| .{ .int = @intCast(text.len) },
         else => args.env.failFmt(.type_mismatch, "'" ++ LENGTH_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
@@ -185,7 +185,7 @@ fn firstOp(args: Args) ExecError!?Value {
     const value = try args.at(0).resolve(FIRST_ID);
     return switch (value) {
         .list => |items| if (items.len == 0) null else items[0],
-        .string => |str| if (str.len == 0) null else .{ .string = str[0..1] },
+        .string => |text| if (text.len == 0) null else .{ .string = text[0..1] },
         else => args.env.failFmt(.type_mismatch, "'" ++ FIRST_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
@@ -195,7 +195,7 @@ fn restOp(args: Args) ExecError!?Value {
     const value = try args.at(0).resolve(REST_ID);
     return switch (value) {
         .list => |items| if (items.len <= 1) .{ .list = &.{} } else .{ .list = items[1..] },
-        .string => |str| if (str.len <= 1) .{ .string = "" } else .{ .string = str[1..] },
+        .string => |text| if (text.len <= 1) .{ .string = "" } else .{ .string = text[1..] },
         else => args.env.failFmt(.type_mismatch, "'" ++ REST_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
@@ -211,10 +211,10 @@ fn atOp(args: Args) ExecError!?Value {
             if (index >= @as(i64, @intCast(items.len))) return null;
             return items[@intCast(index)];
         },
-        .string => |str| {
-            if (index >= @as(i64, @intCast(str.len))) return null;
-            const idx: usize = @intCast(index);
-            return .{ .string = str[idx .. idx + 1] };
+        .string => |text| {
+            if (index >= @as(i64, @intCast(text.len))) return null;
+            const position: usize = @intCast(index);
+            return .{ .string = text[position .. position + 1] };
         },
         else => args.env.failFmt(.type_mismatch, "'" ++ AT_ID ++ "' expects a list or string, got {s}", .{collection.typeName()}),
     };
@@ -232,10 +232,10 @@ fn reverseOp(args: Args) ExecError!?Value {
             }
             return .{ .list = reversed };
         },
-        .string => |str| {
-            const reversed = try alloc.alloc(u8, str.len);
-            for (str, 0..) |char, i| {
-                reversed[str.len - 1 - i] = char;
+        .string => |text| {
+            const reversed = try alloc.alloc(u8, text.len);
+            for (text, 0..) |char, i| {
+                reversed[text.len - 1 - i] = char;
             }
             return .{ .string = reversed };
         },
@@ -312,7 +312,7 @@ fn lastOp(args: Args) ExecError!?Value {
     const value = try args.at(0).resolve(LAST_ID);
     return switch (value) {
         .list => |items| if (items.len == 0) null else items[items.len - 1],
-        .string => |str| if (str.len == 0) null else .{ .string = str[str.len - 1 ..] },
+        .string => |text| if (text.len == 0) null else .{ .string = text[text.len - 1 ..] },
         else => args.env.failFmt(.type_mismatch, "'" ++ LAST_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
@@ -326,7 +326,7 @@ fn takeOp(args: Args) ExecError!?Value {
     const take_count: usize = @intCast(take_n);
     return switch (value) {
         .list => |items| .{ .list = items[0..@min(take_count, items.len)] },
-        .string => |str| .{ .string = str[0..@min(take_count, str.len)] },
+        .string => |text| .{ .string = text[0..@min(take_count, text.len)] },
         else => args.env.failFmt(.type_mismatch, "'" ++ TAKE_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
@@ -340,7 +340,7 @@ fn dropOp(args: Args) ExecError!?Value {
     const drop_count: usize = @intCast(drop_n);
     return switch (value) {
         .list => |items| .{ .list = if (drop_count >= items.len) &.{} else items[drop_count..] },
-        .string => |str| .{ .string = if (drop_count >= str.len) "" else str[drop_count..] },
+        .string => |text| .{ .string = if (drop_count >= text.len) "" else text[drop_count..] },
         else => args.env.failFmt(.type_mismatch, "'" ++ DROP_ID ++ "' expects a list or string, got {s}", .{value.typeName()}),
     };
 }
@@ -356,7 +356,7 @@ fn sliceOp(args: Args) ExecError!?Value {
     const end: usize = @intCast(end_i);
     return switch (collection) {
         .list => |items| .{ .list = items[@min(start, items.len)..@min(end, items.len)] },
-        .string => |str| .{ .string = str[@min(start, str.len)..@min(end, str.len)] },
+        .string => |text| .{ .string = text[@min(start, text.len)..@min(end, text.len)] },
         else => args.env.failFmt(.type_mismatch, "'" ++ SLICE_ID ++ "' expects a list or string, got {s}", .{collection.typeName()}),
     };
 }
@@ -367,10 +367,10 @@ fn zipOp(args: Args) ExecError!?Value {
     const right = try args.at(1).resolveList(ZIP_ID);
 
     const alloc = args.env.allocator;
-    const len = @min(left.len, right.len);
-    try helpers.checkListLength(args.env, len);
-    const pairs = try alloc.alloc(?Value, len);
-    for (0..len) |i| {
+    const length = @min(left.len, right.len);
+    try helpers.checkListLength(args.env, length);
+    const pairs = try alloc.alloc(?Value, length);
+    for (0..length) |i| {
         const pair = try alloc.alloc(?Value, 2);
         pair[0] = left[i];
         pair[1] = right[i];
@@ -465,11 +465,11 @@ fn sortbyOp(args: Args) ExecError!?Value {
     }
 
     const indices = try alloc.alloc(usize, list.len);
-    for (indices, 0..) |*idx, i| idx.* = i;
+    for (indices, 0..) |*index, i| index.* = i;
     const KeyCtx = struct { keys: []const ?Value };
     std.sort.pdq(usize, indices, KeyCtx{ .keys = keys }, struct {
-        fn lessThan(ctx: KeyCtx, a: usize, b: usize) bool {
-            return helpers.naturalLessThan({}, ctx.keys[a], ctx.keys[b]);
+        fn lessThan(context: KeyCtx, left: usize, right: usize) bool {
+            return helpers.naturalLessThan({}, context.keys[left], context.keys[right]);
         }
     }.lessThan);
 
@@ -488,18 +488,18 @@ const SortWithContext = struct {
     sticky_err: ?ExecError,
 };
 
-fn sortwithLessThan(ctx: *SortWithContext, left: ?Value, right: ?Value) bool {
-    if (ctx.sticky_err != null) return false;
-    ctx.env.spendFuel() catch |err| {
-        ctx.sticky_err = err;
+fn sortwithLessThan(context: *SortWithContext, left: ?Value, right: ?Value) bool {
+    if (context.sticky_err != null) return false;
+    context.env.spendFuel() catch |err| {
+        context.sticky_err = err;
         return false;
     };
 
-    ctx.a_entry.* = .{ .value = left };
-    ctx.b_entry.* = .{ .value = right };
+    context.a_entry.* = .{ .value = left };
+    context.b_entry.* = .{ .value = right };
 
-    const result = ctx.body.proc(ctx.env, ctx.scope) catch |err| {
-        ctx.sticky_err = err;
+    const result = context.body.proc(context.env, context.scope) catch |err| {
+        context.sticky_err = err;
         return false;
     };
 
@@ -532,7 +532,7 @@ fn sortwithOp(args: Args) ExecError!?Value {
     const b_entry = try sort_scope.getOrPut(args.env.allocator, b_name);
 
     const sorted = try args.env.allocator.dupe(?Value, list);
-    var ctx = SortWithContext{
+    var context = SortWithContext{
         .env = args.env,
         .scope = &sort_scope,
         .a_entry = a_entry,
@@ -541,25 +541,25 @@ fn sortwithOp(args: Args) ExecError!?Value {
         .sticky_err = null,
     };
 
-    std.sort.pdq(?Value, sorted, &ctx, sortwithLessThan);
+    std.sort.pdq(?Value, sorted, &context, sortwithLessThan);
 
-    if (ctx.sticky_err) |err| return err;
+    if (context.sticky_err) |err| return err;
     return .{ .list = sorted };
 }
 
 fn fillbyOp(args: Args) ExecError!?Value {
-    const count = args.count();
-    if (count != 2 and count != 3) return args.env.fail(.arity_mismatch, "'" ++ FILLBY_ID ++ "' expects 2 or 3 arguments");
+    const argument_count = args.count();
+    if (argument_count != 2 and argument_count != 3) return args.env.fail(.arity_mismatch, "'" ++ FILLBY_ID ++ "' expects 2 or 3 arguments");
 
     const alloc = args.env.allocator;
 
-    if (count == 2) {
+    if (argument_count == 2) {
         const n_value = try args.at(0).resolve(FILLBY_ID);
-        const n = n_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ FILLBY_ID ++ "' expects an integer count, got {s}", .{n_value.typeName()});
-        if (n < 0) return args.env.fail(.invalid_argument, "'" ++ FILLBY_ID ++ "' count cannot be negative");
+        const count = n_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ FILLBY_ID ++ "' expects an integer count, got {s}", .{n_value.typeName()});
+        if (count < 0) return args.env.fail(.invalid_argument, "'" ++ FILLBY_ID ++ "' count cannot be negative");
 
-        try helpers.checkListLength(args.env, @intCast(n));
-        const items = try alloc.alloc(?Value, @intCast(n));
+        try helpers.checkListLength(args.env, @intCast(count));
+        const items = try alloc.alloc(?Value, @intCast(count));
         for (items) |*slot| {
             try args.env.spendFuel();
             slot.* = try args.at(1).get();
@@ -575,16 +575,16 @@ fn fillbyOp(args: Args) ExecError!?Value {
     const name = try alloc.dupe(u8, raw_name);
 
     const n_value = try args.at(1).resolve(FILLBY_ID);
-    const n = n_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ FILLBY_ID ++ "' expects an integer count, got {s}", .{n_value.typeName()});
-    if (n < 0) return args.env.fail(.invalid_argument, "'" ++ FILLBY_ID ++ "' count cannot be negative");
+    const count = n_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ FILLBY_ID ++ "' expects an integer count, got {s}", .{n_value.typeName()});
+    if (count < 0) return args.env.fail(.invalid_argument, "'" ++ FILLBY_ID ++ "' count cannot be negative");
 
-    try helpers.checkListLength(args.env, @intCast(n));
+    try helpers.checkListLength(args.env, @intCast(count));
     const body = args.items[2];
-    const items = try alloc.alloc(?Value, @intCast(n));
+    const items = try alloc.alloc(?Value, @intCast(count));
     const index_entry = try iter_scope.getOrPut(alloc, name);
-    for (items, 0..) |*slot, idx| {
+    for (items, 0..) |*slot, index| {
         try args.env.spendFuel();
-        index_entry.* = .{ .value = .{ .int = @intCast(idx) } };
+        index_entry.* = .{ .value = .{ .int = @intCast(index) } };
         slot.* = try body.proc(args.env, &iter_scope);
     }
     return .{ .list = items };

@@ -16,57 +16,56 @@
 const std = @import("std");
 const tok = @import("token.zig");
 
-/// Offset of `terminator` in `source` (which starts just past the opener), or null if unterminated. Skips strings and `##` comments.
-/// A non-null `open` tracks nesting (folio's `{`/`}`); a null `open` means the first `terminator` wins (macro `;`).
+/// Offset of `terminator` past the opener, or null if unterminated, skipping strings and `##` comments; a non-null `open` tracks nesting (folio's `{`/`}`), a null one takes the first `terminator` (macro `;`).
 pub fn findExpressionBoundary(source: []const u8, open: ?u8, terminator: u8) ?usize {
-    var idx: usize = 0;
+    var index: usize = 0;
     var depth: usize = 0;
-    while (idx < source.len) {
-        const c = source[idx];
+    while (index < source.len) {
+        const character = source[index];
 
-        if (c == tok.QUOTE_DOUBLE or c == tok.QUOTE_SINGLE) {
-            idx = skipString(source, idx);
+        if (character == tok.QUOTE_DOUBLE or character == tok.QUOTE_SINGLE) {
+            index = skipString(source, index);
             continue;
         }
-        if (c == tok.COMMENT and idx + 1 < source.len and source[idx + 1] == tok.COMMENT) {
-            idx = skipComment(source, idx);
+        if (character == tok.COMMENT and index + 1 < source.len and source[index + 1] == tok.COMMENT) {
+            index = skipComment(source, index);
             continue;
         }
-        if (c == terminator) {
-            if (depth == 0) return idx;
+        if (character == terminator) {
+            if (depth == 0) return index;
             depth -= 1;
-        } else if (c == open) {
+        } else if (character == open) {
             depth += 1;
         }
-        idx += 1;
+        index += 1;
     }
     return null;
 }
 
 fn skipString(source: []const u8, quote_idx: usize) usize {
     const quote = source[quote_idx];
-    var idx = quote_idx + 1;
-    while (idx < source.len) {
-        const c = source[idx];
-        if (c == tok.BACKSLASH) {
-            idx += if (idx + 1 < source.len) 2 else 1;
+    var index = quote_idx + 1;
+    while (index < source.len) {
+        const character = source[index];
+        if (character == tok.BACKSLASH) {
+            index += if (index + 1 < source.len) 2 else 1;
             continue;
         }
-        if (c == quote) return idx + 1;
-        idx += 1;
+        if (character == quote) return index + 1;
+        index += 1;
     }
-    return idx;
+    return index;
 }
 
 fn skipComment(source: []const u8, open_idx: usize) usize {
-    var idx = open_idx + 2;
-    while (idx < source.len) {
-        const c = source[idx];
-        if (c == tok.NEWLINE or c == tok.CARRIAGE_RETURN) return idx;
-        if (c == tok.COMMENT and idx + 1 < source.len and source[idx + 1] == tok.COMMENT) {
-            return idx + 2;
+    var index = open_idx + 2;
+    while (index < source.len) {
+        const character = source[index];
+        if (character == tok.NEWLINE or character == tok.CARRIAGE_RETURN) return index;
+        if (character == tok.COMMENT and index + 1 < source.len and source[index + 1] == tok.COMMENT) {
+            return index + 2;
         }
-        idx += 1;
+        index += 1;
     }
-    return idx;
+    return index;
 }

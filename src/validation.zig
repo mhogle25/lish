@@ -70,7 +70,7 @@ pub fn validateStep(allocator: Allocator, node: *const AstNode, errors: *Validat
             const thunk = try allocator.create(Thunk);
 
             const owned_value = switch (value) {
-                .string => |s| @as(@TypeOf(value), .{ .string = try allocator.dupe(u8, s) }),
+                .string => |text| @as(@TypeOf(value), .{ .string = try allocator.dupe(u8, text) }),
                 else => value,
             };
 

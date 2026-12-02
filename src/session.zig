@@ -13,7 +13,6 @@ const MacroPathResult = process_mod.MacroPathResult;
 const RegistryFragment = process_mod.RegistryFragment;
 const ValidationError = validation_mod.ValidationError;
 
-/// Default eval-arena capacity retained across resets (SessionConfig.eval_retain_limit).
 pub const DEFAULT_EVAL_RETAIN_LIMIT: usize = 4 * 1024 * 1024;
 
 /// Returned by execute() when the same session is already running, e.g. when an op calls it.
@@ -21,12 +20,9 @@ pub const NESTED_EXECUTE_MESSAGE = "execute() called while this session is alrea
 
 /// When transient runtime values (the eval arena) are reclaimed.
 pub const EvalReset = enum {
-    /// Reset before every execute(): a result is valid only until the next
-    /// execute(). Bounded memory, no caller effort. The default.
+    /// Reset before every `execute`, so a result is valid until the next one. The default.
     per_execute,
-    /// Never reset automatically: results stay valid until the caller calls
-    /// resetEval(). Lets a batch of results be combined without per-value dupe(),
-    /// at the cost of the caller managing reclamation.
+    /// Reset only by `resetEval`, so a batch of results can be combined without copying each.
     manual,
 };
 
@@ -48,8 +44,7 @@ pub const SessionConfig = struct {
     stderr: ?*std.Io.Writer = null,
     bounds: exec_mod.Bounds = .{},
     eval_reset: EvalReset = .per_execute,
-    /// Eval-arena capacity kept warm across resets; growth beyond it is released
-    /// back to the OS. Null retains everything (footprint stays at the worst run).
+    /// Kept warm across resets; growth beyond it goes back to the OS, and null keeps everything.
     eval_retain_limit: ?usize = DEFAULT_EVAL_RETAIN_LIMIT,
 };
 

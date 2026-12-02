@@ -20,8 +20,7 @@ pub const ParserResult = struct {
     node: *AstNode,
     lexer_state: Lexer.State,
     last_token_type: TokenType,
-    /// Byte offset of the stop token (e.g. the `|` that ended a macro body). The
-    /// macro parser uses it as the header position of the macro that follows.
+    /// Where the stop token starts (such as the `|` ending a macro body); the macro parser uses it as the next macro's header position.
     last_token_start: u32,
 };
 
@@ -34,7 +33,6 @@ const ClosureEntry = struct {
     column: u32,
 };
 
-/// Result from single-term parse operations.
 const SingleTermResult = struct {
     node: *AstNode,
     saw_closing_bracket: bool = false,
@@ -57,9 +55,7 @@ pub fn parse(allocator: Allocator, source: []const u8) Allocator.Error!*AstNode 
     return expression_parser.get(source);
 }
 
-/// Parse result that also carries the `## comment` spans collected during
-/// lexing. For tooling (the LSP); the executable path uses `parse`, which
-/// discards comments.
+/// For tooling: `parse` discards comments.
 pub const ParseWithComments = struct {
     root: *AstNode,
     comments: []const tok.CommentSpan,
@@ -132,8 +128,8 @@ pub const Parser = struct {
         };
     }
 
-    /// null when the text holds no element.
     fn topLevelExpression(self: *Parser, nested_count: usize) Allocator.Error!?*AstNode {
+        // null when the text holds no element.
         if (nested_count > tok.MAX_EXPRESSION_NESTING)
             return try self.expressionNestingErr();
 
@@ -656,9 +652,9 @@ test "parse parenthesized sub-expression" {
     try std.testing.expect(node.body == .expression);
     const top = node.body.expression;
     try std.testing.expect(top.id.body == .expression);
-    const sub = top.id.body.expression;
-    try std.testing.expectEqualStrings("+", sub.id.body.value_literal.string);
-    try std.testing.expectEqual(@as(usize, 2), sub.args.len);
+    const inner = top.id.body.expression;
+    try std.testing.expectEqualStrings("+", inner.id.body.value_literal.string);
+    try std.testing.expectEqual(@as(usize, 2), inner.args.len);
 }
 
 test "parse nested expression" {
@@ -673,10 +669,10 @@ test "parse nested expression" {
     try std.testing.expectEqual(@as(usize, 2), top.args.len);
 
     try std.testing.expect(top.args[0].body == .expression);
-    const sub = top.args[0].body.expression;
-    try std.testing.expectEqualStrings("+", sub.id.body.value_literal.string);
-    try std.testing.expectEqual(@as(i64, 1), sub.args[0].body.value_literal.int);
-    try std.testing.expectEqual(@as(i64, 2), sub.args[1].body.value_literal.int);
+    const inner = top.args[0].body.expression;
+    try std.testing.expectEqualStrings("+", inner.id.body.value_literal.string);
+    try std.testing.expectEqual(@as(i64, 1), inner.args[0].body.value_literal.int);
+    try std.testing.expectEqual(@as(i64, 2), inner.args[1].body.value_literal.int);
 
     try std.testing.expectEqual(@as(i64, 3), top.args[1].body.value_literal.int);
 }
@@ -801,10 +797,10 @@ test "body mode parses | and ~ as operator terms" {
 test "parseWithComments returns comment spans and a valid root" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const memory = arena.allocator();
 
     const source = "## doc\n(+ 1 2) ## trailing";
-    const result = try parseWithComments(a, source);
+    const result = try parseWithComments(memory, source);
 
     try std.testing.expect(result.root.body == .expression);
     try std.testing.expectEqual(@as(usize, 2), result.comments.len);
@@ -829,14 +825,14 @@ test "a quoted string's position covers its quotes, and so does a sigil around i
 test "quote field distinguishes a string literal from a bare identifier" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const memory = arena.allocator();
 
-    const id_root = try parse(a, "foo");
+    const id_root = try parse(memory, "foo");
     const id_node = id_root.body.expression.id;
     try std.testing.expectEqualStrings("foo", id_node.body.value_literal.string);
     try std.testing.expectEqual(@as(?u8, null), id_node.quote);
 
-    const str_root = try parse(a, "\"foo\"");
+    const str_root = try parse(memory, "\"foo\"");
     const str_node = str_root.body.expression.id;
     try std.testing.expectEqualStrings("foo", str_node.body.value_literal.string);
     try std.testing.expectEqual(@as(?u8, '"'), str_node.quote);

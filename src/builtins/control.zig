@@ -16,23 +16,23 @@ const MATCH_ID = "match";
 const PANIC_ID = "panic";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "control");
-    try g.register(IF_ID, Operation.fromFn(ifElseOp, .{
+    const group = registry.group(allocator, "control");
+    try group.register(IF_ID, Operation.fromFn(ifElseOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "cond" }, Param{ .name = "then" }, Param{ .name = "else", .arity = .optional } }, .returns = .any },
         .description = "If the condition is truthy yield the then-branch, else the optional else-branch (or $none).",
     }));
 
-    try g.register(WHEN_ID, Operation.fromFn(whenOp, .{
+    try group.register(WHEN_ID, Operation.fromFn(whenOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "cond" }, Param{ .name = "result", .arity = .variadic } }, .returns = .any },
         .description = "Returns the result of the first truthy condition in condition/result pairs, else $none.",
     }));
 
-    try g.register(MATCH_ID, Operation.fromFn(matchOp, .{
+    try group.register(MATCH_ID, Operation.fromFn(matchOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "target" }, Param{ .name = "pattern" }, Param{ .name = "result", .arity = .variadic }, Param{ .name = "default", .arity = .optional } }, .returns = .any },
         .description = "Returns the result whose pattern equals the target in pattern/result pairs, else the optional trailing default (or $none).",
     }));
 
-    try g.register(PANIC_ID, Operation.fromFn(panicOp, .{
+    try group.register(PANIC_ID, Operation.fromFn(panicOp, .{
         .signature = .{ .params = comptime &.{Param{ .name = "message", .type = .string }}, .returns = .none },
         .description = "Raise a runtime error with the message; never returns.",
     }));

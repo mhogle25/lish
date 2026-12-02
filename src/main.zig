@@ -180,8 +180,8 @@ fn runCommandLine(init: std.process.Init, output: *Output) !u8 {
     }
 }
 
-/// `arena` owns everything returned.
 fn parseCommandLine(arena: Allocator, arguments: []const [:0]const u8) Allocator.Error!ParsedCommandLine {
+    // `arena` owns everything returned.
     var macro_paths: std.ArrayList([]const u8) = .empty;
     var mistakes: std.ArrayList(UsageMistake) = .empty;
     var asked_for_help = false;
@@ -498,9 +498,9 @@ test "file problems are given in words, with the error's name as the fallback" {
 test "output writers sharing one file keep their order" {
     const io = std.testing.io;
 
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    const file = try tmp.dir.createFile(io, "both.txt", .{});
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const file = try temporary.dir.createFile(io, "both.txt", .{});
     defer file.close(io);
 
     var results = outputWriter(file, io, &.{});
@@ -512,7 +512,7 @@ test "output writers sharing one file keep their order" {
     try results.interface.writeAll("b\n");
 
     var contents_buffer: [64]u8 = undefined;
-    const contents = try tmp.dir.readFile(io, "both.txt", &contents_buffer);
+    const contents = try temporary.dir.readFile(io, "both.txt", &contents_buffer);
     try std.testing.expectEqualStrings("a\nreport\nb\n", contents);
 }
 
@@ -525,10 +525,10 @@ test "a closed pipe ends lish quietly; other output failures are reported; a fai
 
 test "runScript: a script whose output can't be written returns WriteFailed without a report" {
     const io = std.testing.io;
-    var tmp = std.testing.tmpDir(.{});
-    defer tmp.cleanup();
-    try tmp.dir.writeFile(io, .{ .sub_path = "say.lish", .data = "say \"x\"" });
-    const path = try tmp.dir.realPathFileAlloc(io, "say.lish", std.testing.allocator);
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    try temporary.dir.writeFile(io, .{ .sub_path = "say.lish", .data = "say \"x\"" });
+    const path = try temporary.dir.realPathFileAlloc(io, "say.lish", std.testing.allocator);
     defer std.testing.allocator.free(path);
 
     const full = try std.Io.Dir.cwd().openFile(io, "/dev/full", .{ .mode = .write_only });

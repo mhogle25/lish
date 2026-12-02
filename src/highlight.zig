@@ -29,19 +29,15 @@ pub const Span = struct {
     end: u32,
 };
 
-/// Header/body zone, mirroring the lexer (see lexer.Mode). In a header `|`/`~`
-/// are macro structure; in a body they are ordinary operators. A `.lish` file
-/// and the REPL are always `.body`; a `.lishmacro` file starts `.header`.
+/// Mirrors `lexer.Mode`: a `.lishmacro` file starts in `.header`; a `.lish` file and the REPL are always `.body`.
 pub const Mode = enum { header, body };
 
 pub const Highlighter = struct {
     source: []const u8,
     pos: usize = 0,
-    /// Current zone. Flips to `.body` at the header/body `|` and back to
-    /// `.header` at the `;` terminator.
+    /// Flips to `.body` at the header's `|` and back to `.header` at `;`.
     mode: Mode = .body,
-    /// True if the last emitted span was a `:` sigil. The next identifier
-    /// becomes a `scope_ref` instead of a generic identifier.
+    /// The last span was a `:` sigil, so the next identifier is a `scope_ref`.
     after_scope_thunk: bool = false,
 
     pub fn init(source: []const u8) Highlighter {
@@ -54,62 +50,62 @@ pub const Highlighter = struct {
 
     pub fn next(self: *Highlighter) ?Span {
         while (self.pos < self.source.len) {
-            const c = self.source[self.pos];
+            const character = self.source[self.pos];
 
-            if (isWhitespace(c)) {
+            if (isWhitespace(character)) {
                 self.pos += 1;
                 continue;
             }
 
             const start: u32 = @intCast(self.pos);
 
-            if (c == tok.COMMENT and self.pos + 1 < self.source.len and self.source[self.pos + 1] == tok.COMMENT) {
+            if (character == tok.COMMENT and self.pos + 1 < self.source.len and self.source[self.pos + 1] == tok.COMMENT) {
                 self.scanComment();
                 self.after_scope_thunk = false;
                 return .{ .category = .comment, .start = start, .end = @intCast(self.pos) };
             }
 
-            if (c == tok.QUOTE_DOUBLE or c == tok.QUOTE_SINGLE) {
-                self.scanString(c);
+            if (character == tok.QUOTE_DOUBLE or character == tok.QUOTE_SINGLE) {
+                self.scanString(character);
                 self.after_scope_thunk = false;
                 return .{ .category = .string, .start = start, .end = @intCast(self.pos) };
             }
 
-            if (isDigit(c) or (c == tok.NEGATIVE_SIGN and self.pos + 1 < self.source.len and isDigit(self.source[self.pos + 1]))) {
+            if (isDigit(character) or (character == tok.NEGATIVE_SIGN and self.pos + 1 < self.source.len and isDigit(self.source[self.pos + 1]))) {
                 self.scanNumber();
                 self.after_scope_thunk = false;
                 return .{ .category = .number, .start = start, .end = @intCast(self.pos) };
             }
 
-            if (isBracket(c)) {
+            if (isBracket(character)) {
                 self.pos += 1;
                 self.after_scope_thunk = false;
                 return .{ .category = .bracket, .start = start, .end = @intCast(self.pos) };
             }
 
-            if (c == tok.MACRO_BREAK) {
+            if (character == tok.MACRO_BREAK) {
                 self.pos += 1;
                 self.mode = .header;
                 self.after_scope_thunk = false;
                 return .{ .category = .macro_bar, .start = start, .end = @intCast(self.pos) };
             }
 
-            if (c == tok.MACRO_SEPARATOR and self.mode == .header) {
+            if (character == tok.MACRO_SEPARATOR and self.mode == .header) {
                 self.pos += 1;
                 self.mode = .body;
                 self.after_scope_thunk = false;
                 return .{ .category = .macro_bar, .start = start, .end = @intCast(self.pos) };
             }
 
-            if (c == tok.DEFERRED and self.mode == .header) {
+            if (character == tok.DEFERRED and self.mode == .header) {
                 self.pos += 1;
                 self.after_scope_thunk = false;
                 return .{ .category = .sigil, .start = start, .end = @intCast(self.pos) };
             }
 
-            if (c == tok.EXPRESSION_SINGLE or c == tok.SCOPE_THUNK) {
+            if (character == tok.EXPRESSION_SINGLE or character == tok.SCOPE_THUNK) {
                 self.pos += 1;
-                self.after_scope_thunk = (c == tok.SCOPE_THUNK);
+                self.after_scope_thunk = (character == tok.SCOPE_THUNK);
                 return .{ .category = .sigil, .start = start, .end = @intCast(self.pos) };
             }
 
@@ -129,11 +125,11 @@ pub const Highlighter = struct {
     fn scanComment(self: *Highlighter) void {
         self.pos += 2;
         while (self.pos < self.source.len) {
-            const c = self.source[self.pos];
+            const character = self.source[self.pos];
 
-            if (c == tok.NEWLINE or c == tok.CARRIAGE_RETURN) break;
+            if (character == tok.NEWLINE or character == tok.CARRIAGE_RETURN) break;
 
-            if (c == tok.COMMENT and self.pos + 1 < self.source.len and self.source[self.pos + 1] == tok.COMMENT) {
+            if (character == tok.COMMENT and self.pos + 1 < self.source.len and self.source[self.pos + 1] == tok.COMMENT) {
                 self.pos += 2;
                 return;
             }
@@ -145,19 +141,19 @@ pub const Highlighter = struct {
     fn scanString(self: *Highlighter, quote: u8) void {
         self.pos += 1;
         while (self.pos < self.source.len) {
-            const c = self.source[self.pos];
+            const character = self.source[self.pos];
 
-            if (c == tok.BACKSLASH and self.pos + 1 < self.source.len) {
+            if (character == tok.BACKSLASH and self.pos + 1 < self.source.len) {
                 self.pos += 2;
                 continue;
             }
 
-            if (c == quote) {
+            if (character == quote) {
                 self.pos += 1;
                 return;
             }
 
-            if (c == tok.NEWLINE) return;
+            if (character == tok.NEWLINE) return;
             self.pos += 1;
         }
     }
@@ -165,9 +161,9 @@ pub const Highlighter = struct {
     fn scanNumber(self: *Highlighter) void {
         if (self.source[self.pos] == tok.NEGATIVE_SIGN) self.pos += 1;
         while (self.pos < self.source.len) {
-            const c = self.source[self.pos];
+            const character = self.source[self.pos];
 
-            if (!isDigit(c) and c != tok.DECIMAL_POINT) break;
+            if (!isDigit(character) and character != tok.DECIMAL_POINT) break;
 
             self.pos += 1;
         }
@@ -175,40 +171,40 @@ pub const Highlighter = struct {
 
     fn scanIdentifier(self: *Highlighter) void {
         while (self.pos < self.source.len) {
-            const c = self.source[self.pos];
+            const character = self.source[self.pos];
 
-            if (isWhitespace(c) or isBracket(c) or c == tok.EXPRESSION_SINGLE or c == tok.SCOPE_THUNK or c == tok.MACRO_BREAK or c == tok.QUOTE_DOUBLE or c == tok.QUOTE_SINGLE or (self.mode == .header and (c == tok.MACRO_SEPARATOR or c == tok.DEFERRED))) break;
+            if (isWhitespace(character) or isBracket(character) or character == tok.EXPRESSION_SINGLE or character == tok.SCOPE_THUNK or character == tok.MACRO_BREAK or character == tok.QUOTE_DOUBLE or character == tok.QUOTE_SINGLE or (self.mode == .header and (character == tok.MACRO_SEPARATOR or character == tok.DEFERRED))) break;
 
             self.pos += 1;
         }
     }
 };
 
-fn isWhitespace(c: u8) bool {
-    return c == ' ' or c == '\t' or c == '\r' or c == '\n';
+fn isWhitespace(character: u8) bool {
+    return character == ' ' or character == '\t' or character == '\r' or character == '\n';
 }
 
-fn isDigit(c: u8) bool {
-    return c >= '0' and c <= '9';
+fn isDigit(character: u8) bool {
+    return character >= '0' and character <= '9';
 }
 
-fn isBracket(c: u8) bool {
-    return c == tok.EXPRESSION_OPEN or c == tok.EXPRESSION_CLOSE or c == tok.LIST_OPEN or c == tok.LIST_CLOSE or c == tok.BLOCK_OPEN or c == tok.BLOCK_CLOSE;
+fn isBracket(character: u8) bool {
+    return character == tok.EXPRESSION_OPEN or character == tok.EXPRESSION_CLOSE or character == tok.LIST_OPEN or character == tok.LIST_CLOSE or character == tok.BLOCK_OPEN or character == tok.BLOCK_CLOSE;
 }
 
 const testing = std.testing;
 
 fn expectSpans(source: []const u8, expected: []const Span) !void {
-    var hl = Highlighter.init(source);
+    var highlighter = Highlighter.init(source);
 
-    for (expected) |exp| {
-        const got = hl.next() orelse return error.TestExpectedSpan;
-        try testing.expectEqual(exp.category, got.category);
-        try testing.expectEqual(exp.start, got.start);
-        try testing.expectEqual(exp.end, got.end);
+    for (expected) |expected_span| {
+        const got = highlighter.next() orelse return error.TestExpectedSpan;
+        try testing.expectEqual(expected_span.category, got.category);
+        try testing.expectEqual(expected_span.start, got.start);
+        try testing.expectEqual(expected_span.end, got.end);
     }
 
-    try testing.expect(hl.next() == null);
+    try testing.expect(highlighter.next() == null);
 }
 
 test "highlight: number" {
@@ -280,14 +276,14 @@ test "highlight: block comment" {
 }
 
 fn expectSpansMode(source: []const u8, mode: Mode, expected: []const Span) !void {
-    var hl = Highlighter.initMode(source, mode);
-    for (expected) |exp| {
-        const got = hl.next() orelse return error.TestExpectedSpan;
-        try testing.expectEqual(exp.category, got.category);
-        try testing.expectEqual(exp.start, got.start);
-        try testing.expectEqual(exp.end, got.end);
+    var highlighter = Highlighter.initMode(source, mode);
+    for (expected) |expected_span| {
+        const got = highlighter.next() orelse return error.TestExpectedSpan;
+        try testing.expectEqual(expected_span.category, got.category);
+        try testing.expectEqual(expected_span.start, got.start);
+        try testing.expectEqual(expected_span.end, got.end);
     }
-    try testing.expect(hl.next() == null);
+    try testing.expect(highlighter.next() == null);
 }
 
 test "highlight: macro header then body then terminator" {
@@ -340,11 +336,11 @@ test "highlight: simple expression" {
 }
 
 test "highlight: empty string" {
-    var hl = Highlighter.init("");
-    try testing.expect(hl.next() == null);
+    var highlighter = Highlighter.init("");
+    try testing.expect(highlighter.next() == null);
 }
 
 test "highlight: whitespace only" {
-    var hl = Highlighter.init("   \n\t  ");
-    try testing.expect(hl.next() == null);
+    var highlighter = Highlighter.init("   \n\t  ");
+    try testing.expect(highlighter.next() == null);
 }

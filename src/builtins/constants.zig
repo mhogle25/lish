@@ -13,13 +13,13 @@ const SOME_ID = "some";
 const NONE_ID = "none";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "constants");
-    try g.register(SOME_ID, Operation.fromFn(someOp, .{
+    const group = registry.group(allocator, "constants");
+    try group.register(SOME_ID, Operation.fromFn(someOp, .{
         .signature = .{ .returns = .some },
         .description = "The truthy sentinel value $some.",
     }));
 
-    try g.register(NONE_ID, Operation.fromFn(noneOp, .{
+    try group.register(NONE_ID, Operation.fromFn(noneOp, .{
         .signature = .{ .returns = .none },
         .description = "The absent sentinel value $none.",
     }));

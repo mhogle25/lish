@@ -24,48 +24,48 @@ const COUNT_ID = "count";
 const FINDBY_ID = "findby";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "higher_order");
-    try g.register(MAP_ID, Operation.fromFn(mapOp, .{
+    const group = registry.group(allocator, "higher_order");
+    try group.register(MAP_ID, Operation.fromFn(mapOp, .{
         .signature = .{ .params = &name_list_body, .returns = .list },
         .description = "Apply the body to each element bound to name, collecting the results into a list.",
     }));
 
-    try g.register(FOR_ID, Operation.fromFn(forOp, .{
+    try group.register(FOR_ID, Operation.fromFn(forOp, .{
         .signature = .{ .params = &name_list_body, .returns = .none },
         .description = "Evaluate the body for each element bound to name, discarding the results.",
     }));
 
-    try g.register(FILTER_ID, Operation.fromFn(filterOp, .{
+    try group.register(FILTER_ID, Operation.fromFn(filterOp, .{
         .signature = .{ .params = &name_list_body, .returns = .list },
         .description = "Keep the elements for which the body bound to name is truthy.",
     }));
 
-    try g.register(REDUCE_ID, Operation.fromFn(reduceOp, .{
+    try group.register(REDUCE_ID, Operation.fromFn(reduceOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "acc", .role = .binding }, Param{ .name = "init" }, Param{ .name = "item", .role = .binding }, Param{ .name = "list", .type = .list }, Param{ .name = "body", .role = .body } }, .returns = .any },
         .description = "Fold the list into a single value, binding the accumulator and each item by name.",
     }));
 
-    try g.register(FOLD_ID, Operation.fromFn(foldOp, .{
+    try group.register(FOLD_ID, Operation.fromFn(foldOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "acc", .role = .binding }, Param{ .name = "init" }, Param{ .name = "item", .role = .binding }, Param{ .name = "n", .type = .int }, Param{ .name = "body", .role = .body } }, .returns = .any },
         .description = "Fold over the counter 0..n-1 into a single value, binding the accumulator and each item by name. Like reduce, but counts instead of materializing a list.",
     }));
 
-    try g.register(ANY_ID, Operation.fromFn(anyOp, .{
+    try group.register(ANY_ID, Operation.fromFn(anyOp, .{
         .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the body bound to name is truthy for at least one element.",
     }));
 
-    try g.register(ALL_ID, Operation.fromFn(allOp, .{
+    try group.register(ALL_ID, Operation.fromFn(allOp, .{
         .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the body bound to name is truthy for every element.",
     }));
 
-    try g.register(COUNT_ID, Operation.fromFn(countOp, .{
+    try group.register(COUNT_ID, Operation.fromFn(countOp, .{
         .signature = .{ .params = &name_list_body, .returns = .int },
         .description = "Number of elements for which the body bound to name is truthy.",
     }));
 
-    try g.register(FINDBY_ID, Operation.fromFn(findbyOp, .{
+    try group.register(FINDBY_ID, Operation.fromFn(findbyOp, .{
         .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "First element for which the body bound to name is truthy, else $none.",
     }));
@@ -189,7 +189,7 @@ fn foldOp(args: Args) ExecError!?Value {
     const item_name = try args.env.allocator.dupe(u8, raw_item);
 
     var accumulator = try args.items[1].proc(args.env, &iter_scope);
-    const n = try args.at(3).resolveInt(FOLD_ID);
+    const count = try args.at(3).resolveInt(FOLD_ID);
     const body = args.items[4];
 
     try iter_scope.setValue(args.env.allocator, acc_name, null);
@@ -198,7 +198,7 @@ fn foldOp(args: Args) ExecError!?Value {
     const item_entry = try iter_scope.getOrPut(args.env.allocator, item_name);
 
     var i: i64 = 0;
-    while (i < n) : (i += 1) {
+    while (i < count) : (i += 1) {
         try args.env.spendFuel();
         acc_entry.* = .{ .value = accumulator };
         item_entry.* = .{ .value = .{ .int = i } };

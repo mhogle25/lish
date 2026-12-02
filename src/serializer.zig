@@ -41,21 +41,21 @@ pub fn serializeMacro(macro: AstMacro, writer: *std.Io.Writer) Error!void {
 }
 
 pub fn serializeMacroModule(macros: []const AstMacro, writer: *std.Io.Writer) Error!void {
-    for (macros, 0..) |macro, idx| {
-        if (idx > 0) try writer.writeByte(tok.NEWLINE);
+    for (macros, 0..) |macro, index| {
+        if (index > 0) try writer.writeByte(tok.NEWLINE);
         try serializeMacro(macro, writer);
     }
 }
 
 fn serializeNode(node: *const AstNode, writer: *std.Io.Writer, nested: bool) Error!void {
     switch (node.body) {
-        .value_literal => |v| try serializeValue(v, writer, nested),
+        .value_literal => |value| try serializeValue(value, writer, nested),
         .scope_thunk => |id_node| {
             try writer.writeByte(tok.SCOPE_THUNK);
             switch (id_node.body) {
-                .value_literal => |v| switch (v) {
+                .value_literal => |value| switch (value) {
                     .string => |name| try writer.writeAll(name),
-                    else => try serializeValue(v, writer, false),
+                    else => try serializeValue(value, writer, false),
                 },
                 else => try serializeNode(id_node, writer, true),
             }
@@ -81,9 +81,9 @@ fn serializeExprNode(expr: AstExpression, writer: *std.Io.Writer, nested: bool) 
     if (nested) try writer.writeByte(tok.EXPRESSION_CLOSE);
 }
 
-fn serializeValue(v: Value, writer: *std.Io.Writer, nested: bool) Error!void {
-    switch (v) {
-        .string => |str| try serializeString(str, writer),
+fn serializeValue(value: Value, writer: *std.Io.Writer, nested: bool) Error!void {
+    switch (value) {
+        .string => |text| try serializeString(text, writer),
         .int => |int_val| try writer.print("{d}", .{int_val}),
         .float => |float_val| try writer.print("{d}", .{float_val}),
         .list => |items| {
@@ -103,13 +103,13 @@ fn serializeValue(v: Value, writer: *std.Io.Writer, nested: bool) Error!void {
     }
 }
 
-fn serializeString(str: []const u8, writer: *std.Io.Writer) Error!void {
-    if (!needsQuoting(str)) {
-        try writer.writeAll(str);
+fn serializeString(text: []const u8, writer: *std.Io.Writer) Error!void {
+    if (!needsQuoting(text)) {
+        try writer.writeAll(text);
         return;
     }
     try writer.writeByte(tok.QUOTE_DOUBLE);
-    for (str) |char| {
+    for (text) |char| {
         switch (char) {
             tok.QUOTE_DOUBLE => try writer.writeAll("\\\""),
             tok.BACKSLASH => try writer.writeAll("\\\\"),
@@ -128,28 +128,28 @@ fn serializeString(str: []const u8, writer: *std.Io.Writer) Error!void {
     try writer.writeByte(tok.QUOTE_DOUBLE);
 }
 
-fn needsQuoting(str: []const u8) bool {
-    if (str.len == 0) return true;
-    for (str) |char| {
+fn needsQuoting(text: []const u8) bool {
+    if (text.len == 0) return true;
+    for (text) |char| {
         if (std.ascii.isWhitespace(char)) return true;
         if (tok.isReservedChar(char)) return true;
     }
-    return looksLikeNumber(str);
+    return looksLikeNumber(text);
 }
 
-fn looksLikeNumber(str: []const u8) bool {
-    if (str.len == 0) return false;
+fn looksLikeNumber(text: []const u8) bool {
+    if (text.len == 0) return false;
 
-    var idx: usize = 0;
-    if (str[idx] == tok.NEGATIVE_SIGN) {
-        idx += 1;
-        if (idx >= str.len) return false;
+    var index: usize = 0;
+    if (text[index] == tok.NEGATIVE_SIGN) {
+        index += 1;
+        if (index >= text.len) return false;
     }
 
     var has_dot = false;
     var digit_count: usize = 0;
-    while (idx < str.len) : (idx += 1) {
-        const char = str[idx];
+    while (index < text.len) : (index += 1) {
+        const char = text[index];
         if (std.ascii.isDigit(char)) {
             digit_count += 1;
         } else if (char == tok.DECIMAL_POINT and !has_dot) {
@@ -160,7 +160,7 @@ fn looksLikeNumber(str: []const u8) bool {
     }
 
     if (digit_count == 0) return false;
-    if (str[str.len - 1] == tok.DECIMAL_POINT) return false;
+    if (text[text.len - 1] == tok.DECIMAL_POINT) return false;
     return true;
 }
 
@@ -168,15 +168,15 @@ const parser_mod = @import("parser.zig");
 const Allocator = std.mem.Allocator;
 
 fn expectSerialized(node: *const AstNode, expected: []const u8) !void {
-    var buf: [1024]u8 = undefined;
-    var writer = std.Io.Writer.fixed(&buf);
+    var buffer: [1024]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
     try serializeExpression(node, &writer);
     try std.testing.expectEqualStrings(expected, writer.buffered());
 }
 
 fn expectSerializedMacro(macro: AstMacro, expected: []const u8) !void {
-    var buf: [1024]u8 = undefined;
-    var writer = std.Io.Writer.fixed(&buf);
+    var buffer: [1024]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
     try serializeMacro(macro, &writer);
     try std.testing.expectEqualStrings(expected, writer.buffered());
 }
@@ -359,8 +359,8 @@ test "serialize: list value literal nested" {
     try expectSerialized(node, "length (list 1 2 3)");
 }
 
-fn expectRoundTrip(alloc: Allocator, src: []const u8, expected: []const u8) !void {
-    const node = try parser_mod.parse(alloc, src);
+fn expectRoundTrip(alloc: Allocator, source: []const u8, expected: []const u8) !void {
+    const node = try parser_mod.parse(alloc, source);
     try expectSerialized(node, expected);
 
     const reparsed = try parser_mod.parse(alloc, expected);
@@ -385,7 +385,7 @@ test "serialize: simple macro" {
 
     const module = try macro_parser_mod.parseMacroModule(alloc, "double x | * :x 2 ;");
     const macro = switch (module.macros[0]) {
-        .macro => |m| m,
+        .macro => |parsed| parsed,
         .err => return error.TestUnexpectedResult,
     };
     try expectSerializedMacro(macro, "double x | * :x 2 ;");
@@ -398,7 +398,7 @@ test "serialize: macro with deferred param" {
 
     const module = try macro_parser_mod.parseMacroModule(alloc, "do-twice ~action | proc :action :action ;");
     const macro = switch (module.macros[0]) {
-        .macro => |m| m,
+        .macro => |parsed| parsed,
         .err => return error.TestUnexpectedResult,
     };
     try expectSerializedMacro(macro, "do-twice ~action | proc :action :action ;");
@@ -411,7 +411,7 @@ test "serialize: macro with no params" {
 
     const module = try macro_parser_mod.parseMacroModule(alloc, "greet | say hello ;");
     const macro = switch (module.macros[0]) {
-        .macro => |m| m,
+        .macro => |parsed| parsed,
         .err => return error.TestUnexpectedResult,
     };
     try expectSerializedMacro(macro, "greet | say hello ;");
@@ -429,16 +429,16 @@ test "serialize: macro module" {
     var macro_count: usize = 0;
     for (module.macros) |node| {
         switch (node) {
-            .macro => |m| {
-                macros_buf[macro_count] = m;
+            .macro => |parsed| {
+                macros_buf[macro_count] = parsed;
                 macro_count += 1;
             },
             .err => return error.TestUnexpectedResult,
         }
     }
 
-    var buf: [256]u8 = undefined;
-    var writer = std.Io.Writer.fixed(&buf);
+    var buffer: [256]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
     try serializeMacroModule(macros_buf[0..macro_count], &writer);
     try std.testing.expectEqualStrings(
         "double x | * :x 2 ;\ntriple x | * :x 3 ;",
@@ -480,7 +480,7 @@ test "round-trip: macro" {
 
     const module = try macro_parser_mod.parseMacroModule(alloc, "greet name | say (concat \"hello \" :name) ;");
     const macro = switch (module.macros[0]) {
-        .macro => |m| m,
+        .macro => |parsed| parsed,
         .err => return error.TestUnexpectedResult,
     };
     try expectSerializedMacro(macro, "greet name | say (concat \"hello \" :name) ;");

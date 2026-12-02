@@ -48,8 +48,7 @@ pub fn locate(source: []const u8, offset: usize) Location {
     };
 }
 
-/// Color for a terminal, unless `NO_COLOR` is set (https://no-color.org). A file whose kind can't be
-/// told is written plain.
+/// Color for a terminal, unless `NO_COLOR` is set (https://no-color.org); a file whose kind can't be told is written plain.
 pub fn useColor(io: std.Io, environ: std.process.Environ, file: std.Io.File) bool {
     if (environ.getPosix("NO_COLOR")) |value| {
         if (value.len > 0) return false;

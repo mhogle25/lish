@@ -138,15 +138,11 @@ pub const LineEditor = struct {
 
     escape: EscapeParser = .{},
 
-    /// When true, typing (, [, or { inserts the matching closing bracket
-    /// and positions the cursor between the pair.
+    /// Typing `(`, `[` or `{` also inserts its closing bracket, with the cursor between.
     autopair_insert: bool = true,
-    /// When true, pressing backspace between a matched pair deletes both brackets.
+    /// Backspace between a matched pair deletes both.
     autopair_delete: bool = true,
-    /// When true, pressing Alt+Enter with the cursor between a matched pair of
-    /// brackets `()`, `[]`, or `{}` expands the pair across two lines with the
-    /// cursor on an indented middle line. When false, Alt+Enter inserts the
-    /// usual newline with copied indent regardless of surrounding brackets.
+    /// Alt+Enter between a matched pair spreads it over two lines, with the cursor on an indented middle line.
     bracket_expand: bool = true,
     /// Spaces inserted per Tab and per indent level.
     indent_width: usize = INDENT_WIDTH,
@@ -187,12 +183,12 @@ pub const LineEditor = struct {
         global_original_termios = original;
 
         if (!signal_handler_installed) {
-            const act = posix.Sigaction{
+            const action = posix.Sigaction{
                 .handler = .{ .handler = &sigintHandler },
                 .mask = posix.sigemptyset(),
                 .flags = 0,
             };
-            posix.sigaction(posix.SIG.INT, &act, null);
+            posix.sigaction(posix.SIG.INT, &action, null);
             signal_handler_installed = true;
         }
 
@@ -293,8 +289,8 @@ pub const LineEditor = struct {
         self.history.add(trimmed) catch try self.ringBell();
     }
 
-    /// `source` is anything with `readByte() ?u8`: stdin, or a string in tests.
     fn readPipedCommand(self: *LineEditor, source: anytype) !ReadLineResult {
+        // `source` is anything with `readByte() ?u8`: stdin, or a string in tests.
         self.piped_command.clearRetainingCapacity();
         var tracker = OpenTracker.init();
         const first_line = self.piped_lines_read + 1;
@@ -456,8 +452,8 @@ pub const LineEditor = struct {
 
     fn handleCloseBracket(self: *LineEditor, close: u8) EditError!void {
         if (self.autopair_insert) {
-            if (self.buffer.peek(self.buffer.cursor)) |c| {
-                if (c == close) {
+            if (self.buffer.peek(self.buffer.cursor)) |character| {
+                if (character == close) {
                     self.buffer.cursorRight();
                     return;
                 }
@@ -468,8 +464,8 @@ pub const LineEditor = struct {
 
     fn handleQuote(self: *LineEditor, quote: u8) EditError!void {
         if (!self.autopair_insert) return self.buffer.insertChar(quote);
-        if (self.buffer.peek(self.buffer.cursor)) |c| {
-            if (c == quote) {
+        if (self.buffer.peek(self.buffer.cursor)) |character| {
+            if (character == quote) {
                 self.buffer.cursorRight();
                 return;
             }
@@ -493,8 +489,8 @@ pub const LineEditor = struct {
 
         var i = line_start;
         while (i < line_end) : (i += 1) {
-            const c = self.buffer.data[i];
-            if (c != ' ' and c != '\t') return false;
+            const character = self.buffer.data[i];
+            if (character != ' ' and character != '\t') return false;
         }
 
         if (line_start < 2) return false;
@@ -794,14 +790,14 @@ test "Tab inserts INDENT_WIDTH spaces at cursor" {
     try editor.testInsertString("foo");
     try editor.insertTab();
     var expected_buf: [16]u8 = undefined;
-    var len: usize = 3;
+    var length: usize = 3;
     @memcpy(expected_buf[0..3], "foo");
     var i: usize = 0;
     while (i < INDENT_WIDTH) : (i += 1) {
-        expected_buf[len] = ' ';
-        len += 1;
+        expected_buf[length] = ' ';
+        length += 1;
     }
-    try std.testing.expectEqualStrings(expected_buf[0..len], editor.buffer.slice());
+    try std.testing.expectEqualStrings(expected_buf[0..length], editor.buffer.slice());
     try std.testing.expectEqual(@as(usize, 3 + INDENT_WIDTH), editor.buffer.cursor);
 }
 
@@ -842,14 +838,14 @@ test "Shift+Tab dedents the current line in a multi-line buffer" {
 
     var head: [64]u8 = undefined;
     @memcpy(head[0..4], "foo\n");
-    var pos: usize = 4;
+    var position: usize = 4;
     var i: usize = 0;
     while (i < INDENT_WIDTH * 2) : (i += 1) {
-        head[pos] = ' ';
-        pos += 1;
+        head[position] = ' ';
+        position += 1;
     }
-    @memcpy(head[pos..][0..3], "bar");
-    try editor.testInsertString(head[0 .. pos + 3]);
+    @memcpy(head[position..][0..3], "bar");
+    try editor.testInsertString(head[0 .. position + 3]);
 
     editor.dedentCurrentLine();
 
@@ -874,23 +870,23 @@ test "Alt+Enter inside `(|)` expands the pair across two lines" {
     try editor.insertNewlineWithIndent();
 
     var expected: [16]u8 = undefined;
-    var len: usize = 0;
-    expected[len] = '(';
-    len += 1;
-    expected[len] = '\n';
-    len += 1;
+    var length: usize = 0;
+    expected[length] = '(';
+    length += 1;
+    expected[length] = '\n';
+    length += 1;
     var i: usize = 0;
     while (i < INDENT_WIDTH) : (i += 1) {
-        expected[len] = ' ';
-        len += 1;
+        expected[length] = ' ';
+        length += 1;
     }
-    const middle_cursor = len;
-    expected[len] = '\n';
-    len += 1;
-    expected[len] = ')';
-    len += 1;
+    const middle_cursor = length;
+    expected[length] = '\n';
+    length += 1;
+    expected[length] = ')';
+    length += 1;
 
-    try std.testing.expectEqualStrings(expected[0..len], editor.buffer.slice());
+    try std.testing.expectEqualStrings(expected[0..length], editor.buffer.slice());
     try std.testing.expectEqual(middle_cursor, editor.buffer.cursor);
 }
 
@@ -966,27 +962,27 @@ test "Backspace collapses a nested (indented) expanded pair" {
     editor.handleDeleteBackward();
 
     var expected: [32]u8 = undefined;
-    var len: usize = 0;
-    expected[len] = '(';
-    len += 1;
-    expected[len] = '\n';
-    len += 1;
+    var length: usize = 0;
+    expected[length] = '(';
+    length += 1;
+    expected[length] = '\n';
+    length += 1;
     var i: usize = 0;
     while (i < INDENT_WIDTH) : (i += 1) {
-        expected[len] = ' ';
-        len += 1;
+        expected[length] = ' ';
+        length += 1;
     }
-    const inner_cursor = len + 1;
-    expected[len] = '(';
-    len += 1;
-    expected[len] = ')';
-    len += 1;
-    expected[len] = '\n';
-    len += 1;
-    expected[len] = ')';
-    len += 1;
+    const inner_cursor = length + 1;
+    expected[length] = '(';
+    length += 1;
+    expected[length] = ')';
+    length += 1;
+    expected[length] = '\n';
+    length += 1;
+    expected[length] = ')';
+    length += 1;
 
-    try std.testing.expectEqualStrings(expected[0..len], editor.buffer.slice());
+    try std.testing.expectEqualStrings(expected[0..length], editor.buffer.slice());
     try std.testing.expectEqual(inner_cursor, editor.buffer.cursor);
 }
 
@@ -1000,21 +996,21 @@ test "Backspace does NOT collapse if the indented line has content" {
     try editor.testInsertString("x");
     editor.handleDeleteBackward();
     var expected: [16]u8 = undefined;
-    var len: usize = 0;
-    expected[len] = '(';
-    len += 1;
-    expected[len] = '\n';
-    len += 1;
+    var length: usize = 0;
+    expected[length] = '(';
+    length += 1;
+    expected[length] = '\n';
+    length += 1;
     var i: usize = 0;
     while (i < INDENT_WIDTH) : (i += 1) {
-        expected[len] = ' ';
-        len += 1;
+        expected[length] = ' ';
+        length += 1;
     }
-    expected[len] = '\n';
-    len += 1;
-    expected[len] = ')';
-    len += 1;
-    try std.testing.expectEqualStrings(expected[0..len], editor.buffer.slice());
+    expected[length] = '\n';
+    length += 1;
+    expected[length] = ')';
+    length += 1;
+    try std.testing.expectEqualStrings(expected[0..length], editor.buffer.slice());
 }
 
 test "Backspace collapse disabled when bracket_expand is off" {
@@ -1028,21 +1024,21 @@ test "Backspace collapse disabled when bracket_expand is off" {
     editor.bracket_expand = false;
     editor.handleDeleteBackward();
     var expected: [16]u8 = undefined;
-    var len: usize = 0;
-    expected[len] = '(';
-    len += 1;
-    expected[len] = '\n';
-    len += 1;
+    var length: usize = 0;
+    expected[length] = '(';
+    length += 1;
+    expected[length] = '\n';
+    length += 1;
     var i: usize = 0;
     while (i < INDENT_WIDTH - 1) : (i += 1) {
-        expected[len] = ' ';
-        len += 1;
+        expected[length] = ' ';
+        length += 1;
     }
-    expected[len] = '\n';
-    len += 1;
-    expected[len] = ')';
-    len += 1;
-    try std.testing.expectEqualStrings(expected[0..len], editor.buffer.slice());
+    expected[length] = '\n';
+    length += 1;
+    expected[length] = ')';
+    length += 1;
+    try std.testing.expectEqualStrings(expected[0..length], editor.buffer.slice());
 }
 
 test "Alt+Enter inside `(|)` with bracket_expand disabled still indents" {

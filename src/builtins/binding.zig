@@ -17,23 +17,23 @@ const PIPE_ID = "pipe";
 const GIVEN_ID = "given";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "binding");
-    try g.register(LET_ID, Operation.fromFn(letOp, .{
+    const group = registry.group(allocator, "binding");
+    try group.register(LET_ID, Operation.fromFn(letOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "value", .arity = .variadic }, Param{ .name = "body", .role = .body } }, .returns = .any, .binding_pairs = true },
         .description = "Bind name/value pairs in a new scope, then evaluate the trailing body in it.",
     }));
 
-    try g.register(UNPACK_ID, Operation.fromFn(unpackOp, .{
+    try group.register(UNPACK_ID, Operation.fromFn(unpackOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding, .arity = .variadic }, Param{ .name = "source", .type = .collection }, Param{ .name = "body", .role = .body } }, .returns = .any },
         .description = "Bind each name to the source's positional element (a list or string; $none past the end, extras ignored) in a new scope, then evaluate the body. Panics if source is not a list or string.",
     }));
 
-    try g.register(PIPE_ID, Operation.fromFn(pipeOp, .{
+    try group.register(PIPE_ID, Operation.fromFn(pipeOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "initial" }, Param{ .name = "step", .role = .body, .arity = .variadic } }, .returns = .any },
         .description = "Thread an initial value through each step, rebinding name to the running result.",
     }));
 
-    try g.register(GIVEN_ID, Operation.fromFn(givenOp, .{
+    try group.register(GIVEN_ID, Operation.fromFn(givenOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "source" }, Param{ .name = "ok", .role = .body }, Param{ .name = "else", .role = .body, .arity = .optional } }, .returns = .any },
         .description = "Evaluate source; if non-$none bind it to name and run the ok body, else run the optional else body (or $none).",
     }));

@@ -31,76 +31,76 @@ const IN_ID = "in";
 const FIND_ID = "find";
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "strings");
+    const group = registry.group(allocator, "strings");
 
     // String
-    try g.register(CONCAT_ID, Operation.fromFn(concatOp, .{
+    try group.register(CONCAT_ID, Operation.fromFn(concatOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b", .arity = .variadic } }, .returns = .string },
         .description = "Concatenate all arguments into one string.",
     }));
 
-    try g.register(JOIN_ID, Operation.fromFn(joinOp, .{
+    try group.register(JOIN_ID, Operation.fromFn(joinOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "separator", .type = .string }, Param{ .name = "a" }, Param{ .name = "b", .arity = .variadic } }, .returns = .string },
         .description = "Join the remaining arguments into a string separated by the first.",
     }));
 
-    try g.register(SPLIT_ID, Operation.fromFn(splitOp, .{
+    try group.register(SPLIT_ID, Operation.fromFn(splitOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "separator", .type = .string }, Param{ .name = "string", .type = .string } }, .returns = .list },
         .description = "Split a string on a separator into a list of pieces.",
     }));
 
-    try g.register(CHARS_ID, Operation.fromFn(charsOp, .{
+    try group.register(CHARS_ID, Operation.fromFn(charsOp, .{
         .signature = .{ .params = &string_param, .returns = .list },
         .description = "Split a string into a list of its single-character strings.",
     }));
 
-    try g.register(LINES_ID, Operation.fromFn(linesOp, .{
+    try group.register(LINES_ID, Operation.fromFn(linesOp, .{
         .signature = .{ .params = &string_param, .returns = .list },
         .description = "Split a string into a list of its lines.",
     }));
 
-    try g.register(TRIM_ID, Operation.fromFn(trimOp, .{
+    try group.register(TRIM_ID, Operation.fromFn(trimOp, .{
         .signature = .{ .params = &string_param, .returns = .string },
         .description = "Strip leading and trailing whitespace.",
     }));
 
-    try g.register(UPPER_ID, Operation.fromFn(upperOp, .{
+    try group.register(UPPER_ID, Operation.fromFn(upperOp, .{
         .signature = .{ .params = &string_param, .returns = .string },
         .description = "Convert to uppercase.",
     }));
 
-    try g.register(LOWER_ID, Operation.fromFn(lowerOp, .{
+    try group.register(LOWER_ID, Operation.fromFn(lowerOp, .{
         .signature = .{ .params = &string_param, .returns = .string },
         .description = "Convert to lowercase.",
     }));
 
-    try g.register(REPLACE_ID, Operation.fromFn(replaceOp, .{
+    try group.register(REPLACE_ID, Operation.fromFn(replaceOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "pattern", .type = .string }, Param{ .name = "replacement", .type = .string }, Param{ .name = "target", .type = .string } }, .returns = .string },
         .description = "Replace every occurrence of a pattern with a replacement in the target string.",
     }));
 
-    try g.register(FORMAT_ID, Operation.fromFn(formatOp, .{
+    try group.register(FORMAT_ID, Operation.fromFn(formatOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "template", .type = .string }, Param{ .name = "arg", .arity = .variadic } }, .returns = .string },
         .description = "Fill each <> placeholder in the template with the following arguments in order.",
     }));
 
     // Predicates
-    try g.register(PREFIX_ID, Operation.fromFn(prefixOp, .{
+    try group.register(PREFIX_ID, Operation.fromFn(prefixOp, .{
         .signature = .{ .params = &pattern_target, .returns = .{ .one_of = &.{ .string, .none } } },
         .description = "When the target starts with the pattern, returns the remainder, else $none.",
     }));
 
-    try g.register(SUFFIX_ID, Operation.fromFn(suffixOp, .{
+    try group.register(SUFFIX_ID, Operation.fromFn(suffixOp, .{
         .signature = .{ .params = &pattern_target, .returns = .{ .one_of = &.{ .string, .none } } },
         .description = "When the target ends with the pattern, returns the remainder, else $none.",
     }));
 
-    try g.register(IN_ID, Operation.fromFn(inOp, .{
+    try group.register(IN_ID, Operation.fromFn(inOp, .{
         .signature = .{ .params = &needle_haystack, .returns = .{ .one_of = &.{ .any, .none } } },
         .description = "Membership test; returns the needle when found in the string or list, else $none.",
     }));
 
-    try g.register(FIND_ID, Operation.fromFn(findOp, .{
+    try group.register(FIND_ID, Operation.fromFn(findOp, .{
         .signature = .{ .params = &needle_haystack, .returns = .{ .one_of = &.{ .int, .none } } },
         .description = "Index of the needle within the string or list, else $none.",
     }));
@@ -113,9 +113,9 @@ fn concatOp(args: Args) ExecError!?Value {
     for (0..args.count()) |i| {
         const maybe_value = try args.at(i).get();
         if (maybe_value) |value| {
-            const str = try exec.textOf(args.env, CONCAT_ID, value, &number_text);
-            try helpers.checkStringLength(args.env, result.items.len + str.len);
-            try result.appendSlice(args.env.allocator, str);
+            const text = try exec.textOf(args.env, CONCAT_ID, value, &number_text);
+            try helpers.checkStringLength(args.env, result.items.len + text.len);
+            try result.appendSlice(args.env.allocator, text);
         }
     }
     return .{ .string = result.items };
@@ -135,10 +135,10 @@ fn joinOp(args: Args) ExecError!?Value {
         }
         const maybe_value = try args.at(i).get();
         if (maybe_value) |value| {
-            const str = try exec.textOf(args.env, JOIN_ID, value, &number_text);
+            const text = try exec.textOf(args.env, JOIN_ID, value, &number_text);
 
-            try helpers.checkStringLength(args.env, result.items.len + str.len);
-            try result.appendSlice(args.env.allocator, str);
+            try helpers.checkStringLength(args.env, result.items.len + text.len);
+            try result.appendSlice(args.env.allocator, text);
         }
     }
     return .{ .string = result.items };
@@ -162,11 +162,11 @@ fn splitOp(args: Args) ExecError!?Value {
         }
     } else {
         var remaining = string;
-        while (std.mem.find(u8, remaining, separator)) |idx| {
+        while (std.mem.find(u8, remaining, separator)) |index| {
             try helpers.checkListLength(args.env, parts.items.len + 1);
-            const part = try alloc.dupe(u8, remaining[0..idx]);
+            const part = try alloc.dupe(u8, remaining[0..index]);
             try parts.append(alloc, .{ .string = part });
-            remaining = remaining[idx + separator.len ..];
+            remaining = remaining[index + separator.len ..];
         }
         try helpers.checkListLength(args.env, parts.items.len + 1);
         const last_part = try alloc.dupe(u8, remaining);
@@ -194,13 +194,13 @@ fn linesOp(args: Args) ExecError!?Value {
     var parts = std.ArrayList(?Value).empty;
 
     var remaining = string;
-    while (std.mem.findScalar(u8, remaining, '\n')) |idx| {
+    while (std.mem.findScalar(u8, remaining, '\n')) |index| {
         try helpers.checkListLength(args.env, parts.items.len + 1);
-        const raw = remaining[0..idx];
+        const raw = remaining[0..index];
         const trimmed = if (raw.len > 0 and raw[raw.len - 1] == '\r') raw[0 .. raw.len - 1] else raw;
         const part = try alloc.dupe(u8, trimmed);
         try parts.append(alloc, .{ .string = part });
-        remaining = remaining[idx + 1 ..];
+        remaining = remaining[index + 1 ..];
     }
     if (remaining.len > 0) {
         try helpers.checkListLength(args.env, parts.items.len + 1);
@@ -268,11 +268,11 @@ fn replaceOp(args: Args) ExecError!?Value {
 
     var result = std.ArrayList(u8).empty;
     var remaining = target;
-    while (std.mem.find(u8, remaining, pattern)) |idx| {
-        try helpers.checkStringLength(args.env, result.items.len + idx + replacement.len);
-        try result.appendSlice(alloc, remaining[0..idx]);
+    while (std.mem.find(u8, remaining, pattern)) |index| {
+        try helpers.checkStringLength(args.env, result.items.len + index + replacement.len);
+        try result.appendSlice(alloc, remaining[0..index]);
         try result.appendSlice(alloc, replacement);
-        remaining = remaining[idx + pattern.len ..];
+        remaining = remaining[index + pattern.len ..];
     }
     try helpers.checkStringLength(args.env, result.items.len + remaining.len);
     try result.appendSlice(alloc, remaining);
@@ -289,21 +289,21 @@ fn formatOp(args: Args) ExecError!?Value {
 
     var remaining = template;
     var arg_index: usize = 1;
-    while (std.mem.find(u8, remaining, "<>")) |idx| {
-        try helpers.checkStringLength(args.env, result.items.len + idx);
-        try result.appendSlice(alloc, remaining[0..idx]);
+    while (std.mem.find(u8, remaining, "<>")) |index| {
+        try helpers.checkStringLength(args.env, result.items.len + index);
+        try result.appendSlice(alloc, remaining[0..index]);
         if (arg_index < args.count()) {
             const arg_val = try args.at(arg_index).get();
             if (arg_val) |value| {
                 var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
-                const str = try exec.textOf(args.env, FORMAT_ID, value, &number_text);
+                const text = try exec.textOf(args.env, FORMAT_ID, value, &number_text);
 
-                try helpers.checkStringLength(args.env, result.items.len + str.len);
-                try result.appendSlice(alloc, str);
+                try helpers.checkStringLength(args.env, result.items.len + text.len);
+                try result.appendSlice(alloc, text);
             }
             arg_index += 1;
         }
-        remaining = remaining[idx + 2 ..];
+        remaining = remaining[index + 2 ..];
     }
     try helpers.checkStringLength(args.env, result.items.len + remaining.len);
     try result.appendSlice(alloc, remaining);

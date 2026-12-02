@@ -33,73 +33,73 @@ const x_param = [_]Param{.{ .name = "x", .type = .number }};
 const n_param = [_]Param{.{ .name = "n", .type = .int }};
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
-    const g = registry.group(allocator, "math");
-    try g.register(MIN_ID, Operation.fromFn(minOp, .{
+    const group = registry.group(allocator, "math");
+    try group.register(MIN_ID, Operation.fromFn(minOp, .{
         .signature = .{ .params = &ab_variadic, .returns = .number },
         .description = "Smallest of the arguments.",
     }));
 
-    try g.register(MAX_ID, Operation.fromFn(maxOp, .{
+    try group.register(MAX_ID, Operation.fromFn(maxOp, .{
         .signature = .{ .params = &ab_variadic, .returns = .number },
         .description = "Largest of the arguments.",
     }));
 
-    try g.register(ABS_ID, Operation.fromFn(absOp, .{
+    try group.register(ABS_ID, Operation.fromFn(absOp, .{
         .signature = .{ .params = &x_param, .returns = .number },
         .description = "Absolute value.",
     }));
 
-    try g.register(FLOOR_ID, Operation.fromFn(floorOp, .{
+    try group.register(FLOOR_ID, Operation.fromFn(floorOp, .{
         .signature = .{ .params = &x_param, .returns = .int },
         .description = "Round down to the nearest integer.",
     }));
 
-    try g.register(CEIL_ID, Operation.fromFn(ceilOp, .{
+    try group.register(CEIL_ID, Operation.fromFn(ceilOp, .{
         .signature = .{ .params = &x_param, .returns = .int },
         .description = "Round up to the nearest integer.",
     }));
 
-    try g.register(ROUND_ID, Operation.fromFn(roundOp, .{
+    try group.register(ROUND_ID, Operation.fromFn(roundOp, .{
         .signature = .{ .params = &x_param, .returns = .int },
         .description = "Round to the nearest integer.",
     }));
 
-    try g.register(EVEN_ID, Operation.fromFn(evenOp, .{
+    try group.register(EVEN_ID, Operation.fromFn(evenOp, .{
         .signature = .{ .params = &n_param, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the integer is even.",
     }));
 
-    try g.register(ODD_ID, Operation.fromFn(oddOp, .{
+    try group.register(ODD_ID, Operation.fromFn(oddOp, .{
         .signature = .{ .params = &n_param, .returns = .{ .one_of = &.{ .some, .none } } },
         .description = "True when the integer is odd.",
     }));
 
-    try g.register(SQRT_ID, Operation.fromFn(sqrtOp, .{
+    try group.register(SQRT_ID, Operation.fromFn(sqrtOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "Square root.",
     }));
 
-    try g.register(SIN_ID, Operation.fromFn(sinOp, .{
+    try group.register(SIN_ID, Operation.fromFn(sinOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "Sine of an angle in radians.",
     }));
 
-    try g.register(COS_ID, Operation.fromFn(cosOp, .{
+    try group.register(COS_ID, Operation.fromFn(cosOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "Cosine of an angle in radians.",
     }));
 
-    try g.register(ATAN2_ID, Operation.fromFn(atan2Op, .{
+    try group.register(ATAN2_ID, Operation.fromFn(atan2Op, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "y", .type = .number }, Param{ .name = "x", .type = .number } }, .returns = .float },
         .description = "Arctangent of y/x, using the signs of both to choose the quadrant.",
     }));
 
-    try g.register(LOG_ID, Operation.fromFn(logOp, .{
+    try group.register(LOG_ID, Operation.fromFn(logOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "Natural logarithm.",
     }));
 
-    try g.register(EXP_ID, Operation.fromFn(expOp, .{
+    try group.register(EXP_ID, Operation.fromFn(expOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "e raised to the given power.",
     }));
@@ -174,15 +174,15 @@ fn roundOp(args: Args) ExecError!?Value {
 fn evenOp(args: Args) ExecError!?Value {
     try args.expectCount(EVEN_ID, 1);
     const value = try args.at(0).resolve(EVEN_ID);
-    const n = value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ EVEN_ID ++ "' expects an integer, got {s}", .{value.typeName()});
-    return val.toCondition(@mod(n, 2) == 0);
+    const number = value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ EVEN_ID ++ "' expects an integer, got {s}", .{value.typeName()});
+    return val.toCondition(@mod(number, 2) == 0);
 }
 
 fn oddOp(args: Args) ExecError!?Value {
     try args.expectCount(ODD_ID, 1);
     const value = try args.at(0).resolve(ODD_ID);
-    const n = value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ ODD_ID ++ "' expects an integer, got {s}", .{value.typeName()});
-    return val.toCondition(@mod(n, 2) != 0);
+    const number = value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ ODD_ID ++ "' expects an integer, got {s}", .{value.typeName()});
+    return val.toCondition(@mod(number, 2) != 0);
 }
 
 fn sqrtOp(args: Args) ExecError!?Value {

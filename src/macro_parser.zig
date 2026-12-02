@@ -30,9 +30,7 @@ pub const AstMacro = struct {
     parameters: []const AstMacroParam,
     body: *const AstNode,
 
-    /// Docstring: the `##` comment run immediately preceding the macro's header,
-    /// as a raw source slice (markers and newlines included), or "" if none.
-    /// Only populated by `parseMacroModuleWithComments`; empty otherwise.
+    /// The raw `##` comment run just above the macro's header (markers and newlines included), or empty; only `parseMacroModuleWithComments` fills it.
     description: []const u8 = "",
 };
 
@@ -44,8 +42,7 @@ pub const AstMacroId = union(enum) {
 pub const MacroIdData = struct {
     name: []const u8,
 
-    /// Source span of the identifier. `.synthetic` for macros built in memory
-    /// (the AstBuilder) rather than parsed. Carried for tooling (the LSP).
+    /// `.synthetic` for macros built in memory (the AstBuilder); carried for the LSP.
     position: Position = .synthetic,
 };
 
@@ -58,8 +55,7 @@ pub const MacroParamData = struct {
     id: []const u8,
     param_type: MacroParamType,
 
-    /// Source span of the parameter name (excluding any `~`). `.synthetic` for
-    /// in-memory macros. Carried for tooling (the LSP).
+    /// Excludes any `~`; `.synthetic` for macros built in memory.
     position: Position = .synthetic,
 };
 
@@ -78,9 +74,7 @@ pub fn parseMacroModule(allocator: Allocator, source: []const u8) Allocator.Erro
     return parser.parse();
 }
 
-/// Macro module plus the comment spans collected during parsing. For tooling
-/// (the LSP); each `AstMacro.description` is also populated from its leading
-/// comment run. Plain `parseMacroModule` leaves comments uncollected.
+/// For tooling: plain `parseMacroModule` doesn't collect comments.
 pub const MacroModuleWithComments = struct {
     module: AstMacroModule,
     comments: []const CommentSpan,
@@ -103,15 +97,13 @@ const MacroParser = struct {
     current_id: ?AstMacroId = null,
     parameters: std.ArrayList(AstMacroParam) = .empty,
     macros: std.ArrayList(AstMacroNode) = .empty,
-    id_set: std.StringHashMapUnmanaged(void) = .{},
+    id_set: std.StringHashMapUnmanaged(void) = .empty,
     string_buf: std.ArrayList(u8) = .empty,
 
-    /// Comment sink shared with the lexer (and sub-parsers). When set, each
-    /// macro's leading comment run becomes its `description`.
+    /// Shared with the lexer; when set, each macro's leading comment run becomes its `description`.
     comment_sink: ?*CommentSink = null,
 
-    /// Byte offset where the current macro's header starts (its name token),
-    /// used to find its docstring.
+    /// Where the current macro's header (its name token) starts, to find its docstring.
     header_start: u32 = 0,
 
     const State = enum { expect_id, in_params, deferred_param };
@@ -352,7 +344,7 @@ const MacroParser = struct {
 
 fn isAdjacentGap(slice: []const u8) bool {
     var newlines: usize = 0;
-    for (slice) |c| switch (c) {
+    for (slice) |character| switch (character) {
         '\n' => {
             newlines += 1;
             if (newlines > 1) return false;
@@ -758,38 +750,38 @@ test "end-to-end: multiple macros in module" {
 test "docstring: leading comment run attaches to the macro" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const memory = arena.allocator();
 
     const source = "## doubles its arg\n## (second line)\ndouble x | * :x 2 ;";
-    const result = try parseMacroModuleWithComments(a, source);
+    const result = try parseMacroModuleWithComments(memory, source);
 
     try std.testing.expectEqual(@as(usize, 1), result.module.macros.len);
-    const m = result.module.macros[0].macro;
-    try std.testing.expectEqualStrings("double", m.id.valid.name);
-    try std.testing.expectEqualStrings("## doubles its arg\n## (second line)", m.description);
+    const macro = result.module.macros[0].macro;
+    try std.testing.expectEqualStrings("double", macro.id.valid.name);
+    try std.testing.expectEqualStrings("## doubles its arg\n## (second line)", macro.description);
     try std.testing.expectEqual(@as(usize, 2), result.comments.len);
 }
 
 test "docstring: a blank line detaches the comment" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const memory = arena.allocator();
 
     const source = "## just a note\n\ndouble x | * :x 2 ;";
-    const result = try parseMacroModuleWithComments(a, source);
+    const result = try parseMacroModuleWithComments(memory, source);
 
-    const m = result.module.macros[0].macro;
-    try std.testing.expectEqualStrings("", m.description);
+    const macro = result.module.macros[0].macro;
+    try std.testing.expectEqualStrings("", macro.description);
 }
 
 test "docstring: each macro gets its own (second enters via body-stop path)" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const a = arena.allocator();
+    const memory = arena.allocator();
 
     const source =
         "## first\ndouble x | * :x 2 ;\n## second\nquad x | double (double :x) ;";
-    const result = try parseMacroModuleWithComments(a, source);
+    const result = try parseMacroModuleWithComments(memory, source);
 
     try std.testing.expectEqual(@as(usize, 2), result.module.macros.len);
     try std.testing.expectEqualStrings("## first", result.module.macros[0].macro.description);
