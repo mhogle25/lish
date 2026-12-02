@@ -30,6 +30,11 @@ pub const MACRO_FILE_MAX_SIZE = 1024 * 1024;
 /// A larger `.lish` file fails with an IO error.
 pub const LISH_FILE_MAX_SIZE = 1024 * 1024;
 
+/// std's read limit for a file of at most `max_size` bytes: std refuses a file that reaches its limit.
+pub fn readLimit(max_size: usize) std.Io.Limit {
+    return .limited(max_size + 1);
+}
+
 pub const ProcessResult = union(enum) {
     ok: ?Value,
     validation_err: []const ValidationError,
@@ -214,7 +219,7 @@ pub fn loadLishFile(
     file_path: []const u8,
     scope: ?*const Scope,
 ) !ProcessResult {
-    const source = try std.Io.Dir.cwd().readFileAlloc(io, file_path, env.allocator, .limited(LISH_FILE_MAX_SIZE));
+    const source = try std.Io.Dir.cwd().readFileAlloc(io, file_path, env.allocator, readLimit(LISH_FILE_MAX_SIZE));
     defer env.allocator.free(source);
     return processRaw(env, source, scope);
 }
@@ -275,7 +280,7 @@ fn nameLessThan(_: void, left: []const u8, right: []const u8) bool {
 }
 
 fn loadFileInto(io: std.Io, allocator: Allocator, registry: *Registry, path: []const u8, problems: *std.ArrayList(MacroFileProblem)) exec_mod.RegisterMacrosError!usize {
-    const text = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(MACRO_FILE_MAX_SIZE)) catch |err| switch (err) {
+    const text = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, readLimit(MACRO_FILE_MAX_SIZE)) catch |err| switch (err) {
         error.OutOfMemory => return error.OutOfMemory,
         else => |reason| {
             try addUnreadable(allocator, problems, path, reason);
@@ -1193,6 +1198,39 @@ test "loadMacroPath: a file path loads just that file" {
     try std.testing.expectEqual(@as(usize, 1), result.loaded_count);
     try std.testing.expectEqual(@as(usize, 0), result.problems.len);
     try std.testing.expect(registry.getMacro("bad") == null);
+}
+
+test "loadMacroPath and loadLishFile read a file of exactly their size limit and refuse one byte more" {
+    const io = std.testing.io;
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+
+    var temporary = std.testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const spaces = try memory.alloc(u8, @max(MACRO_FILE_MAX_SIZE, LISH_FILE_MAX_SIZE) + 1);
+    @memset(spaces, ' ');
+    try temporary.dir.writeFile(io, .{ .sub_path = "at.lishmacro", .data = spaces[0..MACRO_FILE_MAX_SIZE] });
+    try temporary.dir.writeFile(io, .{ .sub_path = "over.lishmacro", .data = spaces[0 .. MACRO_FILE_MAX_SIZE + 1] });
+    try temporary.dir.writeFile(io, .{ .sub_path = "at.lish", .data = spaces[0..LISH_FILE_MAX_SIZE] });
+    try temporary.dir.writeFile(io, .{ .sub_path = "over.lish", .data = spaces[0 .. LISH_FILE_MAX_SIZE + 1] });
+
+    var registry = Registry.init(memory);
+    const at_macros = try loadMacroPath(io, std.testing.allocator, &registry, try temporary.dir.realPathFileAlloc(io, "at.lishmacro", memory));
+    defer at_macros.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 0), at_macros.problems.len);
+
+    const over_macros = try loadMacroPath(io, std.testing.allocator, &registry, try temporary.dir.realPathFileAlloc(io, "over.lishmacro", memory));
+    defer over_macros.deinit(std.testing.allocator);
+    try std.testing.expectEqual(@as(usize, 1), over_macros.problems.len);
+    switch (over_macros.problems[0].kind) {
+        .unreadable => |reason| try std.testing.expectEqual(error.StreamTooLong, reason),
+        .invalid => return error.TestUnexpectedResult,
+    }
+
+    var env = Env{ .registry = &registry, .allocator = memory };
+    _ = try loadLishFile(io, &env, try temporary.dir.realPathFileAlloc(io, "at.lish", memory), null);
+    try std.testing.expectError(error.StreamTooLong, loadLishFile(io, &env, try temporary.dir.realPathFileAlloc(io, "over.lish", memory), null));
 }
 
 test "loadMacroPath: a path that doesn't exist is unreadable, named as given" {

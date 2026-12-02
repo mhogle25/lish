@@ -333,7 +333,7 @@ pub fn registerCoreAndStdlib(registry: *exec_mod.Registry, allocator: Allocator)
 /// The config file runs in a child of `shared`, which must be frozen. `arena` owns everything returned.
 pub fn loadConfig(io: std.Io, environ: std.process.Environ, shared: *const exec_mod.Registry, config: *ReplConfig, arena: Allocator) ConfigLoadError!ConfigLoad {
     const path = (try configFilePath(environ, arena)) orelse return .absent;
-    const text = std.Io.Dir.cwd().readFileAlloc(io, path, arena, .limited(CONFIG_FILE_MAX_SIZE)) catch |err| switch (err) {
+    const text = std.Io.Dir.cwd().readFileAlloc(io, path, arena, process_mod.readLimit(CONFIG_FILE_MAX_SIZE)) catch |err| switch (err) {
         error.FileNotFound => return .absent,
         error.OutOfMemory => return error.OutOfMemory,
         else => |reason| return .{ .unreadable = .{ .path = path, .reason = reason } },
@@ -693,7 +693,7 @@ test "loadConfig: no file is absent, a folder in its place is unreadable, a file
     try testing.expectEqual(@as(usize, 2), config.indent_width);
 }
 
-test "loadConfig: a config past its size limit is unreadable" {
+test "loadConfig: a config of exactly its size limit runs, and one byte more is unreadable" {
     const io = std.testing.io;
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
@@ -705,10 +705,20 @@ test "loadConfig: a config past its size limit is unreadable" {
     const environ = try environForTest(memory, config_home);
     var config = ReplConfig.init(memory);
 
-    const oversized = try memory.alloc(u8, CONFIG_FILE_MAX_SIZE + 1);
-    @memset(oversized, ' ');
+    // A setting padded with spaces, so a config that runs was read whole.
+    const setting = "indent-width 2";
+    const padded = try memory.alloc(u8, CONFIG_FILE_MAX_SIZE + 1);
+    @memset(padded, ' ');
+    @memcpy(padded[0..setting.len], setting);
     try temporary.dir.createDirPath(io, CONFIG_DIRECTORY_NAME);
-    try temporary.dir.writeFile(io, .{ .sub_path = CONFIG_DIRECTORY_NAME ++ "/" ++ CONFIG_FILE_NAME, .data = oversized });
+    try temporary.dir.writeFile(io, .{ .sub_path = CONFIG_DIRECTORY_NAME ++ "/" ++ CONFIG_FILE_NAME, .data = padded[0..CONFIG_FILE_MAX_SIZE] });
+    switch (try loadConfig(io, environ, try sharedForTest(memory), &config, memory)) {
+        .ran => |ran| try expectApplied(ran.result),
+        .absent, .unreadable => return error.TestUnexpectedResult,
+    }
+    try testing.expectEqual(@as(usize, 2), config.indent_width);
+
+    try temporary.dir.writeFile(io, .{ .sub_path = CONFIG_DIRECTORY_NAME ++ "/" ++ CONFIG_FILE_NAME, .data = padded });
     switch (try loadConfig(io, environ, try sharedForTest(memory), &config, memory)) {
         .unreadable => |unreadable| try testing.expectEqual(error.StreamTooLong, unreadable.reason),
         .absent, .ran => return error.TestUnexpectedResult,

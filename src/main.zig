@@ -389,7 +389,7 @@ fn runScript(
         return USAGE_EXIT_CODE;
     }
 
-    const source = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(lish.LISH_FILE_MAX_SIZE)) catch |err| {
+    const source = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, lish.readLimit(lish.LISH_FILE_MAX_SIZE)) catch |err| {
         try stderr.print("lish: cannot read '{s}': {s}\n", .{ path, diagnostics.readProblem(err, lish.LISH_FILE_MAX_SIZE) });
         return RUNTIME_EXIT_CODE;
     };

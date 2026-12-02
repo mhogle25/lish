@@ -69,6 +69,7 @@ pub const MACRO_EXTENSION = process.MACRO_EXTENSION;
 pub const MACRO_FILE_MAX_SIZE = process.MACRO_FILE_MAX_SIZE;
 pub const LISH_EXTENSION = process.LISH_EXTENSION;
 pub const LISH_FILE_MAX_SIZE = process.LISH_FILE_MAX_SIZE;
+pub const readLimit = process.readLimit;
 pub const loadLishFile = process.loadLishFile;
 
 pub const Session = session.Session;
