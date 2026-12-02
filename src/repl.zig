@@ -186,11 +186,13 @@ fn promptOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_
     return null;
 }
 
-const CONFIG_FILE_NAME = "config" ++ process_mod.LISH_EXTENSION;
+/// The REPL config file is `<config home>/lish/config.lish`.
+pub const CONFIG_DIRECTORY_NAME = "lish";
+pub const CONFIG_FILE_NAME = "config" ++ process_mod.LISH_EXTENSION;
 
 fn configFilePath(environ: std.process.Environ, allocator: Allocator) Allocator.Error!?[]const u8 {
-    if (environ.getPosix("XDG_CONFIG_HOME")) |xdg| return try std.Io.Dir.path.join(allocator, &.{ xdg, "lish", CONFIG_FILE_NAME });
-    if (environ.getPosix("HOME")) |home| return try std.Io.Dir.path.join(allocator, &.{ home, ".config", "lish", CONFIG_FILE_NAME });
+    if (environ.getPosix("XDG_CONFIG_HOME")) |xdg| return try std.Io.Dir.path.join(allocator, &.{ xdg, CONFIG_DIRECTORY_NAME, CONFIG_FILE_NAME });
+    if (environ.getPosix("HOME")) |home| return try std.Io.Dir.path.join(allocator, &.{ home, ".config", CONFIG_DIRECTORY_NAME, CONFIG_FILE_NAME });
     return null;
 }
 
