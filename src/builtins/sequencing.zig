@@ -43,7 +43,7 @@ fn procOp(args: Args) ExecError!?Value {
 
 fn loopOp(args: Args) ExecError!?Value {
     const argument_count = args.count();
-    if (argument_count != 2 and argument_count != 3) return args.env.fail(.arity_mismatch, "'" ++ LOOP_ID ++ "' expects 2 or 3 arguments");
+    if (argument_count != 2 and argument_count != 3) return args.env.failFmt(.arity_mismatch, "'" ++ LOOP_ID ++ "' expects 2 or 3 arguments, got {d}", .{argument_count});
 
     if (argument_count == 2) {
         const count = try args.at(0).resolveInt(LOOP_ID);
@@ -167,4 +167,14 @@ test "while: re-evaluates condition" {
     defer arena.deinit();
     const result = try testing.evalWithBuiltins(arena.allocator(), "length (fillby 3 (proc (while $none 1) 7))");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
+}
+
+test "loop says how many arguments it got" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    const cases = [_]struct { source: []const u8, message: []const u8 }{
+        .{ .source = "loop 1", .message = "'loop' expects 2 or 3 arguments, got 1" },
+    };
+    for (cases) |case| try std.testing.expectEqualStrings(case.message, try testing.runtimeErrorMessage(memory, case.source));
 }

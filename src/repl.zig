@@ -88,7 +88,7 @@ fn setToggle(setting: *bool, args: exec_mod.Args, comptime op: []const u8) exec_
     switch (args.count()) {
         0 => setting.* = true,
         1 => setting.* = (try args.at(0).get()) != null,
-        else => return args.env.fail(.arity_mismatch, op ++ " takes 0 or 1 argument"),
+        else => |count| return args.env.failFmt(.arity_mismatch, "'" ++ op ++ "' expects 0 or 1 arguments, got {d}", .{count}),
     }
 
     return null;
@@ -112,12 +112,14 @@ fn highlightOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?val
 
 fn maxCallDepthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
     const value = try args.single(op_max_call_depth);
-    const number = try value.resolveInt(op_max_call_depth);
-    if (number < 1) return args.env.fail(.invalid_argument, op_max_call_depth ++ " must be a positive integer");
-
-    config.bounds.max_call_depth = @intCast(number);
+    config.bounds.max_call_depth = try positiveInteger(args, op_max_call_depth, try value.resolveInt(op_max_call_depth));
 
     return null;
+}
+
+fn positiveInteger(args: exec_mod.Args, comptime op: []const u8, number: i64) exec_mod.ExecError!usize {
+    if (number < 1) return args.env.failFmt(.invalid_argument, "'" ++ op ++ "' expects a positive integer, got {d}", .{number});
+    return @intCast(number);
 }
 
 fn setLimit(limit: *?usize, args: exec_mod.Args, comptime op: []const u8) exec_mod.ExecError!?value_mod.Value {
@@ -126,9 +128,8 @@ fn setLimit(limit: *?usize, args: exec_mod.Args, comptime op: []const u8) exec_m
         return null;
     };
 
-    const number = value.getI() catch return args.env.failFmt(.type_mismatch, "{s} expects an integer or $off, got {s}", .{ op, value.typeName() });
-    if (number < 1) return args.env.fail(.invalid_argument, op ++ " must be a positive integer");
-    limit.* = @intCast(number);
+    const number = value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ op ++ "' expects an integer or $off, got {s}", .{value.typeName()});
+    limit.* = try positiveInteger(args, op, number);
 
     return null;
 }
@@ -163,16 +164,12 @@ fn macrosOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_
 }
 
 fn indentWidthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const number = try (try args.single(op_indent_width)).resolveInt(op_indent_width);
-    if (number < 1) return args.env.fail(.invalid_argument, op_indent_width ++ " must be a positive integer");
-    config.indent_width = @intCast(number);
+    config.indent_width = try positiveInteger(args, op_indent_width, try (try args.single(op_indent_width)).resolveInt(op_indent_width));
     return null;
 }
 
 fn historySizeOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    const number = try (try args.single(op_history_size)).resolveInt(op_history_size);
-    if (number < 1) return args.env.fail(.invalid_argument, op_history_size ++ " must be a positive integer");
-    config.history_size = @intCast(number);
+    config.history_size = try positiveInteger(args, op_history_size, try (try args.single(op_history_size)).resolveInt(op_history_size));
     return null;
 }
 
@@ -554,7 +551,7 @@ test "applyConfig reports a failing setting with where it is, keeping the settin
     const text = "\n\nproc (prompt \"# \") (indent-width 0) (history-size 9)";
     switch (try applyConfig(try sharedForTest(arena.allocator()), &config, text, arena.allocator())) {
         .runtime_err => |problem| {
-            try testing.expectEqualStrings("indent-width must be a positive integer", problem.message);
+            try testing.expectEqualStrings("'indent-width' expects a positive integer, got 0", problem.message);
             const position = problem.position orelse return error.TestUnexpectedResult;
             try testing.expectEqualStrings("(indent-width 0)", text[position.start..position.end]);
         },
@@ -614,7 +611,7 @@ test "applyConfig rejects a zero limit" {
     var config = ReplConfig.init(arena.allocator());
 
     switch (try applyConfig(try sharedForTest(arena.allocator()), &config, "proc (fuel 0)", arena.allocator())) {
-        .runtime_err => |problem| try testing.expectEqualStrings("fuel must be a positive integer", problem.message),
+        .runtime_err => |problem| try testing.expectEqualStrings("'fuel' expects a positive integer, got 0", problem.message),
         .ok, .validation_err => return error.TestUnexpectedResult,
     }
 }
@@ -894,4 +891,25 @@ test "runLine: blank lines keep the last status, exit and quit end the REPL, cle
     defer full.close(io);
     var full_out = full.writerStreaming(io, &out_buffer);
     try testing.expectError(error.WriteFailed, runLine(&session, .{ .text = "clear" }, .ok, &full_out, &err.writer, no_color));
+}
+
+test "config ops say what they got" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    const cases = [_]struct { source: []const u8, message: []const u8 }{
+        .{ .source = "highlight 1 2", .message = "'highlight' expects 0 or 1 arguments, got 2" },
+        .{ .source = "max-list-length -3", .message = "'max-list-length' expects a positive integer, got -3" },
+        .{ .source = "fuel \"lots\"", .message = "'fuel' expects an integer or $off, got string" },
+        .{ .source = "max-call-depth 0", .message = "'max-call-depth' expects a positive integer, got 0" },
+        .{ .source = "indent-width 0", .message = "'indent-width' expects a positive integer, got 0" },
+        .{ .source = "history-size -1", .message = "'history-size' expects a positive integer, got -1" },
+    };
+    for (cases) |case| {
+        var config = ReplConfig.init(memory);
+        switch (try applyConfig(try sharedForTest(memory), &config, case.source, memory)) {
+            .runtime_err => |problem| try testing.expectEqualStrings(case.message, problem.message),
+            .ok, .validation_err => return error.TestUnexpectedResult,
+        }
+    }
 }

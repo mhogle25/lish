@@ -40,7 +40,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 
 fn ifElseOp(args: Args) ExecError!?Value {
     const count = args.count();
-    if (count != 2 and count != 3) return args.env.fail(.arity_mismatch, "'" ++ IF_ID ++ "' expects 2 or 3 arguments");
+    if (count != 2 and count != 3) return args.env.failFmt(.arity_mismatch, "'" ++ IF_ID ++ "' expects 2 or 3 arguments, got {d}", .{count});
 
     const condition = try args.at(0).get();
 
@@ -54,7 +54,7 @@ fn ifElseOp(args: Args) ExecError!?Value {
 fn whenOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count < 2 or count % 2 != 0) {
-        return args.env.fail(.arity_mismatch, "'" ++ WHEN_ID ++ "' expects an even number of arguments (condition/result pairs)");
+        return args.env.failFmt(.arity_mismatch, "'" ++ WHEN_ID ++ "' expects at least one condition/result pair (an even number of arguments), got {d}", .{count});
     }
 
     var i: usize = 0;
@@ -71,7 +71,7 @@ fn whenOp(args: Args) ExecError!?Value {
 fn matchOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count < 3) {
-        return args.env.fail(.arity_mismatch, "'" ++ MATCH_ID ++ "' expects a target plus at least one pattern/result pair");
+        return args.env.failFmt(.arity_mismatch, "'" ++ MATCH_ID ++ "' expects a target plus at least one pattern/result pair (3 or more arguments), got {d}", .{count});
     }
 
     const has_default = (count - 1) % 2 == 1;
@@ -92,7 +92,8 @@ fn matchOp(args: Args) ExecError!?Value {
 }
 
 fn panicOp(args: Args) ExecError!?Value {
-    if (args.count() != 1) return args.env.fail(.arity_mismatch, "'" ++ PANIC_ID ++ "' expects 1 argument");
+    const count = args.count();
+    if (count != 1) return args.env.failFmt(.arity_mismatch, "'" ++ PANIC_ID ++ "' expects 1 argument, got {d}", .{count});
     var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
     const message = try args.at(0).resolveText(PANIC_ID, &number_text);
     return args.env.failFmt(.user, "{s}", .{message});
@@ -172,4 +173,17 @@ test "control flow: panic stringifies a non-string argument" {
     defer arena.deinit();
     const result = testing.evalWithBuiltins(arena.allocator(), "panic 42");
     try std.testing.expectError(error.RuntimeError, result);
+}
+
+test "if, when, match and panic say how many arguments they got" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    const cases = [_]struct { source: []const u8, message: []const u8 }{
+        .{ .source = "if 1", .message = "'if' expects 2 or 3 arguments, got 1" },
+        .{ .source = "when 1 2 3", .message = "'when' expects at least one condition/result pair (an even number of arguments), got 3" },
+        .{ .source = "match 1 2", .message = "'match' expects a target plus at least one pattern/result pair (3 or more arguments), got 2" },
+        .{ .source = "panic 1 2", .message = "'panic' expects 1 argument, got 2" },
+    };
+    for (cases) |case| try std.testing.expectEqualStrings(case.message, try testing.runtimeErrorMessage(memory, case.source));
 }

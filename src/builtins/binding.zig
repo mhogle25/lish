@@ -42,7 +42,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 fn givenOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count != 3 and count != 4) {
-        return args.env.fail(.arity_mismatch, "'" ++ GIVEN_ID ++ "' expects 3 or 4 arguments (name, source, ok-body, [else-body])");
+        return args.env.failFmt(.arity_mismatch, "'" ++ GIVEN_ID ++ "' expects 3 or 4 arguments (name, source, ok-body, [else-body]), got {d}", .{count});
     }
 
     var name_buf: [256]u8 = undefined;
@@ -64,7 +64,7 @@ fn givenOp(args: Args) ExecError!?Value {
 fn letOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count < 3 or count % 2 == 0) {
-        return args.env.fail(.arity_mismatch, "'" ++ LET_ID ++ "' expects an odd number of arguments (name/value pairs + body)");
+        return args.env.failFmt(.arity_mismatch, "'" ++ LET_ID ++ "' expects name/value pairs and a body (an odd number of arguments, at least 3), got {d}", .{count});
     }
 
     var extended_scope = exec.Scope{ .parent = args.scope };
@@ -86,7 +86,7 @@ fn letOp(args: Args) ExecError!?Value {
 fn unpackOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count < 3) {
-        return args.env.fail(.arity_mismatch, "'" ++ UNPACK_ID ++ "' expects names, a source list, and a body");
+        return args.env.failFmt(.arity_mismatch, "'" ++ UNPACK_ID ++ "' expects names, a source list and a body (at least 3 arguments), got {d}", .{count});
     }
 
     const source_index = count - 2;
@@ -118,7 +118,7 @@ fn unpackOp(args: Args) ExecError!?Value {
 fn pipeOp(args: Args) ExecError!?Value {
     const count = args.count();
     if (count < 3) {
-        return args.env.fail(.arity_mismatch, "'" ++ PIPE_ID ++ "' expects at least 3 arguments (name, initial value, step+)");
+        return args.env.failFmt(.arity_mismatch, "'" ++ PIPE_ID ++ "' expects at least 3 arguments (name, initial value, step+), got {d}", .{count});
     }
 
     var pipe_scope = exec.Scope{ .parent = args.scope };
@@ -478,4 +478,18 @@ test "unpack: a none source panics" {
     defer arena.deinit();
     const result = testing.evalWithBuiltins(arena.allocator(), "unpack a $none :a");
     try std.testing.expectError(error.RuntimeError, result);
+}
+
+test "given, let, unpack and pipe say how many arguments they got" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    const cases = [_]struct { source: []const u8, message: []const u8 }{
+        .{ .source = "given x 1", .message = "'given' expects 3 or 4 arguments (name, source, ok-body, [else-body]), got 2" },
+        .{ .source = "let x 1", .message = "'let' expects name/value pairs and a body (an odd number of arguments, at least 3), got 2" },
+        .{ .source = "let x", .message = "'let' expects name/value pairs and a body (an odd number of arguments, at least 3), got 1" },
+        .{ .source = "unpack a [1]", .message = "'unpack' expects names, a source list and a body (at least 3 arguments), got 2" },
+        .{ .source = "pipe x 1", .message = "'pipe' expects at least 3 arguments (name, initial value, step+), got 2" },
+    };
+    for (cases) |case| try std.testing.expectEqualStrings(case.message, try testing.runtimeErrorMessage(memory, case.source));
 }

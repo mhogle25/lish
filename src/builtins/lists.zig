@@ -549,7 +549,7 @@ fn sortwithOp(args: Args) ExecError!?Value {
 
 fn fillbyOp(args: Args) ExecError!?Value {
     const argument_count = args.count();
-    if (argument_count != 2 and argument_count != 3) return args.env.fail(.arity_mismatch, "'" ++ FILLBY_ID ++ "' expects 2 or 3 arguments");
+    if (argument_count != 2 and argument_count != 3) return args.env.failFmt(.arity_mismatch, "'" ++ FILLBY_ID ++ "' expects 2 or 3 arguments, got {d}", .{argument_count});
 
     const alloc = args.env.allocator;
 
@@ -1048,6 +1048,16 @@ test "range and until say what they got" {
         .{ .source = "until 1 2 3 4", .message = "'until' expects 2 or 3 arguments, got 4" },
         .{ .source = "until 0 [3]", .message = "'until' expects integers, got list" },
         .{ .source = "until 0 9 1.5", .message = "'until' expects an integer step, got float" },
+    };
+    for (cases) |case| try std.testing.expectEqualStrings(case.message, try testing.runtimeErrorMessage(memory, case.source));
+}
+
+test "fillby says how many arguments it got" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    const cases = [_]struct { source: []const u8, message: []const u8 }{
+        .{ .source = "fillby 1", .message = "'fillby' expects 2 or 3 arguments, got 1" },
     };
     for (cases) |case| try std.testing.expectEqualStrings(case.message, try testing.runtimeErrorMessage(memory, case.source));
 }
