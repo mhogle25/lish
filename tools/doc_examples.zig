@@ -81,8 +81,8 @@ fn writeRoot(output: *std.Io.Writer, zig_paths: []const []const u8) !void {
         \\    inline for (declarations) |declaration| _ = &@field(Block, declaration);
         \\}
         \\
-        \\fn compileEveryBlock(comptime Doc: type) void {
-        \\    inline for (@typeInfo(Doc).@"struct".decl_names) |block| compileEveryDeclaration(@field(Doc, block), block);
+        \\fn compileEveryBlock(comptime Document: type) void {
+        \\    inline for (@typeInfo(Document).@"struct".decl_names) |block| compileEveryDeclaration(@field(Document, block), block);
         \\}
         \\
         \\test "every Zig example in the docs compiles" {
