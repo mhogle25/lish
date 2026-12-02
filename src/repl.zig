@@ -56,7 +56,7 @@ pub fn writeResult(writer: *std.Io.Writer, value: value_mod.Value) std.Io.Writer
     try value.format(writer);
 }
 
-const CONFIG_FILE_MAX_SIZE = 64 * 1024;
+pub const CONFIG_FILE_MAX_SIZE = 64 * 1024;
 
 pub const ReplConfig = struct {
     autopair_insert: bool = true,
@@ -691,6 +691,28 @@ test "loadConfig: no file is absent, a folder in its place is unreadable, a file
         .absent, .unreadable => return error.TestUnexpectedResult,
     }
     try testing.expectEqual(@as(usize, 2), config.indent_width);
+}
+
+test "loadConfig: a config past its size limit is unreadable" {
+    const io = std.testing.io;
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+
+    var temporary = testing.tmpDir(.{});
+    defer temporary.cleanup();
+    const config_home = try std.Io.Dir.path.join(memory, &.{ ".zig-cache", "tmp", temporary.sub_path[0..] });
+    const environ = try environForTest(memory, config_home);
+    var config = ReplConfig.init(memory);
+
+    const oversized = try memory.alloc(u8, CONFIG_FILE_MAX_SIZE + 1);
+    @memset(oversized, ' ');
+    try temporary.dir.createDirPath(io, CONFIG_DIRECTORY_NAME);
+    try temporary.dir.writeFile(io, .{ .sub_path = CONFIG_DIRECTORY_NAME ++ "/" ++ CONFIG_FILE_NAME, .data = oversized });
+    switch (try loadConfig(io, environ, try sharedForTest(memory), &config, memory)) {
+        .unreadable => |unreadable| try testing.expectEqual(error.StreamTooLong, unreadable.reason),
+        .absent, .ran => return error.TestUnexpectedResult,
+    }
 }
 
 test "expandHome: only a leading ~ or ~/ becomes the home folder" {

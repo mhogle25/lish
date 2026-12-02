@@ -1,6 +1,7 @@
 //! Writes an error as `name:line:column: message`, then the source line with
 //! `^^^` under the part that failed. Scripts, the REPL and the macro and config
-//! loaders all report through here, and so can embedders.
+//! loaders all report through here, and so can embedders. It also puts a
+//! file's read or write error into words.
 
 const std = @import("std");
 const exec = @import("exec.zig");
@@ -16,6 +17,9 @@ const RED = "\x1b[31m";
 const RESET = "\x1b[0m";
 const SOURCE_INDENT = "  ";
 const MARKER = '^';
+
+const KILOBYTE = 1024;
+const MEGABYTE = 1024 * KILOBYTE;
 
 pub const Report = struct {
     /// null for text typed at the REPL.
@@ -54,6 +58,30 @@ pub fn useColor(io: std.Io, environ: std.process.Environ, file: std.Io.File) boo
         if (value.len > 0) return false;
     }
     return file.isTty(io) catch false;
+}
+
+/// A file error in words, with the error's own name for one that has none.
+pub fn fileProblem(err: anyerror) []const u8 {
+    return switch (err) {
+        error.FileNotFound => "no such file",
+        error.AccessDenied => "permission denied",
+        error.IsDir => "is a directory",
+        error.OutOfMemory => "out of memory",
+        error.NoSpaceLeft => "no space left on the device",
+        else => @errorName(err),
+    };
+}
+
+/// `fileProblem` for a read capped at `size_limit` bytes: a file past the cap is told the cap.
+pub fn readProblem(err: anyerror, comptime size_limit: usize) []const u8 {
+    if (err == error.StreamTooLong) return comptime std.fmt.comptimePrint("larger than the {s} limit", .{sizeText(size_limit)});
+    return fileProblem(err);
+}
+
+fn sizeText(comptime bytes: usize) []const u8 {
+    if (bytes % MEGABYTE == 0) return std.fmt.comptimePrint("{d} MB", .{bytes / MEGABYTE});
+    if (bytes % KILOBYTE == 0) return std.fmt.comptimePrint("{d} KB", .{bytes / KILOBYTE});
+    return std.fmt.comptimePrint("{d} B", .{bytes});
 }
 
 pub fn writeReport(writer: *std.Io.Writer, report: Report, color: bool) std.Io.Writer.Error!void {
@@ -321,6 +349,19 @@ test "diagnostics: colour wraps the first line and the marker, never the source 
     }, true, RED ++ "1:1: Unknown operation or macro: 'nosuchop'" ++ RESET ++ "\n" ++
         "  nosuchop 1\n" ++
         "  " ++ RED ++ "^^^^^^^^" ++ RESET ++ "\n");
+}
+
+test "diagnostics: file problems are given in words, with the error's name as the fallback" {
+    try std.testing.expectEqualStrings("no such file", fileProblem(error.FileNotFound));
+    try std.testing.expectEqualStrings("is a directory", fileProblem(error.IsDir));
+    try std.testing.expectEqualStrings("NotOpenForReading", fileProblem(error.NotOpenForReading));
+}
+
+test "diagnostics: a read past its limit names that limit" {
+    try std.testing.expectEqualStrings("larger than the 1 MB limit", readProblem(error.StreamTooLong, 1024 * 1024));
+    try std.testing.expectEqualStrings("larger than the 64 KB limit", readProblem(error.StreamTooLong, 64 * 1024));
+    try std.testing.expectEqualStrings("larger than the 1000 B limit", readProblem(error.StreamTooLong, 1000));
+    try std.testing.expectEqualStrings("no such file", readProblem(error.FileNotFound, 64 * 1024));
 }
 
 test "diagnostics: locate counts lines and characters from 1" {

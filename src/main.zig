@@ -1,5 +1,6 @@
 const std = @import("std");
 const lish = @import("lish");
+const diagnostics = lish.diagnostics;
 const line_editor_mod = lish.line_editor;
 const repl_mod = lish.repl;
 
@@ -139,7 +140,7 @@ const Output = struct {
 
 fn outputFailureNote(failure: std.Io.File.Writer.Error, stderr_failed: bool) ?[]const u8 {
     if (stderr_failed or failure == error.BrokenPipe) return null;
-    return fileProblem(failure);
+    return diagnostics.fileProblem(failure);
 }
 
 fn reportOutputFailure(stderr: *std.Io.Writer, note: []const u8) void {
@@ -263,7 +264,7 @@ fn dumpVocabulary(allocator: Allocator, stdout: *std.Io.Writer, vocabulary: Voca
 
 fn writeStarterConfig(init: std.process.Init, stdout: *std.Io.Writer, stderr: *std.Io.Writer) !u8 {
     const result = repl_mod.initConfig(init.io, init.minimal.environ, init.gpa) catch |err| {
-        try stderr.print("lish: could not write config: {s}\n", .{fileProblem(err)});
+        try stderr.print("lish: could not write config: {s}\n", .{diagnostics.fileProblem(err)});
         return RUNTIME_EXIT_CODE;
     };
     const written = result orelse {
@@ -288,7 +289,7 @@ fn runLish(
     const stderr = &output.stderr.interface;
     const allocator = init.gpa;
     const io = init.io;
-    const error_color = lish.diagnostics.useColor(init.io, init.minimal.environ, std.Io.File.stderr());
+    const error_color = diagnostics.useColor(init.io, init.minimal.environ, std.Io.File.stderr());
 
     var shared = lish.Registry.init(allocator);
     defer shared.deinit(allocator);
@@ -336,7 +337,7 @@ fn runLish(
 
             const status = try repl_mod.runRepl(&session, &editor, &output.stdout, stderr, .{
                 .errors = error_color,
-                .results = lish.diagnostics.useColor(init.io, init.minimal.environ, std.Io.File.stdout()),
+                .results = diagnostics.useColor(init.io, init.minimal.environ, std.Io.File.stdout()),
             });
             return @backingInt(status);
         },
@@ -347,9 +348,13 @@ fn loadReplConfig(init: std.process.Init, stderr: *std.Io.Writer, shared: *const
     var arena = std.heap.ArenaAllocator.init(init.gpa);
     defer arena.deinit();
 
-    switch (try repl_mod.loadConfig(init.io, init.minimal.environ, shared, config, arena.allocator())) {
+    try writeConfigLoad(stderr, try repl_mod.loadConfig(init.io, init.minimal.environ, shared, config, arena.allocator()), color);
+}
+
+fn writeConfigLoad(stderr: *std.Io.Writer, load: repl_mod.ConfigLoad, color: bool) std.Io.Writer.Error!void {
+    switch (load) {
         .absent => {},
-        .unreadable => |unreadable| try stderr.print("lish: cannot read config '{s}': {s}\n", .{ unreadable.path, fileProblem(unreadable.reason) }),
+        .unreadable => |unreadable| try stderr.print("lish: cannot read config '{s}': {s}\n", .{ unreadable.path, diagnostics.readProblem(unreadable.reason, repl_mod.CONFIG_FILE_MAX_SIZE) }),
         .ran => |ran| try repl_mod.writeProblems(stderr, .{ .name = ran.path, .text = ran.text }, ran.result, color),
     }
 }
@@ -359,27 +364,15 @@ fn loadMacros(session: *lish.Session, allocator: Allocator, stderr: *std.Io.Writ
     defer result.deinit(allocator);
 
     for (result.problems) |problem| switch (problem.kind) {
-        .unreadable => |reason| try stderr.print("lish: cannot read macros '{s}': {s}\n", .{ problem.path, fileProblem(reason) }),
+        .unreadable => |reason| try stderr.print("lish: cannot read macros '{s}': {s}\n", .{ problem.path, diagnostics.readProblem(reason, lish.MACRO_FILE_MAX_SIZE) }),
         .invalid => |invalid| for (invalid.errors) |validation_error| {
-            try lish.diagnostics.writeValidationReport(stderr, .{ .name = problem.path, .text = invalid.text }, validation_error, color);
+            try diagnostics.writeValidationReport(stderr, .{ .name = problem.path, .text = invalid.text }, validation_error, color);
         },
     };
 }
 
 fn outputWriter(file: std.Io.File, io: std.Io, buffer: []u8) std.Io.File.Writer {
     return file.writerStreaming(io, buffer);
-}
-
-fn fileProblem(err: anyerror) []const u8 {
-    return switch (err) {
-        error.FileNotFound => "no such file",
-        error.AccessDenied => "permission denied",
-        error.IsDir => "is a directory",
-        error.StreamTooLong => "larger than the 1 MB limit",
-        error.OutOfMemory => "out of memory",
-        error.NoSpaceLeft => "no space left on the device",
-        else => @errorName(err),
-    };
 }
 
 fn runScript(
@@ -397,7 +390,7 @@ fn runScript(
     }
 
     const source = std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(lish.LISH_FILE_MAX_SIZE)) catch |err| {
-        try stderr.print("lish: cannot read '{s}': {s}\n", .{ path, fileProblem(err) });
+        try stderr.print("lish: cannot read '{s}': {s}\n", .{ path, diagnostics.readProblem(err, lish.LISH_FILE_MAX_SIZE) });
         return RUNTIME_EXIT_CODE;
     };
     defer allocator.free(source);
@@ -488,11 +481,11 @@ test "command line: mistake messages name what was wrong" {
     try std.testing.expectEqualStrings("only one script can be run, so 'b.lish' is one too many", try std.fmt.bufPrint(&buffer, "{f}", .{UsageMistake{ .extra_script = "b.lish" }}));
 }
 
-test "file problems are given in words, with the error's name as the fallback" {
-    try std.testing.expectEqualStrings("no such file", fileProblem(error.FileNotFound));
-    try std.testing.expectEqualStrings("is a directory", fileProblem(error.IsDir));
-    try std.testing.expectEqualStrings("larger than the 1 MB limit", fileProblem(error.StreamTooLong));
-    try std.testing.expectEqualStrings("NotOpenForReading", fileProblem(error.NotOpenForReading));
+test "an unreadable config is reported with the config's own size limit" {
+    var err: std.Io.Writer.Allocating = .init(std.testing.allocator);
+    defer err.deinit();
+    try writeConfigLoad(&err.writer, .{ .unreadable = .{ .path = "config.lish", .reason = error.StreamTooLong } }, false);
+    try std.testing.expectEqualStrings("lish: cannot read config 'config.lish': larger than the 64 KB limit\n", err.written());
 }
 
 test "output writers sharing one file keep their order" {

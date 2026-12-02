@@ -170,7 +170,7 @@ pub fn loadMacroFolder(session: *lish.Session, allocator: std.mem.Allocator) !vo
     defer result.deinit(allocator);
 
     for (result.problems) |problem| switch (problem.kind) {
-        .unreadable => |reason| std.debug.print("cannot read {s}: {s}\n", .{ problem.path, @errorName(reason) }),
+        .unreadable => |reason| std.debug.print("cannot read {s}: {s}\n", .{ problem.path, lish.diagnostics.readProblem(reason, lish.MACRO_FILE_MAX_SIZE) }),
         .invalid => |invalid| for (invalid.errors) |err| {
             std.debug.print("{s}: {s}\n", .{ problem.path, err.message });
         },
