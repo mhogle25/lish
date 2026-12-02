@@ -103,7 +103,8 @@ fn serializeValue(value: Value, writer: *std.Io.Writer, nested: bool) Error!void
     }
 }
 
-fn serializeString(text: []const u8, writer: *std.Io.Writer) Error!void {
+/// Writes `text` so lish reads it back as the same string or name: bare when it can be, otherwise quoted with escapes.
+pub fn serializeString(text: []const u8, writer: *std.Io.Writer) std.Io.Writer.Error!void {
     if (!needsQuoting(text)) {
         try writer.writeAll(text);
         return;
@@ -133,6 +134,8 @@ fn needsQuoting(text: []const u8) bool {
     for (text) |char| {
         if (std.ascii.isWhitespace(char)) return true;
         if (tok.isReservedChar(char)) return true;
+        // A bare word reads a backslash as the start of an escape.
+        if (char == tok.BACKSLASH) return true;
     }
     return looksLikeNumber(text);
 }
@@ -201,6 +204,15 @@ test "quoting: reserved chars require quotes" {
     try std.testing.expect(!needsQuoting("|"));
     try std.testing.expect(!needsQuoting("~"));
     try std.testing.expect(!needsQuoting("a|b"));
+}
+
+test "quoting: a backslash requires quotes, since a bare word reads it as an escape" {
+    try std.testing.expect(needsQuoting("a\\b"));
+
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const node = try ast_mod.makeValueLiteral(arena.allocator(), ast_mod.Position.synthetic, .{ .string = "a\\b" });
+    try expectSerialized(node, "\"a\\\\b\"");
 }
 
 test "quoting: numbers require quotes" {

@@ -1066,6 +1066,28 @@ test "loadBuiltMacros: a built macro carries its written-out text and real posit
     try std.testing.expectEqualStrings("(concat \"hello \" :name)", macro.text[concat_position.start..concat_position.end]);
 }
 
+test "loadBuiltMacros: a built string holding a backslash runs as built" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const memory = arena.allocator();
+    const builder = ast_builder.AstBuilder.init(memory);
+
+    var concat_builder = builder.expr("concat");
+    const body = try concat_builder.arg(try builder.string("a\\b")).arg(try builder.string("!")).build();
+    var macro_builder = builder.macro("slash");
+    const slash = try macro_builder.body(body);
+
+    var registry = Registry.init(memory);
+    try builtins.registerAll(&registry, memory);
+    try std.testing.expectEqual(MacroLoadResult{ .ok = 1 }, try loadBuiltMacros(&registry, &.{slash}));
+
+    var env = Env{ .registry = &registry, .allocator = memory };
+    switch (try processRaw(&env, "slash", null)) {
+        .ok => |value| try std.testing.expectEqualStrings("a\\b!", (value orelse return error.TestUnexpectedResult).string),
+        .validation_err, .runtime_err => return error.TestUnexpectedResult,
+    }
+}
+
 test "loadBuiltMacros: a built macro with a repeated parameter is rejected like written text" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
