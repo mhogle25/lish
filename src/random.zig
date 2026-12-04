@@ -5,7 +5,7 @@ const val = @import("value.zig");
 const Value = val.Value;
 const Number = val.Number;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Param = exec.Param;
@@ -61,11 +61,11 @@ fn randomIntRangeLessThan(io: std.Io, comptime T: type, at_least: T, less_than: 
     return randomIntRangeAtMost(io, T, at_least, less_than - 1);
 }
 
-fn requireIo(args: Args) ExecError!std.Io {
+fn requireIo(args: Args) ExecutionError!std.Io {
     return args.env.io orelse args.env.fail(.internal, "random ops require an Io context");
 }
 
-fn randInclusiveOp(args: Args) ExecError!?Value {
+fn randInclusiveOp(args: Args) ExecutionError!?Value {
     try args.expectCount(RANDOM_INCLUSIVE_ID, 2);
     const x_value = try args.at(0).resolve(RANDOM_INCLUSIVE_ID);
     const y_value = try args.at(1).resolve(RANDOM_INCLUSIVE_ID);
@@ -86,7 +86,7 @@ fn randInclusiveOp(args: Args) ExecError!?Value {
     }
 }
 
-fn randExclusiveOp(args: Args) ExecError!?Value {
+fn randExclusiveOp(args: Args) ExecutionError!?Value {
     try args.expectCount(RANDOM_EXCLUSIVE_ID, 2);
     const x_value = try args.at(0).resolve(RANDOM_EXCLUSIVE_ID);
     const y_value = try args.at(1).resolve(RANDOM_EXCLUSIVE_ID);
@@ -107,7 +107,7 @@ fn randExclusiveOp(args: Args) ExecError!?Value {
     }
 }
 
-fn randPickOp(args: Args) ExecError!?Value {
+fn randPickOp(args: Args) ExecutionError!?Value {
     try args.expectMinCount(RANDOM_PICK_ID, 1);
     const io = try requireIo(args);
     const index = randomIntRangeLessThan(io, usize, 0, args.count());

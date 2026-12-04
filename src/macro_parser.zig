@@ -477,9 +477,9 @@ const builtins = @import("builtins.zig");
 test "parse single macro" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const module = try parseMacroModule(alloc, "double x | * :x 2 ;");
+    const module = try parseMacroModule(allocator, "double x | * :x 2 ;");
 
     try std.testing.expectEqual(@as(usize, 1), module.macros.len);
     const macro = module.macros[0].macro;
@@ -492,9 +492,9 @@ test "parse single macro" {
 test "parse multiple macros" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const module = try parseMacroModule(alloc, "double x | * :x 2 ; triple x | * :x 3 ;");
+    const module = try parseMacroModule(allocator, "double x | * :x 2 ; triple x | * :x 3 ;");
 
     try std.testing.expectEqual(@as(usize, 2), module.macros.len);
     try std.testing.expectEqualStrings("double", module.macros[0].macro.id.valid.name);
@@ -504,9 +504,9 @@ test "parse multiple macros" {
 test "parse macro with deferred parameter" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const module = try parseMacroModule(alloc, "run-if cond ~body | if :cond :body ;");
+    const module = try parseMacroModule(allocator, "run-if cond ~body | if :cond :body ;");
 
     try std.testing.expectEqual(@as(usize, 1), module.macros.len);
     const macro = module.macros[0].macro;
@@ -520,9 +520,9 @@ test "parse macro with deferred parameter" {
 test "parse macro with no parameters" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const module = try parseMacroModule(alloc, "get-zero | + 0 0 ;");
+    const module = try parseMacroModule(allocator, "get-zero | + 0 0 ;");
 
     try std.testing.expectEqual(@as(usize, 1), module.macros.len);
     try std.testing.expectEqual(@as(usize, 0), module.macros[0].macro.parameters.len);
@@ -546,9 +546,9 @@ test "a macro with an empty body keeps its own error, at the terminator" {
 test "duplicate macro id produces error" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const module = try parseMacroModule(alloc, "foo x | + :x 1 ; foo y | + :y 2 ;");
+    const module = try parseMacroModule(allocator, "foo x | + :x 1 ; foo y | + :y 2 ;");
 
     try std.testing.expectEqual(@as(usize, 2), module.macros.len);
     try std.testing.expect(module.macros[1].macro.id == .err);
@@ -557,10 +557,10 @@ test "duplicate macro id produces error" {
 test "duplicate parameter name produces error at the repeat" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const source = "pick a a | + :a 0 ;";
-    const module = try parseMacroModule(alloc, source);
+    const module = try parseMacroModule(allocator, source);
 
     const parameters = module.macros[0].macro.parameters;
     try std.testing.expectEqual(@as(usize, 2), parameters.len);
@@ -572,21 +572,21 @@ test "duplicate parameter name produces error at the repeat" {
 test "duplicate parameter name across value and deferred produces error" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const value_then_deferred = try parseMacroModule(alloc, "pick a ~a | + :a 0 ;");
+    const value_then_deferred = try parseMacroModule(allocator, "pick a ~a | + :a 0 ;");
     try std.testing.expectEqualStrings("Duplicate parameter name 'a'", value_then_deferred.macros[0].macro.parameters[1].err.message);
 
-    const deferred_then_value = try parseMacroModule(alloc, "pick ~a a | + :a 0 ;");
+    const deferred_then_value = try parseMacroModule(allocator, "pick ~a a | + :a 0 ;");
     try std.testing.expectEqualStrings("Duplicate parameter name 'a'", deferred_then_value.macros[0].macro.parameters[1].err.message);
 }
 
 test "duplicate parameter name is not reported for distinct or later-macro names" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const module = try parseMacroModule(alloc, "first a b | + :a :b ; second a b | - :a :b ;");
+    const module = try parseMacroModule(allocator, "first a b | + :a :b ; second a b | - :a :b ;");
 
     try std.testing.expectEqual(@as(usize, 2), module.macros.len);
     for (module.macros) |macro_node| {
@@ -597,12 +597,12 @@ test "duplicate parameter name is not reported for distinct or later-macro names
 test "duplicate parameter name fails module validation" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const source = "pick a a | + :a 0 ;";
 
-    const module = try parseMacroModule(alloc, source);
-    const result = try validateMacroModule(alloc, module, source);
+    const module = try parseMacroModule(allocator, source);
+    const result = try validateMacroModule(allocator, module, source);
 
     switch (result) {
         .ok => return error.TestUnexpectedResult,
@@ -629,12 +629,12 @@ test "a macro body's position covers just the body, not the text before it" {
 test "validate macro module" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const source = "double x | * :x 2 ;";
 
-    const module = try parseMacroModule(alloc, source);
-    const result = try validateMacroModule(alloc, module, source);
+    const module = try parseMacroModule(allocator, source);
+    const result = try validateMacroModule(allocator, module, source);
 
     switch (result) {
         .ok => |macros| {
@@ -649,33 +649,33 @@ test "validate macro module" {
 test "validate and execute macro" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const source = "double x | * :x 2 ;";
 
-    const module = try parseMacroModule(alloc, source);
-    const macro_result = try validateMacroModule(alloc, module, source);
+    const module = try parseMacroModule(allocator, source);
+    const macro_result = try validateMacroModule(allocator, module, source);
     const macros = switch (macro_result) {
         .ok => |valid_macros| valid_macros,
         .err => return error.TestUnexpectedResult,
     };
 
-    var registry = exec.Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = exec.Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
     for (macros) |*macro| {
         try registry.registerMacro(macro.id, macro);
     }
 
-    const ast_root = try expr_parser.parse(alloc, "double 21");
-    const expr_result = try validation_mod.validate(alloc, ast_root);
+    const ast_root = try expr_parser.parse(allocator, "double 21");
+    const expr_result = try validation_mod.validate(allocator, ast_root);
     const root = switch (expr_result) {
         .ok => |unit| unit.root,
         .err => return error.TestUnexpectedResult,
     };
 
-    var env = exec.Env{ .registry = &registry, .allocator = alloc };
+    var env = exec.Env{ .registry = &registry, .allocator = allocator };
     const scope = exec.Scope.EMPTY;
-    const value = try root.proc(&env, &scope);
+    const value = try root.run(&env, &scope);
 
     try std.testing.expectEqual(@as(i64, 42), value.?.int);
 }
@@ -683,33 +683,33 @@ test "validate and execute macro" {
 test "end-to-end: macro with deferred parameter" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const source = "do-twice ~action | proc :action :action ;";
 
-    const module = try parseMacroModule(alloc, source);
-    const macro_result = try validateMacroModule(alloc, module, source);
+    const module = try parseMacroModule(allocator, source);
+    const macro_result = try validateMacroModule(allocator, module, source);
     const macros = switch (macro_result) {
         .ok => |valid_macros| valid_macros,
         .err => return error.TestUnexpectedResult,
     };
 
-    var registry = exec.Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = exec.Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
     for (macros) |*macro| {
         try registry.registerMacro(macro.id, macro);
     }
 
-    const ast_root = try expr_parser.parse(alloc, "do-twice 42");
-    const expr_result = try validation_mod.validate(alloc, ast_root);
+    const ast_root = try expr_parser.parse(allocator, "do-twice 42");
+    const expr_result = try validation_mod.validate(allocator, ast_root);
     const root = switch (expr_result) {
         .ok => |unit| unit.root,
         .err => return error.TestUnexpectedResult,
     };
 
-    var env = exec.Env{ .registry = &registry, .allocator = alloc };
+    var env = exec.Env{ .registry = &registry, .allocator = allocator };
     const scope = exec.Scope.EMPTY;
-    const value = try root.proc(&env, &scope);
+    const value = try root.run(&env, &scope);
 
     try std.testing.expectEqual(@as(i64, 42), value.?.int);
 }
@@ -717,32 +717,32 @@ test "end-to-end: macro with deferred parameter" {
 test "end-to-end: multiple macros in module" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const source = "double x | * :x 2 ; quadruple x | double (double :x) ;";
-    const module = try parseMacroModule(alloc, source);
-    const macro_result = try validateMacroModule(alloc, module, source);
+    const module = try parseMacroModule(allocator, source);
+    const macro_result = try validateMacroModule(allocator, module, source);
     const macros = switch (macro_result) {
         .ok => |valid_macros| valid_macros,
         .err => return error.TestUnexpectedResult,
     };
 
-    var registry = exec.Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = exec.Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
     for (macros) |*macro| {
         try registry.registerMacro(macro.id, macro);
     }
 
-    const ast_root = try expr_parser.parse(alloc, "quadruple 3");
-    const expr_result = try validation_mod.validate(alloc, ast_root);
+    const ast_root = try expr_parser.parse(allocator, "quadruple 3");
+    const expr_result = try validation_mod.validate(allocator, ast_root);
     const root = switch (expr_result) {
         .ok => |unit| unit.root,
         .err => return error.TestUnexpectedResult,
     };
 
-    var env = exec.Env{ .registry = &registry, .allocator = alloc };
+    var env = exec.Env{ .registry = &registry, .allocator = allocator };
     const scope = exec.Scope.EMPTY;
-    const value = try root.proc(&env, &scope);
+    const value = try root.run(&env, &scope);
 
     try std.testing.expectEqual(@as(i64, 12), value.?.int);
 }

@@ -13,16 +13,16 @@ const MacroPathResult = process_mod.MacroPathResult;
 const RegistryFragment = process_mod.RegistryFragment;
 const ValidationError = validation_mod.ValidationError;
 
-pub const DEFAULT_EVAL_RETAIN_LIMIT: usize = 4 * 1024 * 1024;
+pub const DEFAULT_EVALUATION_RETAIN_LIMIT: usize = 4 * 1024 * 1024;
 
 /// Returned by execute() when the same session is already running, e.g. when an op calls it.
 pub const NESTED_EXECUTE_MESSAGE = "execute() called while this session is already running; from inside an op, run lish with processRaw or loadLishFile on the op's env or on a separate Env";
 
-/// When transient runtime values (the eval arena) are reclaimed.
-pub const EvalReset = enum {
+/// When transient runtime values (the evaluation arena) are reclaimed.
+pub const EvaluationReset = enum {
     /// Reset before every `execute`, so a result is valid until the next one. The default.
     per_execute,
-    /// Reset only by `resetEval`, so a batch of results can be combined without copying each.
+    /// Reset only by `resetEvaluation`, so a batch of results can be combined without copying each.
     manual,
 };
 
@@ -43,9 +43,9 @@ pub const SessionConfig = struct {
     stdout: ?*std.Io.Writer = null,
     stderr: ?*std.Io.Writer = null,
     bounds: exec_mod.Bounds = .{},
-    eval_reset: EvalReset = .per_execute,
+    evaluation_reset: EvaluationReset = .per_execute,
     /// Kept warm across resets; growth beyond it goes back to the OS, and null keeps everything.
-    eval_retain_limit: ?usize = DEFAULT_EVAL_RETAIN_LIMIT,
+    evaluation_retain_limit: ?usize = DEFAULT_EVALUATION_RETAIN_LIMIT,
 };
 
 pub const Session = struct {
@@ -55,10 +55,10 @@ pub const Session = struct {
     env: Env,
     expression_cache: ExpressionCache,
     parse_arena: std.heap.ArenaAllocator, // persistent: cached parses
-    eval_arena: std.heap.ArenaAllocator, // transient: reset each execute()
-    eval_reset: EvalReset,
-    eval_retain_limit: ?usize,
-    eval_quota: exec_mod.EvalQuota,
+    evaluation_arena: std.heap.ArenaAllocator, // transient: reset each execute()
+    evaluation_reset: EvaluationReset,
+    evaluation_retain_limit: ?usize,
+    evaluation_quota: exec_mod.EvaluationQuota,
     session_allocator: Allocator,
     /// True while execute() is evaluating; a nested execute() is refused rather than resetting the run in progress.
     running: bool,
@@ -88,10 +88,10 @@ pub const Session = struct {
             },
             .expression_cache = expression_cache,
             .parse_arena = std.heap.ArenaAllocator.init(allocator),
-            .eval_arena = std.heap.ArenaAllocator.init(allocator),
-            .eval_reset = config.eval_reset,
-            .eval_retain_limit = config.eval_retain_limit,
-            .eval_quota = undefined, // set in prepareEnv via self pointer
+            .evaluation_arena = std.heap.ArenaAllocator.init(allocator),
+            .evaluation_reset = config.evaluation_reset,
+            .evaluation_retain_limit = config.evaluation_retain_limit,
+            .evaluation_quota = undefined, // set in prepareEnv via self pointer
             .session_allocator = allocator,
             .running = false,
         };
@@ -100,7 +100,7 @@ pub const Session = struct {
     pub fn deinit(self: *Session) void {
         self.expression_cache.deinit();
         self.parse_arena.deinit();
-        self.eval_arena.deinit();
+        self.evaluation_arena.deinit();
         if (self.owns_registry) destroyRegistry(self.session_allocator, self.registry);
     }
 
@@ -123,15 +123,15 @@ pub const Session = struct {
     }
 
     fn prepareEnv(self: *Session) void {
-        if (self.eval_reset == .per_execute) {
-            self.reclaimEvalArena();
+        if (self.evaluation_reset == .per_execute) {
+            self.reclaimEvaluationArena();
         }
-        self.eval_quota = .{ .backing = self.eval_arena.allocator(), .env = &self.env };
-        self.env.allocator = self.eval_quota.allocator();
+        self.evaluation_quota = .{ .backing = self.evaluation_arena.allocator(), .env = &self.env };
+        self.env.allocator = self.evaluation_quota.allocator();
         self.env.runtime_error = null;
         self.env.call_depth = 0;
         self.env.fuel_remaining = self.env.bounds.fuel;
-        self.env.eval_bytes_used = 0;
+        self.env.evaluation_bytes_used = 0;
         self.env.memory_budget_tripped = false;
     }
 
@@ -143,16 +143,16 @@ pub const Session = struct {
         self.expression_cache.clear();
     }
 
-    pub fn resetEval(self: *Session) void {
-        self.reclaimEvalArena();
+    pub fn resetEvaluation(self: *Session) void {
+        self.reclaimEvaluationArena();
     }
 
-    fn reclaimEvalArena(self: *Session) void {
-        const mode: std.heap.ArenaAllocator.ResetMode = if (self.eval_retain_limit) |limit|
+    fn reclaimEvaluationArena(self: *Session) void {
+        const mode: std.heap.ArenaAllocator.ResetMode = if (self.evaluation_retain_limit) |limit|
             .{ .retain_with_limit = limit }
         else
             .retain_capacity;
-        _ = self.eval_arena.reset(mode);
+        _ = self.evaluation_arena.reset(mode);
     }
 
     pub fn resetArena(self: *Session) void {
@@ -190,7 +190,7 @@ const reentry_meta: exec_mod.Operation.Meta = .{
     .description = "test",
 };
 
-fn reenterHoldingOp(args: exec_mod.Args) exec_mod.ExecError!?Value {
+fn reenterHoldingOp(args: exec_mod.Args) exec_mod.ExecutionError!?Value {
     const held_value = (try args.at(0).get()) orelse return args.env.fail(.internal, "reenter-holding needs a value");
     const held = held_value.asString() orelse return args.env.fail(.internal, "reenter-holding needs a string");
     const nested = try reentrant_session.execute("concat \"XXXXXXXXXX\" \"Y\"");
@@ -198,7 +198,7 @@ fn reenterHoldingOp(args: exec_mod.Args) exec_mod.ExecError!?Value {
     return .{ .string = held };
 }
 
-fn reenterReportingOp(args: exec_mod.Args) exec_mod.ExecError!?Value {
+fn reenterReportingOp(args: exec_mod.Args) exec_mod.ExecutionError!?Value {
     const nested = try reentrant_session.execute("+ 1 2");
     return switch (nested) {
         .runtime_err => |err| .{ .string = if (err.category == .internal) err.message else "wrong category" },
@@ -206,7 +206,7 @@ fn reenterReportingOp(args: exec_mod.Args) exec_mod.ExecError!?Value {
     };
 }
 
-fn reenterWithScopeOp(args: exec_mod.Args) exec_mod.ExecError!?Value {
+fn reenterWithScopeOp(args: exec_mod.Args) exec_mod.ExecutionError!?Value {
     const nested = try reentrant_session.executeWithScope("+ 1 2", &Scope.EMPTY);
     if (nested != .runtime_err) return args.env.fail(.internal, "nested executeWithScope() was not refused");
     return .{ .int = 1 };
@@ -223,11 +223,11 @@ fn initReentrantSession() !Session {
     return session;
 }
 
-fn sevenOp(_: exec_mod.Args) exec_mod.ExecError!?Value {
+fn sevenOp(_: exec_mod.Args) exec_mod.ExecutionError!?Value {
     return .{ .int = 7 };
 }
 
-fn threeOp(_: exec_mod.Args) exec_mod.ExecError!?Value {
+fn threeOp(_: exec_mod.Args) exec_mod.ExecutionError!?Value {
     return .{ .int = 3 };
 }
 
@@ -470,7 +470,7 @@ test "session: clear cache" {
     try std.testing.expectEqual(@as(usize, 0), session.expression_cache.count());
 }
 
-test "session: eval arena is reclaimed across executions" {
+test "session: evaluation arena is reclaimed across executions" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
         .registry = .{ .build = &.{&builtins.registerAll} },
@@ -478,17 +478,17 @@ test "session: eval arena is reclaimed across executions" {
     defer session.deinit();
 
     _ = try session.execute("range 0 500");
-    const baseline = session.eval_arena.queryCapacity();
+    const baseline = session.evaluation_arena.queryCapacity();
 
     for (0..100) |_| _ = try session.execute("range 0 500");
-    try std.testing.expectEqual(baseline, session.eval_arena.queryCapacity());
+    try std.testing.expectEqual(baseline, session.evaluation_arena.queryCapacity());
 }
 
-test "session: manual eval reset keeps results alive across executions" {
+test "session: manual evaluation reset keeps results alive across executions" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
         .registry = .{ .build = &.{&builtins.registerAll} },
-        .eval_reset = .manual,
+        .evaluation_reset = .manual,
     });
     defer session.deinit();
 
@@ -498,40 +498,40 @@ test "session: manual eval reset keeps results alive across executions" {
     try std.testing.expectEqual(@as(i64, 0), (try first.getL())[0].?.int);
     try std.testing.expectEqual(@as(i64, 10), (try second.getL())[0].?.int);
 
-    session.resetEval();
+    session.resetEvaluation();
     const after = (try session.execute("range 0 3")).ok.?;
     try std.testing.expectEqual(@as(i64, 0), (try after.getL())[0].?.int);
 }
 
-test "session: eval arena shrinks back to the retain limit after a big run" {
+test "session: evaluation arena shrinks back to the retain limit after a big run" {
     const limit = 256 * 1024;
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
         .registry = .{ .build = &.{&builtins.registerAll} },
-        .eval_retain_limit = limit,
+        .evaluation_retain_limit = limit,
     });
     defer session.deinit();
 
     _ = try session.execute("range 0 100000");
-    try std.testing.expect(session.eval_arena.queryCapacity() > limit);
+    try std.testing.expect(session.evaluation_arena.queryCapacity() > limit);
 
     _ = try session.execute("+ 1 2");
-    try std.testing.expect(session.eval_arena.queryCapacity() <= limit);
+    try std.testing.expect(session.evaluation_arena.queryCapacity() <= limit);
 }
 
 test "session: null retain limit keeps the high-water mark" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
         .registry = .{ .build = &.{&builtins.registerAll} },
-        .eval_retain_limit = null,
+        .evaluation_retain_limit = null,
     });
     defer session.deinit();
 
     _ = try session.execute("range 0 100000");
-    const peak = session.eval_arena.queryCapacity();
+    const peak = session.evaluation_arena.queryCapacity();
 
     _ = try session.execute("+ 1 2");
-    try std.testing.expectEqual(peak, session.eval_arena.queryCapacity());
+    try std.testing.expectEqual(peak, session.evaluation_arena.queryCapacity());
 }
 
 test "session: max_evaluation_bytes turns gradual runaway allocation into a runtime error" {

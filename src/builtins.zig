@@ -78,20 +78,20 @@ const session_mod = @import("session.zig");
 test "builtins: registerCore and registerAll register operations and no stdlib macros" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var core = Registry.init(alloc);
-    try registerCore(&core, alloc);
+    var core = Registry.init(allocator);
+    try registerCore(&core, allocator);
     try std.testing.expect(core.getOperation("+") != null);
     try std.testing.expect(core.getOperation("say") == null);
     try std.testing.expectEqual(@as(usize, 0), core.macroCount());
 
-    var all = Registry.init(alloc);
-    try registerAll(&all, alloc);
+    var all = Registry.init(allocator);
+    try registerAll(&all, allocator);
     try std.testing.expect(all.getOperation("say") != null);
     try std.testing.expectEqual(@as(usize, 0), all.macroCount());
 
-    try stdlib.register(&all, alloc);
+    try stdlib.register(&all, allocator);
     try std.testing.expect(all.getMacro("clamp") != null);
 }
 
@@ -149,12 +149,12 @@ const ARGUMENT_PROBLEMS = [_]exec.ErrorCategory{ .arity_mismatch, .type_mismatch
 test "builtins: every op's argument errors name the op it was registered under" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try registerAll(&registry, alloc);
-    try random.registerAll(&registry, alloc);
-    var env = exec.Env{ .registry = &registry, .allocator = alloc, .io = std.testing.io, .bounds = .{ .max_list_length = 10_000 } };
+    var registry = Registry.init(allocator);
+    try registerAll(&registry, allocator);
+    try random.registerAll(&registry, allocator);
+    var env = exec.Env{ .registry = &registry, .allocator = allocator, .io = std.testing.io, .bounds = .{ .max_list_length = 10_000 } };
 
     var never_failed: std.ArrayList([]const u8) = .empty;
     var operations = registry.operationIterator();
@@ -164,14 +164,14 @@ test "builtins: every op's argument errors name the op it was registered under" 
 
         var calls: std.ArrayList([]const u8) = .empty;
         if (range.most) |most| {
-            try calls.append(alloc, try callWith(alloc, name, most + 1, "(+ 0 1)"));
+            try calls.append(allocator, try callWith(allocator, name, most + 1, "(+ 0 1)"));
         } else if (range.fewest > 0) {
-            try calls.append(alloc, try callWith(alloc, name, range.fewest - 1, "(+ 0 1)"));
+            try calls.append(allocator, try callWith(allocator, name, range.fewest - 1, "(+ 0 1)"));
         }
         const fitting = @max(range.fewest, 1);
         const fits = if (range.most) |most| fitting <= most else true;
         if (fits) for ([_][]const u8{ "(+ 0 1)", "(list)", "(none)" }) |argument| {
-            try calls.append(alloc, try callWith(alloc, name, fitting, argument));
+            try calls.append(allocator, try callWith(allocator, name, fitting, argument));
         };
 
         var failed = false;
@@ -183,7 +183,7 @@ test "builtins: every op's argument errors name the op it was registered under" 
                 .runtime_err => |problem| {
                     failed = true;
                     if (std.mem.indexOfScalar(exec.ErrorCategory, &ARGUMENT_PROBLEMS, problem.category) == null) continue;
-                    const quoted = try std.fmt.allocPrint(alloc, "'{s}'", .{name});
+                    const quoted = try std.fmt.allocPrint(allocator, "'{s}'", .{name});
                     if (std.mem.indexOf(u8, problem.message, quoted) == null) {
                         std.debug.print("'{s}' failed without naming itself: {s}\n", .{ call, problem.message });
                         return error.TestErrorDoesNotNameItsOp;
@@ -193,7 +193,7 @@ test "builtins: every op's argument errors name the op it was registered under" 
                 .validation_err => return error.TestUnexpectedResult,
             }
         }
-        if (!failed) try never_failed.append(alloc, name);
+        if (!failed) try never_failed.append(allocator, name);
     }
 
     const accepts_anything = [_][]const u8{ "error", "flat", "flatten", "list", "proc", "say" };
@@ -225,11 +225,11 @@ fn expectFuelRunsOut(env: *exec.Env, call: []const u8, fuel: usize) !void {
 test "builtins: every turn of a built-in loop spends fuel, even when its body is a plain value" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try registerAll(&registry, alloc);
-    var env = exec.Env{ .registry = &registry, .allocator = alloc };
+    var registry = Registry.init(allocator);
+    try registerAll(&registry, allocator);
+    var env = exec.Env{ .registry = &registry, .allocator = allocator };
 
     const plain_bodies = [_][]const u8{
         "while 1 1",                     "loop 1000 1",               "loop i 1000 1",

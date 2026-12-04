@@ -5,7 +5,7 @@ const val = @import("../value.zig");
 
 const Value = val.Value;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Param = exec.Param;
@@ -32,7 +32,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn procOp(args: Args) ExecError!?Value {
+fn procOp(args: Args) ExecutionError!?Value {
     try args.expectMinCount(ast.BLOCK_ID, 1);
     var result: ?Value = null;
     for (0..args.count()) |i| {
@@ -41,7 +41,7 @@ fn procOp(args: Args) ExecError!?Value {
     return result;
 }
 
-fn loopOp(args: Args) ExecError!?Value {
+fn loopOp(args: Args) ExecutionError!?Value {
     const argument_count = args.count();
     if (argument_count != 2 and argument_count != 3) return args.env.failFmt(.arity_mismatch, "'" ++ LOOP_ID ++ "' expects 2 or 3 arguments, got {d}", .{argument_count});
 
@@ -72,12 +72,12 @@ fn loopOp(args: Args) ExecError!?Value {
     while (i < count) : (i += 1) {
         try args.env.spendFuel();
         index_entry.* = .{ .value = .{ .int = i } };
-        _ = try body.proc(args.env, &iter_scope);
+        _ = try body.run(args.env, &iter_scope);
     }
     return null;
 }
 
-fn whileOp(args: Args) ExecError!?Value {
+fn whileOp(args: Args) ExecutionError!?Value {
     try args.expectCount(WHILE_ID, 2);
     while ((try args.at(0).get()) != null) {
         try args.env.spendFuel();
@@ -91,55 +91,55 @@ const testing = @import("testing.zig");
 test "sequencing: proc" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "proc 1 2 3");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "proc 1 2 3");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "block literal as proc" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "proc {1 2 3}");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "proc {1 2 3}");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "loop: returns null" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "loop 3 1");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "loop 3 1");
     try std.testing.expect(result == null);
 }
 
 test "loop: zero count" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "loop 0 1");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "loop 0 1");
     try std.testing.expect(result == null);
 }
 
 test "loop: re-evaluates body via fillby parity" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (fillby 4 (proc (loop 2 1) 9))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (fillby 4 (proc (loop 2 1) 9))");
     try std.testing.expectEqual(@as(i64, 4), result.?.int);
 }
 
 test "loop: negative count errors" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    try std.testing.expectError(error.RuntimeError, testing.evalWithBuiltins(arena.allocator(), "loop -1 1"));
+    try std.testing.expectError(error.RuntimeError, testing.evaluateWithBuiltins(arena.allocator(), "loop -1 1"));
 }
 
 test "loop: with index binding" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "loop i 3 :i");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "loop i 3 :i");
     try std.testing.expect(result == null);
 }
 
 test "loop: binding accumulates via outer let" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "fillby i 4 :i");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "fillby i 4 :i");
     const items = result.?.list;
     try std.testing.expectEqual(@as(usize, 4), items.len);
     try std.testing.expectEqual(@as(i64, 0), items[0].?.int);
@@ -151,21 +151,21 @@ test "loop: binding accumulates via outer let" {
 test "loop: wrong arg count fails" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    try std.testing.expectError(error.RuntimeError, testing.evalWithBuiltins(arena.allocator(), "loop"));
-    try std.testing.expectError(error.RuntimeError, testing.evalWithBuiltins(arena.allocator(), "loop x y z body"));
+    try std.testing.expectError(error.RuntimeError, testing.evaluateWithBuiltins(arena.allocator(), "loop"));
+    try std.testing.expectError(error.RuntimeError, testing.evaluateWithBuiltins(arena.allocator(), "loop x y z body"));
 }
 
 test "while: terminates when condition is none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "while $none 1");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "while $none 1");
     try std.testing.expect(result == null);
 }
 
 test "while: re-evaluates condition" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (fillby 3 (proc (while $none 1) 7))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (fillby 3 (proc (while $none 1) 7))");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 

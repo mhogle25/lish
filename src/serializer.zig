@@ -289,64 +289,64 @@ test "serialize: string with backslash and quote" {
 test "serialize: simple expression" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
-    const id = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .string = "+" });
-    const arg1 = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .int = 1 });
-    const arg2 = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .int = 2 });
-    const args = try alloc.dupe(*const AstNode, &.{ arg1, arg2 });
-    const node = try ast_mod.makeExpression(alloc, ast_mod.Position.synthetic, id, args, null, null, .{ .meta_type = .top_level });
+    const allocator = arena.allocator();
+    const id = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .string = "+" });
+    const arg1 = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .int = 1 });
+    const arg2 = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .int = 2 });
+    const args = try allocator.dupe(*const AstNode, &.{ arg1, arg2 });
+    const node = try ast_mod.makeExpression(allocator, ast_mod.Position.synthetic, id, args, null, null, .{ .meta_type = .top_level });
     try expectSerialized(node, "+ 1 2");
 }
 
 test "serialize: nested expression" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const inner_id = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .string = "+" });
-    const inner_args = try alloc.dupe(*const AstNode, &.{
-        try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .int = 1 }),
-        try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .int = 2 }),
+    const inner_id = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .string = "+" });
+    const inner_args = try allocator.dupe(*const AstNode, &.{
+        try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .int = 1 }),
+        try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .int = 2 }),
     });
-    const inner = try ast_mod.makeExpression(alloc, ast_mod.Position.synthetic, inner_id, inner_args, null, null, .{ .meta_type = .standard });
+    const inner = try ast_mod.makeExpression(allocator, ast_mod.Position.synthetic, inner_id, inner_args, null, null, .{ .meta_type = .standard });
 
-    const outer_id = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .string = "+" });
-    const outer_args = try alloc.dupe(*const AstNode, &.{
+    const outer_id = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .string = "+" });
+    const outer_args = try allocator.dupe(*const AstNode, &.{
         inner,
-        try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .int = 3 }),
+        try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .int = 3 }),
     });
-    const outer = try ast_mod.makeExpression(alloc, ast_mod.Position.synthetic, outer_id, outer_args, null, null, .{ .meta_type = .top_level });
+    const outer = try ast_mod.makeExpression(allocator, ast_mod.Position.synthetic, outer_id, outer_args, null, null, .{ .meta_type = .top_level });
     try expectSerialized(outer, "+ (+ 1 2) 3");
 }
 
 test "serialize: scope thunk" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
-    const id_node = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .string = "x" });
-    const node = try ast_mod.makeScopeThunk(alloc, ast_mod.Position.synthetic, id_node);
+    const allocator = arena.allocator();
+    const id_node = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .string = "x" });
+    const node = try ast_mod.makeScopeThunk(allocator, ast_mod.Position.synthetic, id_node);
     try expectSerialized(node, ":x");
 }
 
 test "serialize: single term" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
-    const id = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .string = val_mod.NONE_ID });
-    const node = try ast_mod.makeExpression(alloc, ast_mod.Position.synthetic, id, &.{}, null, null, .{ .meta_type = .single_term });
+    const allocator = arena.allocator();
+    const id = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .string = val_mod.NONE_ID });
+    const node = try ast_mod.makeExpression(allocator, ast_mod.Position.synthetic, id, &.{}, null, null, .{ .meta_type = .single_term });
     try expectSerialized(node, "$none");
 }
 
 test "serialize: expression with scope thunk arg" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const id = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .string = "*" });
-    const scope_id = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .string = "x" });
-    const scope = try ast_mod.makeScopeThunk(alloc, ast_mod.Position.synthetic, scope_id);
-    const args = try alloc.dupe(*const AstNode, &.{ scope, try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .int = 2 }) });
-    const node = try ast_mod.makeExpression(alloc, ast_mod.Position.synthetic, id, args, null, null, .{ .meta_type = .top_level });
+    const id = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .string = "*" });
+    const scope_id = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .string = "x" });
+    const scope = try ast_mod.makeScopeThunk(allocator, ast_mod.Position.synthetic, scope_id);
+    const args = try allocator.dupe(*const AstNode, &.{ scope, try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .int = 2 }) });
+    const node = try ast_mod.makeExpression(allocator, ast_mod.Position.synthetic, id, args, null, null, .{ .meta_type = .top_level });
     try expectSerialized(node, "* :x 2");
 }
 
@@ -361,41 +361,41 @@ test "serialize: list value literal at top level" {
 test "serialize: list value literal nested" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const items = [_]?Value{ .{ .int = 1 }, .{ .int = 2 }, .{ .int = 3 } };
-    const list_node = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .list = &items });
-    const id = try ast_mod.makeValueLiteral(alloc, ast_mod.Position.synthetic, .{ .string = "length" });
-    const args = try alloc.dupe(*const AstNode, &.{list_node});
-    const node = try ast_mod.makeExpression(alloc, ast_mod.Position.synthetic, id, args, null, null, .{ .meta_type = .top_level });
+    const list_node = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .list = &items });
+    const id = try ast_mod.makeValueLiteral(allocator, ast_mod.Position.synthetic, .{ .string = "length" });
+    const args = try allocator.dupe(*const AstNode, &.{list_node});
+    const node = try ast_mod.makeExpression(allocator, ast_mod.Position.synthetic, id, args, null, null, .{ .meta_type = .top_level });
     try expectSerialized(node, "length (list 1 2 3)");
 }
 
-fn expectRoundTrip(alloc: Allocator, source: []const u8, expected: []const u8) !void {
-    const node = try parser_mod.parse(alloc, source);
+fn expectRoundTrip(allocator: Allocator, source: []const u8, expected: []const u8) !void {
+    const node = try parser_mod.parse(allocator, source);
     try expectSerialized(node, expected);
 
-    const reparsed = try parser_mod.parse(alloc, expected);
+    const reparsed = try parser_mod.parse(allocator, expected);
     try expectSerialized(reparsed, expected);
 }
 
 test "round-trip: bitwise operator terms serialize bare and re-lex to themselves" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    try expectRoundTrip(alloc, "~ 5", "~ 5");
-    try expectRoundTrip(alloc, "| :a :b", "| :a :b");
-    try expectRoundTrip(alloc, "& 12 (~ 3)", "& 12 (~ 3)");
-    try expectRoundTrip(alloc, "<< 1 4", "<< 1 4");
+    try expectRoundTrip(allocator, "~ 5", "~ 5");
+    try expectRoundTrip(allocator, "| :a :b", "| :a :b");
+    try expectRoundTrip(allocator, "& 12 (~ 3)", "& 12 (~ 3)");
+    try expectRoundTrip(allocator, "<< 1 4", "<< 1 4");
 }
 
 test "serialize: simple macro" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const module = try macro_parser_mod.parseMacroModule(alloc, "double x | * :x 2 ;");
+    const module = try macro_parser_mod.parseMacroModule(allocator, "double x | * :x 2 ;");
     const macro = switch (module.macros[0]) {
         .macro => |parsed| parsed,
         .err => return error.TestUnexpectedResult,
@@ -406,9 +406,9 @@ test "serialize: simple macro" {
 test "serialize: macro with deferred param" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const module = try macro_parser_mod.parseMacroModule(alloc, "do-twice ~action | proc :action :action ;");
+    const module = try macro_parser_mod.parseMacroModule(allocator, "do-twice ~action | proc :action :action ;");
     const macro = switch (module.macros[0]) {
         .macro => |parsed| parsed,
         .err => return error.TestUnexpectedResult,
@@ -419,9 +419,9 @@ test "serialize: macro with deferred param" {
 test "serialize: macro with no params" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const module = try macro_parser_mod.parseMacroModule(alloc, "greet | say hello ;");
+    const module = try macro_parser_mod.parseMacroModule(allocator, "greet | say hello ;");
     const macro = switch (module.macros[0]) {
         .macro => |parsed| parsed,
         .err => return error.TestUnexpectedResult,
@@ -432,10 +432,10 @@ test "serialize: macro with no params" {
 test "serialize: macro module" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const source = "double x | * :x 2 ;\ntriple x | * :x 3 ;";
-    const module = try macro_parser_mod.parseMacroModule(alloc, source);
+    const module = try macro_parser_mod.parseMacroModule(allocator, source);
 
     var macros_buf: [8]AstMacro = undefined;
     var macro_count: usize = 0;
@@ -461,36 +461,36 @@ test "serialize: macro module" {
 test "round-trip: expression" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const node = try parser_mod.parse(alloc, "+ 1 2");
+    const node = try parser_mod.parse(allocator, "+ 1 2");
     try expectSerialized(node, "+ 1 2");
 }
 
 test "round-trip: nested expression" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const node = try parser_mod.parse(alloc, "+ (+ 1 2) 3");
+    const node = try parser_mod.parse(allocator, "+ (+ 1 2) 3");
     try expectSerialized(node, "+ (+ 1 2) 3");
 }
 
 test "round-trip: expression with string and scope" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const node = try parser_mod.parse(alloc, "concat \"hello \" :name");
+    const node = try parser_mod.parse(allocator, "concat \"hello \" :name");
     try expectSerialized(node, "concat \"hello \" :name");
 }
 
 test "round-trip: macro" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const module = try macro_parser_mod.parseMacroModule(alloc, "greet name | say (concat \"hello \" :name) ;");
+    const module = try macro_parser_mod.parseMacroModule(allocator, "greet name | say (concat \"hello \" :name) ;");
     const macro = switch (module.macros[0]) {
         .macro => |parsed| parsed,
         .err => return error.TestUnexpectedResult,

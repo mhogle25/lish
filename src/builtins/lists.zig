@@ -6,7 +6,7 @@ const helpers = @import("helpers.zig");
 
 const Value = val.Value;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Thunk = exec.Thunk;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
@@ -139,7 +139,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn listOp(args: Args) ExecError!?Value {
+fn listOp(args: Args) ExecutionError!?Value {
     try helpers.checkListLength(args.env, args.count());
     const items = try args.env.allocator.alloc(?Value, args.count());
     for (0..args.count()) |i| {
@@ -148,7 +148,7 @@ fn listOp(args: Args) ExecError!?Value {
     return .{ .list = items };
 }
 
-fn flatOp(args: Args) ExecError!?Value {
+fn flatOp(args: Args) ExecutionError!?Value {
     var result = std.ArrayList(?Value).empty;
     for (0..args.count()) |i| {
         const maybe_value = try args.at(i).get();
@@ -170,7 +170,7 @@ fn flatOp(args: Args) ExecError!?Value {
     return .{ .list = result.items };
 }
 
-fn lengthOp(args: Args) ExecError!?Value {
+fn lengthOp(args: Args) ExecutionError!?Value {
     try args.expectCount(LENGTH_ID, 1);
     const value = try args.at(0).resolve(LENGTH_ID);
     return switch (value) {
@@ -180,7 +180,7 @@ fn lengthOp(args: Args) ExecError!?Value {
     };
 }
 
-fn firstOp(args: Args) ExecError!?Value {
+fn firstOp(args: Args) ExecutionError!?Value {
     try args.expectCount(FIRST_ID, 1);
     const value = try args.at(0).resolve(FIRST_ID);
     return switch (value) {
@@ -190,7 +190,7 @@ fn firstOp(args: Args) ExecError!?Value {
     };
 }
 
-fn restOp(args: Args) ExecError!?Value {
+fn restOp(args: Args) ExecutionError!?Value {
     try args.expectCount(REST_ID, 1);
     const value = try args.at(0).resolve(REST_ID);
     return switch (value) {
@@ -200,7 +200,7 @@ fn restOp(args: Args) ExecError!?Value {
     };
 }
 
-fn atOp(args: Args) ExecError!?Value {
+fn atOp(args: Args) ExecutionError!?Value {
     try args.expectCount(AT_ID, 2);
     const index_value = try args.at(0).resolve(AT_ID);
     const index = index_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ AT_ID ++ "' expects an integer index, got {s}", .{index_value.typeName()});
@@ -220,20 +220,20 @@ fn atOp(args: Args) ExecError!?Value {
     };
 }
 
-fn reverseOp(args: Args) ExecError!?Value {
+fn reverseOp(args: Args) ExecutionError!?Value {
     try args.expectCount(REVERSE_ID, 1);
     const value = try args.at(0).resolve(REVERSE_ID);
-    const alloc = args.env.allocator;
+    const allocator = args.env.allocator;
     return switch (value) {
         .list => |items| {
-            const reversed = try alloc.alloc(?Value, items.len);
+            const reversed = try allocator.alloc(?Value, items.len);
             for (items, 0..) |item, i| {
                 reversed[items.len - 1 - i] = item;
             }
             return .{ .list = reversed };
         },
         .string => |text| {
-            const reversed = try alloc.alloc(u8, text.len);
+            const reversed = try allocator.alloc(u8, text.len);
             for (text, 0..) |char, i| {
                 reversed[text.len - 1 - i] = char;
             }
@@ -243,7 +243,7 @@ fn reverseOp(args: Args) ExecError!?Value {
     };
 }
 
-fn rangeOp(args: Args) ExecError!?Value {
+fn rangeOp(args: Args) ExecutionError!?Value {
     const count = args.count();
     if (count < 2 or count > 3) return args.env.failFmt(.arity_mismatch, "'" ++ RANGE_ID ++ "' expects 2 or 3 arguments, got {d}", .{count});
 
@@ -259,7 +259,7 @@ fn rangeOp(args: Args) ExecError!?Value {
         if (step == 0) return args.env.fail(.arithmetic, "'" ++ RANGE_ID ++ "' step cannot be zero");
     }
 
-    const alloc = args.env.allocator;
+    const allocator = args.env.allocator;
     var items = std.ArrayList(?Value).empty;
 
     var current = start;
@@ -267,7 +267,7 @@ fn rangeOp(args: Args) ExecError!?Value {
         const done = if (step > 0) current > end else current < end;
         if (done) break;
         try helpers.checkListLength(args.env, items.items.len + 1);
-        try items.append(alloc, .{ .int = current });
+        try items.append(allocator, .{ .int = current });
 
         current = std.math.add(i64, current, step) catch break;
     }
@@ -275,7 +275,7 @@ fn rangeOp(args: Args) ExecError!?Value {
     return .{ .list = items.items };
 }
 
-fn untilOp(args: Args) ExecError!?Value {
+fn untilOp(args: Args) ExecutionError!?Value {
     const count = args.count();
     if (count < 2 or count > 3) return args.env.failFmt(.arity_mismatch, "'" ++ UNTIL_ID ++ "' expects 2 or 3 arguments, got {d}", .{count});
 
@@ -291,7 +291,7 @@ fn untilOp(args: Args) ExecError!?Value {
         if (step == 0) return args.env.fail(.arithmetic, "'" ++ UNTIL_ID ++ "' step cannot be zero");
     }
 
-    const alloc = args.env.allocator;
+    const allocator = args.env.allocator;
     var items = std.ArrayList(?Value).empty;
 
     var current = start;
@@ -299,7 +299,7 @@ fn untilOp(args: Args) ExecError!?Value {
         const done = if (step > 0) current >= end else current <= end;
         if (done) break;
         try helpers.checkListLength(args.env, items.items.len + 1);
-        try items.append(alloc, .{ .int = current });
+        try items.append(allocator, .{ .int = current });
 
         current = std.math.add(i64, current, step) catch break;
     }
@@ -307,7 +307,7 @@ fn untilOp(args: Args) ExecError!?Value {
     return .{ .list = items.items };
 }
 
-fn lastOp(args: Args) ExecError!?Value {
+fn lastOp(args: Args) ExecutionError!?Value {
     try args.expectCount(LAST_ID, 1);
     const value = try args.at(0).resolve(LAST_ID);
     return switch (value) {
@@ -317,7 +317,7 @@ fn lastOp(args: Args) ExecError!?Value {
     };
 }
 
-fn takeOp(args: Args) ExecError!?Value {
+fn takeOp(args: Args) ExecutionError!?Value {
     try args.expectCount(TAKE_ID, 2);
     const count_val = try args.at(0).resolve(TAKE_ID);
     const take_n = count_val.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ TAKE_ID ++ "' expects an integer count, got {s}", .{count_val.typeName()});
@@ -331,7 +331,7 @@ fn takeOp(args: Args) ExecError!?Value {
     };
 }
 
-fn dropOp(args: Args) ExecError!?Value {
+fn dropOp(args: Args) ExecutionError!?Value {
     try args.expectCount(DROP_ID, 2);
     const count_val = try args.at(0).resolve(DROP_ID);
     const drop_n = count_val.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ DROP_ID ++ "' expects an integer count, got {s}", .{count_val.typeName()});
@@ -345,7 +345,7 @@ fn dropOp(args: Args) ExecError!?Value {
     };
 }
 
-fn sliceOp(args: Args) ExecError!?Value {
+fn sliceOp(args: Args) ExecutionError!?Value {
     try args.expectCount(SLICE_ID, 3);
     const start_i = try args.at(0).resolveInt(SLICE_ID);
     const end_i = try args.at(1).resolveInt(SLICE_ID);
@@ -361,17 +361,17 @@ fn sliceOp(args: Args) ExecError!?Value {
     };
 }
 
-fn zipOp(args: Args) ExecError!?Value {
+fn zipOp(args: Args) ExecutionError!?Value {
     try args.expectCount(ZIP_ID, 2);
     const left = try args.at(0).resolveList(ZIP_ID);
     const right = try args.at(1).resolveList(ZIP_ID);
 
-    const alloc = args.env.allocator;
+    const allocator = args.env.allocator;
     const length = @min(left.len, right.len);
     try helpers.checkListLength(args.env, length);
-    const pairs = try alloc.alloc(?Value, length);
+    const pairs = try allocator.alloc(?Value, length);
     for (0..length) |i| {
-        const pair = try alloc.alloc(?Value, 2);
+        const pair = try allocator.alloc(?Value, 2);
         pair[0] = left[i];
         pair[1] = right[i];
         pairs[i] = .{ .list = pair };
@@ -379,19 +379,19 @@ fn zipOp(args: Args) ExecError!?Value {
     return .{ .list = pairs };
 }
 
-fn flattenInto(maybe_value: ?Value, result: *std.ArrayList(?Value), alloc: Allocator) Allocator.Error!void {
+fn flattenInto(maybe_value: ?Value, result: *std.ArrayList(?Value), allocator: Allocator) Allocator.Error!void {
     const value = maybe_value orelse {
-        try result.append(alloc, null);
+        try result.append(allocator, null);
         return;
     };
     const outer_items = value.asList() orelse {
-        try result.append(alloc, value);
+        try result.append(allocator, value);
         return;
     };
 
     var stack = std.ArrayList(FlattenFrame).empty;
-    defer stack.deinit(alloc);
-    try stack.append(alloc, .{ .items = outer_items });
+    defer stack.deinit(allocator);
+    try stack.append(allocator, .{ .items = outer_items });
 
     while (stack.items.len > 0) {
         const frame = &stack.items[stack.items.len - 1];
@@ -404,13 +404,13 @@ fn flattenInto(maybe_value: ?Value, result: *std.ArrayList(?Value), alloc: Alloc
         frame.index += 1;
 
         const inner = item orelse {
-            try result.append(alloc, null);
+            try result.append(allocator, null);
             continue;
         };
 
         switch (inner) {
-            .list => |items| try stack.append(alloc, .{ .items = items }),
-            else => try result.append(alloc, inner),
+            .list => |items| try stack.append(allocator, .{ .items = items }),
+            else => try result.append(allocator, inner),
         }
     }
 }
@@ -420,7 +420,7 @@ const FlattenFrame = struct {
     index: usize = 0,
 };
 
-fn flattenOp(args: Args) ExecError!?Value {
+fn flattenOp(args: Args) ExecutionError!?Value {
     try args.expectMinCount(FLATTEN_ID, 1);
     var result = std.ArrayList(?Value).empty;
     for (0..args.count()) |i| {
@@ -431,17 +431,17 @@ fn flattenOp(args: Args) ExecError!?Value {
     return .{ .list = result.items };
 }
 
-fn sortOp(args: Args) ExecError!?Value {
+fn sortOp(args: Args) ExecutionError!?Value {
     try args.expectCount(SORT_ID, 1);
     const list = try args.at(0).resolveList(SORT_ID);
     try helpers.checkListLength(args.env, list.len);
-    const alloc = args.env.allocator;
-    const sorted = try alloc.dupe(?Value, list);
+    const allocator = args.env.allocator;
+    const sorted = try allocator.dupe(?Value, list);
     std.sort.pdq(?Value, sorted, {}, helpers.naturalLessThan);
     return .{ .list = sorted };
 }
 
-fn sortbyOp(args: Args) ExecError!?Value {
+fn sortbyOp(args: Args) ExecutionError!?Value {
     try args.expectCount(SORTBY_ID, 3);
 
     var sort_scope = exec.Scope{ .parent = args.scope };
@@ -454,17 +454,17 @@ fn sortbyOp(args: Args) ExecError!?Value {
     const list = try args.at(1).resolveList(SORTBY_ID);
     try helpers.checkListLength(args.env, list.len);
     const body = args.items[2];
-    const alloc = args.env.allocator;
+    const allocator = args.env.allocator;
 
-    const keys = try alloc.alloc(?Value, list.len);
-    const item_entry = try sort_scope.getOrPut(alloc, name);
+    const keys = try allocator.alloc(?Value, list.len);
+    const item_entry = try sort_scope.getOrPut(allocator, name);
     for (list, 0..) |item, i| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        keys[i] = try body.proc(args.env, &sort_scope);
+        keys[i] = try body.run(args.env, &sort_scope);
     }
 
-    const indices = try alloc.alloc(usize, list.len);
+    const indices = try allocator.alloc(usize, list.len);
     for (indices, 0..) |*index, i| index.* = i;
     const KeyCtx = struct { keys: []const ?Value };
     std.sort.pdq(usize, indices, KeyCtx{ .keys = keys }, struct {
@@ -473,7 +473,7 @@ fn sortbyOp(args: Args) ExecError!?Value {
         }
     }.lessThan);
 
-    const sorted = try alloc.alloc(?Value, list.len);
+    const sorted = try allocator.alloc(?Value, list.len);
     for (sorted, 0..) |*slot, i| slot.* = list[indices[i]];
 
     return .{ .list = sorted };
@@ -485,7 +485,7 @@ const SortWithContext = struct {
     a_entry: *exec.ScopeEntry,
     b_entry: *exec.ScopeEntry,
     body: *const Thunk,
-    sticky_err: ?ExecError,
+    sticky_err: ?ExecutionError,
 };
 
 fn sortwithLessThan(context: *SortWithContext, left: ?Value, right: ?Value) bool {
@@ -498,7 +498,7 @@ fn sortwithLessThan(context: *SortWithContext, left: ?Value, right: ?Value) bool
     context.a_entry.* = .{ .value = left };
     context.b_entry.* = .{ .value = right };
 
-    const result = context.body.proc(context.env, context.scope) catch |err| {
+    const result = context.body.run(context.env, context.scope) catch |err| {
         context.sticky_err = err;
         return false;
     };
@@ -510,7 +510,7 @@ fn sortwithLessThan(context: *SortWithContext, left: ?Value, right: ?Value) bool
     return false;
 }
 
-fn sortwithOp(args: Args) ExecError!?Value {
+fn sortwithOp(args: Args) ExecutionError!?Value {
     try args.expectCount(SORTWITH_ID, 4);
 
     var sort_scope = exec.Scope{ .parent = args.scope };
@@ -547,11 +547,11 @@ fn sortwithOp(args: Args) ExecError!?Value {
     return .{ .list = sorted };
 }
 
-fn fillbyOp(args: Args) ExecError!?Value {
+fn fillbyOp(args: Args) ExecutionError!?Value {
     const argument_count = args.count();
     if (argument_count != 2 and argument_count != 3) return args.env.failFmt(.arity_mismatch, "'" ++ FILLBY_ID ++ "' expects 2 or 3 arguments, got {d}", .{argument_count});
 
-    const alloc = args.env.allocator;
+    const allocator = args.env.allocator;
 
     if (argument_count == 2) {
         const n_value = try args.at(0).resolve(FILLBY_ID);
@@ -559,7 +559,7 @@ fn fillbyOp(args: Args) ExecError!?Value {
         if (count < 0) return args.env.fail(.invalid_argument, "'" ++ FILLBY_ID ++ "' count cannot be negative");
 
         try helpers.checkListLength(args.env, @intCast(count));
-        const items = try alloc.alloc(?Value, @intCast(count));
+        const items = try allocator.alloc(?Value, @intCast(count));
         for (items) |*slot| {
             try args.env.spendFuel();
             slot.* = try args.at(1).get();
@@ -568,11 +568,11 @@ fn fillbyOp(args: Args) ExecError!?Value {
     }
 
     var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(alloc);
+    defer iter_scope.deinit(allocator);
 
     var name_buf: [256]u8 = undefined;
     const raw_name = try args.at(0).resolveString(FILLBY_ID, &name_buf);
-    const name = try alloc.dupe(u8, raw_name);
+    const name = try allocator.dupe(u8, raw_name);
 
     const n_value = try args.at(1).resolve(FILLBY_ID);
     const count = n_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ FILLBY_ID ++ "' expects an integer count, got {s}", .{n_value.typeName()});
@@ -580,12 +580,12 @@ fn fillbyOp(args: Args) ExecError!?Value {
 
     try helpers.checkListLength(args.env, @intCast(count));
     const body = args.items[2];
-    const items = try alloc.alloc(?Value, @intCast(count));
-    const index_entry = try iter_scope.getOrPut(alloc, name);
+    const items = try allocator.alloc(?Value, @intCast(count));
+    const index_entry = try iter_scope.getOrPut(allocator, name);
     for (items, 0..) |*slot, index| {
         try args.env.spendFuel();
         index_entry.* = .{ .value = .{ .int = @intCast(index) } };
-        slot.* = try body.proc(args.env, &iter_scope);
+        slot.* = try body.run(args.env, &iter_scope);
     }
     return .{ .list = items };
 }
@@ -595,7 +595,7 @@ const testing = @import("testing.zig");
 test "list: construction" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "list 1 2 3");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "list 1 2 3");
     const items = result.?.list;
     try std.testing.expectEqual(@as(usize, 3), items.len);
     try std.testing.expectEqual(@as(i64, 1), items[0].?.int);
@@ -606,14 +606,14 @@ test "list: construction" {
 test "list: length" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length [1 2 3]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length [1 2 3]");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "list: flat" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "flat 1 [2 3] 4");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "flat 1 [2 3] 4");
     const items = result.?.list;
     try std.testing.expectEqual(@as(usize, 4), items.len);
 }
@@ -621,226 +621,226 @@ test "list: flat" {
 test "list: first" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "first [10 20 30]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "first [10 20 30]");
     try std.testing.expectEqual(@as(i64, 10), result.?.int);
 }
 
 test "list: first on empty list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "first []");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "first []");
     try std.testing.expect(result == null);
 }
 
 test "list: rest" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (rest [10 20 30])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (rest [10 20 30])");
     try std.testing.expectEqual(@as(i64, 2), result.?.int);
 }
 
 test "list: rest on single element" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (rest [10])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (rest [10])");
     try std.testing.expectEqual(@as(i64, 0), result.?.int);
 }
 
 test "list: rest on empty list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (rest [])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (rest [])");
     try std.testing.expectEqual(@as(i64, 0), result.?.int);
 }
 
 test "list: at" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "at 1 [10 20 30]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "at 1 [10 20 30]");
     try std.testing.expectEqual(@as(i64, 20), result.?.int);
 }
 
 test "list: at out of bounds" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "at 5 [10 20 30]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "at 5 [10 20 30]");
     try std.testing.expect(result == null);
 }
 
 test "list: at negative index" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "at (- 0 1) [10 20 30]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "at (- 0 1) [10 20 30]");
     try std.testing.expect(result == null);
 }
 
 test "list: reverse" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "first (reverse [10 20 30])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "first (reverse [10 20 30])");
     try std.testing.expectEqual(@as(i64, 30), result.?.int);
 }
 
 test "list: range inclusive" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (range 1 5)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (range 1 5)");
     try std.testing.expectEqual(@as(i64, 5), result.?.int);
 }
 
 test "list: range with step" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "at 2 (range 0 10 3)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "at 2 (range 0 10 3)");
     try std.testing.expectEqual(@as(i64, 6), result.?.int);
 }
 
 test "list: range descending" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "first (range 5 1)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "first (range 5 1)");
     try std.testing.expectEqual(@as(i64, 5), result.?.int);
 }
 
 test "list: range start > end returns empty" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (range 5 1 1)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (range 5 1 1)");
     try std.testing.expectEqual(@as(i64, 0), result.?.int);
 }
 
 test "list: until exclusive" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (until 1 5)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (until 1 5)");
     try std.testing.expectEqual(@as(i64, 4), result.?.int);
 }
 
 test "list: until same start and end" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (until 5 5)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (until 5 5)");
     try std.testing.expectEqual(@as(i64, 0), result.?.int);
 }
 
 test "collection: last list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "last [10 20 30]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "last [10 20 30]");
     try std.testing.expectEqual(@as(i64, 30), result.?.int);
 }
 
 test "collection: last empty list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "last []");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "last []");
     try std.testing.expect(result == null);
 }
 
 test "collection: last string" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "last \"hello\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "last \"hello\"");
     try std.testing.expectEqualStrings("o", result.?.string);
 }
 
 test "collection: take" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (take 2 [10 20 30])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (take 2 [10 20 30])");
     try std.testing.expectEqual(@as(i64, 2), result.?.int);
 }
 
 test "collection: take more than length" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (take 10 [1 2 3])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (take 10 [1 2 3])");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "collection: drop" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "first (drop 2 [10 20 30])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "first (drop 2 [10 20 30])");
     try std.testing.expectEqual(@as(i64, 30), result.?.int);
 }
 
 test "collection: drop more than length" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (drop 10 [1 2 3])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (drop 10 [1 2 3])");
     try std.testing.expectEqual(@as(i64, 0), result.?.int);
 }
 
 test "collection: zip equal length" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (zip [1 2 3] [4 5 6])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (zip [1 2 3] [4 5 6])");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "collection: zip truncates to shorter" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (zip [1 2] [4 5 6 7])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (zip [1 2] [4 5 6 7])");
     try std.testing.expectEqual(@as(i64, 2), result.?.int);
 }
 
 test "collection: zip pair contents" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "at 0 (at 0 (zip [10 20] [30 40]))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "at 0 (at 0 (zip [10 20] [30 40]))");
     try std.testing.expectEqual(@as(i64, 10), result.?.int);
 }
 
 test "collection: flatten deep" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (flatten [[1 2] [3 [4 5]]])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (flatten [[1 2] [3 [4 5]]])");
     try std.testing.expectEqual(@as(i64, 5), result.?.int);
 }
 
 test "collection: flatten variadic" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (flatten [1 2] [3 4])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (flatten [1 2] [3 4])");
     try std.testing.expectEqual(@as(i64, 4), result.?.int);
 }
 
 test "collection: flatten handles deep nesting without native recursion" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (flatten (fold acc 0 x 100000 (list :acc)))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (flatten (fold acc 0 x 100000 (list :acc)))");
     try std.testing.expectEqual(@as(i64, 1), result.?.int);
 }
 
 test "collection: flatten vs flat" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const flat_result = try testing.evalWithBuiltins(arena.allocator(), "length (flat [1 2] [3 [4 5]])");
+    const flat_result = try testing.evaluateWithBuiltins(arena.allocator(), "length (flat [1 2] [3 [4 5]])");
     try std.testing.expectEqual(@as(i64, 4), flat_result.?.int);
-    const flatten_result = try testing.evalWithBuiltins(arena.allocator(), "length (flatten [1 2] [3 [4 5]])");
+    const flatten_result = try testing.evaluateWithBuiltins(arena.allocator(), "length (flatten [1 2] [3 [4 5]])");
     try std.testing.expectEqual(@as(i64, 5), flatten_result.?.int);
 }
 
 test "collection: sort integers" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "first (sort [3 1 2])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "first (sort [3 1 2])");
     try std.testing.expectEqual(@as(i64, 1), result.?.int);
 }
 
 test "collection: sort strings" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "first (sort [\"banana\" \"apple\" \"cherry\"])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "first (sort [\"banana\" \"apple\" \"cherry\"])");
     try std.testing.expectEqualStrings("apple", result.?.string);
 }
 
 test "collection: sort mixes ints and floats" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sort [2 1.5 1]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sort [2 1.5 1]");
     const items = result.?.list;
     try std.testing.expectEqual(@as(i64, 1), items[0].?.int);
     try std.testing.expectEqual(@as(f64, 1.5), items[1].?.float);
@@ -850,7 +850,7 @@ test "collection: sort mixes ints and floats" {
 test "collection: sort puts none first, then numbers, then strings, then lists" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sort [[1] \"b\" 2 $none \"a\" 1.5]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sort [[1] \"b\" 2 $none \"a\" 1.5]");
     const items = result.?.list;
     try std.testing.expectEqual(@as(usize, 6), items.len);
     try std.testing.expect(items[0] == null);
@@ -865,14 +865,14 @@ test "collection: sort puts NaN after every other number, wherever it starts" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     for ([_][]const u8{ "sort [3 (** -1 0.5) 1 2]", "sort [(** -1 0.5) 3 1 2]", "sort [3 1 2 (** -1 0.5)]" }) |source| {
-        const items = (try testing.evalWithBuiltins(arena.allocator(), source)).?.list;
+        const items = (try testing.evaluateWithBuiltins(arena.allocator(), source)).?.list;
         try std.testing.expectEqual(@as(i64, 1), items[0].?.int);
         try std.testing.expectEqual(@as(i64, 2), items[1].?.int);
         try std.testing.expectEqual(@as(i64, 3), items[2].?.int);
         try std.testing.expect(std.math.isNan(items[3].?.float));
     }
 
-    const mixed = (try testing.evalWithBuiltins(arena.allocator(), "sort [\"a\" (** -1 0.5) 1]")).?.list;
+    const mixed = (try testing.evaluateWithBuiltins(arena.allocator(), "sort [\"a\" (** -1 0.5) 1]")).?.list;
     try std.testing.expectEqual(@as(i64, 1), mixed[0].?.int);
     try std.testing.expect(std.math.isNan(mixed[1].?.float));
     try std.testing.expectEqualStrings("a", mixed[2].?.string);
@@ -881,7 +881,7 @@ test "collection: sort puts NaN after every other number, wherever it starts" {
 test "collection: sortby puts NaN keys after every other key" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const items = (try testing.evalWithBuiltins(arena.allocator(), "sortby x [1 2 3 4 5 6] (if (is (% :x 3) 0) (** -1 0.5) (- 0 :x))")).?.list;
+    const items = (try testing.evaluateWithBuiltins(arena.allocator(), "sortby x [1 2 3 4 5 6] (if (is (% :x 3) 0) (** -1 0.5) (- 0 :x))")).?.list;
     try std.testing.expectEqual(@as(i64, 5), items[0].?.int);
     try std.testing.expectEqual(@as(i64, 4), items[1].?.int);
     try std.testing.expectEqual(@as(i64, 2), items[2].?.int);
@@ -892,7 +892,7 @@ test "collection: sortby puts NaN keys after every other key" {
 test "collection: sort orders ints past 2^53 exactly" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sort [9007199254740993 9007199254740992 9007199254740993]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sort [9007199254740993 9007199254740992 9007199254740993]");
     const items = result.?.list;
     try std.testing.expectEqual(@as(i64, 9007199254740992), items[0].?.int);
     try std.testing.expectEqual(@as(i64, 9007199254740993), items[1].?.int);
@@ -902,7 +902,7 @@ test "collection: sort orders ints past 2^53 exactly" {
 test "sortby: key-based ascending" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sortby x [3 1 2] :x");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sortby x [3 1 2] :x");
     const items = result.?.list;
     try std.testing.expectEqual(@as(i64, 1), items[0].?.int);
     try std.testing.expectEqual(@as(i64, 2), items[1].?.int);
@@ -912,7 +912,7 @@ test "sortby: key-based ascending" {
 test "sortby: by computed key" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sortby x [1 3 2] (- 0 :x)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sortby x [1 3 2] (- 0 :x)");
     const items = result.?.list;
     try std.testing.expectEqual(@as(i64, 3), items[0].?.int);
     try std.testing.expectEqual(@as(i64, 2), items[1].?.int);
@@ -922,21 +922,21 @@ test "sortby: by computed key" {
 test "sortby: empty list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sortby x [] :x");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sortby x [] :x");
     try std.testing.expectEqual(@as(usize, 0), result.?.list.len);
 }
 
 test "sortby: wrong arg count fails" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = testing.evalWithBuiltins(arena.allocator(), "sortby x [1 2 3]");
+    const result = testing.evaluateWithBuiltins(arena.allocator(), "sortby x [1 2 3]");
     try std.testing.expectError(error.RuntimeError, result);
 }
 
 test "sortwith: ascending via compare" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sortwith a b [3 1 4 1 5 9 2 6] (compare :a :b)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sortwith a b [3 1 4 1 5 9 2 6] (compare :a :b)");
     const items = result.?.list;
     try std.testing.expectEqual(@as(usize, 8), items.len);
     try std.testing.expectEqual(@as(i64, 1), items[0].?.int);
@@ -947,7 +947,7 @@ test "sortwith: ascending via compare" {
 test "sortwith: descending via reversed compare" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sortwith a b [3 1 2] (compare :b :a)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sortwith a b [3 1 2] (compare :b :a)");
     const items = result.?.list;
     try std.testing.expectEqual(@as(i64, 3), items[0].?.int);
     try std.testing.expectEqual(@as(i64, 2), items[1].?.int);
@@ -957,7 +957,7 @@ test "sortwith: descending via reversed compare" {
 test "sortwith: multi-criteria via or-chain with isnt" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(),
+    const result = try testing.evaluateWithBuiltins(arena.allocator(),
         \\sortwith a b [21 13 11 22]
         \\    (or (isnt (compare (/ :a 10) (/ :b 10)) 0)
         \\        (compare (% :a 10) (% :b 10)))
@@ -972,28 +972,28 @@ test "sortwith: multi-criteria via or-chain with isnt" {
 test "sortwith: empty list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sortwith a b [] (compare :a :b)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sortwith a b [] (compare :a :b)");
     try std.testing.expectEqual(@as(usize, 0), result.?.list.len);
 }
 
 test "sortwith: wrong arg count fails" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = testing.evalWithBuiltins(arena.allocator(), "sortwith a b [1 2 3]");
+    const result = testing.evaluateWithBuiltins(arena.allocator(), "sortwith a b [1 2 3]");
     try std.testing.expectError(error.RuntimeError, result);
 }
 
 test "list: fillby length" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "fillby 5 42");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "fillby 5 42");
     try std.testing.expectEqual(@as(usize, 5), result.?.list.len);
 }
 
 test "fillby: with index binding produces squares" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "fillby i 5 (* :i :i)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "fillby i 5 (* :i :i)");
     const items = result.?.list;
     try std.testing.expectEqual(@as(i64, 0), items[0].?.int);
     try std.testing.expectEqual(@as(i64, 1), items[1].?.int);
@@ -1005,35 +1005,35 @@ test "fillby: with index binding produces squares" {
 test "slice: list middle range" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (slice 1 4 [10 20 30 40 50])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (slice 1 4 [10 20 30 40 50])");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "slice: string range" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "slice 0 5 \"hello world\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "slice 0 5 \"hello world\"");
     try std.testing.expectEqualStrings("hello", result.?.string);
 }
 
 test "slice: clamps end past length" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "slice 2 99 \"abcdef\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "slice 2 99 \"abcdef\"");
     try std.testing.expectEqualStrings("cdef", result.?.string);
 }
 
 test "slice: empty when start equals end" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (slice 2 2 [1 2 3])");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (slice 2 2 [1 2 3])");
     try std.testing.expectEqual(@as(i64, 0), result.?.int);
 }
 
 test "slice: end before start errors" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    try std.testing.expectError(error.RuntimeError, testing.evalWithBuiltins(arena.allocator(), "slice 5 2 [1 2 3 4 5]"));
+    try std.testing.expectError(error.RuntimeError, testing.evaluateWithBuiltins(arena.allocator(), "slice 5 2 [1 2 3 4 5]"));
 }
 
 test "range and until say what they got" {

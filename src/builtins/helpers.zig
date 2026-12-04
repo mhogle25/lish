@@ -6,9 +6,9 @@ const Value = val.Value;
 const Number = val.Number;
 const Args = exec.Args;
 const Env = exec.Env;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 
-pub fn checkListLength(env: *Env, length: usize) ExecError!void {
+pub fn checkListLength(env: *Env, length: usize) ExecutionError!void {
     if (env.bounds.max_list_length) |limit| {
         if (length > limit) {
             return env.failFmt(.invalid_argument, "List length {d} exceeds limit {d}", .{ length, limit });
@@ -24,7 +24,7 @@ pub fn lettersOf(allocator: std.mem.Allocator, text: []const u8) std.mem.Allocat
     return letters;
 }
 
-pub fn checkStringLength(env: *Env, length: usize) ExecError!void {
+pub fn checkStringLength(env: *Env, length: usize) ExecutionError!void {
     if (env.bounds.max_string_length) |limit| {
         if (length > limit) {
             return env.failFmt(.invalid_argument, "String length {d} exceeds limit {d}", .{ length, limit });
@@ -37,7 +37,7 @@ pub fn numericFold(
     name: []const u8,
     int_op: *const fn (i64, i64) i64,
     float_op: *const fn (f64, f64) f64,
-) ExecError!?Value {
+) ExecutionError!?Value {
     try args.expectMinCount(name, 2);
     const first = try args.at(0).resolve(name);
     var accumulator = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ name, first.typeName() });
@@ -58,7 +58,7 @@ pub fn intFold(
     args: Args,
     name: []const u8,
     int_op: *const fn (i64, i64) i64,
-) ExecError!?Value {
+) ExecutionError!?Value {
     try args.expectMinCount(name, 2);
     const first = try args.at(0).resolve(name);
     var accumulator = first.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ name, first.typeName() });
@@ -75,7 +75,7 @@ pub fn checkedIntFold(
     args: Args,
     name: []const u8,
     int_op: *const fn (i64, i64) ?i64,
-) ExecError!?Value {
+) ExecutionError!?Value {
     try args.expectMinCount(name, 2);
     const first = try args.at(0).resolve(name);
     var accumulator = first.asInt() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects integers, got {s}", .{ name, first.typeName() });
@@ -93,7 +93,7 @@ pub fn numericComparison(
     name: []const u8,
     int_cmp: *const fn (i64, i64) bool,
     float_cmp: *const fn (f64, f64) bool,
-) ExecError!?Value {
+) ExecutionError!?Value {
     try args.expectMinCount(name, 2);
     const first = try args.at(0).resolve(name);
     var previous = first.asNumber() orelse return args.env.failFmt(.type_mismatch, "'{s}' expects numbers, got {s}", .{ name, first.typeName() });

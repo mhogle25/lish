@@ -7,7 +7,7 @@ const Value = val.Value;
 const Number = val.Number;
 const NumberPair = val.NumberPair;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Param = exec.Param;
@@ -105,11 +105,11 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn minOp(args: Args) ExecError!?Value {
+fn minOp(args: Args) ExecutionError!?Value {
     return helpers.numericFold(args, MIN_ID, minInt, minFloat);
 }
 
-fn maxOp(args: Args) ExecError!?Value {
+fn maxOp(args: Args) ExecutionError!?Value {
     return helpers.numericFold(args, MAX_ID, maxInt, maxFloat);
 }
 
@@ -129,7 +129,7 @@ fn maxFloat(left: f64, right: f64) f64 {
     return if ((NumberPair{ .floats = .{ .left = left, .right = right } }).lessThan()) right else left;
 }
 
-fn absOp(args: Args) ExecError!?Value {
+fn absOp(args: Args) ExecutionError!?Value {
     try args.expectCount(ABS_ID, 1);
     const value = try args.at(0).resolve(ABS_ID);
     return switch (value) {
@@ -141,7 +141,7 @@ fn absOp(args: Args) ExecError!?Value {
 
 const Rounding = enum { floor, ceil, round };
 
-fn roundedOp(args: Args, comptime op: []const u8, comptime rounding: Rounding) ExecError!?Value {
+fn roundedOp(args: Args, comptime op: []const u8, comptime rounding: Rounding) ExecutionError!?Value {
     try args.expectCount(op, 1);
     const value = try args.at(0).resolve(op);
     return switch (value) {
@@ -159,64 +159,64 @@ fn rounded(float: f64, comptime rounding: Rounding) f64 {
     };
 }
 
-fn floorOp(args: Args) ExecError!?Value {
+fn floorOp(args: Args) ExecutionError!?Value {
     return roundedOp(args, FLOOR_ID, .floor);
 }
 
-fn ceilOp(args: Args) ExecError!?Value {
+fn ceilOp(args: Args) ExecutionError!?Value {
     return roundedOp(args, CEIL_ID, .ceil);
 }
 
-fn roundOp(args: Args) ExecError!?Value {
+fn roundOp(args: Args) ExecutionError!?Value {
     return roundedOp(args, ROUND_ID, .round);
 }
 
-fn evenOp(args: Args) ExecError!?Value {
+fn evenOp(args: Args) ExecutionError!?Value {
     try args.expectCount(EVEN_ID, 1);
     const value = try args.at(0).resolve(EVEN_ID);
     const number = value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ EVEN_ID ++ "' expects an integer, got {s}", .{value.typeName()});
     return val.toCondition(@mod(number, 2) == 0);
 }
 
-fn oddOp(args: Args) ExecError!?Value {
+fn oddOp(args: Args) ExecutionError!?Value {
     try args.expectCount(ODD_ID, 1);
     const value = try args.at(0).resolve(ODD_ID);
     const number = value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ ODD_ID ++ "' expects an integer, got {s}", .{value.typeName()});
     return val.toCondition(@mod(number, 2) != 0);
 }
 
-fn sqrtOp(args: Args) ExecError!?Value {
+fn sqrtOp(args: Args) ExecutionError!?Value {
     try args.expectCount(SQRT_ID, 1);
     const x = try args.at(0).resolveFloat(SQRT_ID);
     return .{ .float = @sqrt(x) };
 }
 
-fn sinOp(args: Args) ExecError!?Value {
+fn sinOp(args: Args) ExecutionError!?Value {
     try args.expectCount(SIN_ID, 1);
     const x = try args.at(0).resolveFloat(SIN_ID);
     return .{ .float = @sin(x) };
 }
 
-fn cosOp(args: Args) ExecError!?Value {
+fn cosOp(args: Args) ExecutionError!?Value {
     try args.expectCount(COS_ID, 1);
     const x = try args.at(0).resolveFloat(COS_ID);
     return .{ .float = @cos(x) };
 }
 
-fn atan2Op(args: Args) ExecError!?Value {
+fn atan2Op(args: Args) ExecutionError!?Value {
     try args.expectCount(ATAN2_ID, 2);
     const y = try args.at(0).resolveFloat(ATAN2_ID);
     const x = try args.at(1).resolveFloat(ATAN2_ID);
     return .{ .float = std.math.atan2(y, x) };
 }
 
-fn logOp(args: Args) ExecError!?Value {
+fn logOp(args: Args) ExecutionError!?Value {
     try args.expectCount(LOG_ID, 1);
     const x = try args.at(0).resolveFloat(LOG_ID);
     return .{ .float = @log(x) };
 }
 
-fn exponentialOp(args: Args) ExecError!?Value {
+fn exponentialOp(args: Args) ExecutionError!?Value {
     try args.expectCount(EXPONENTIAL_ID, 1);
     const x = try args.at(0).resolveFloat(EXPONENTIAL_ID);
     return .{ .float = @exp(x) };
@@ -227,194 +227,194 @@ const testing = @import("testing.zig");
 test "math: min" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "min 3 1 2");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "min 3 1 2");
     try std.testing.expectEqual(@as(i64, 1), result.?.int);
 }
 
 test "math: min float promotion" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "min 3 1.5 2");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "min 3 1.5 2");
     try std.testing.expectEqual(@as(f64, 1.5), result.?.float);
 }
 
 test "math: max" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "max 3 1 2");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "max 3 1 2");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "math: max float promotion" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "max 3 4.5 2");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "max 3 4.5 2");
     try std.testing.expectEqual(@as(f64, 4.5), result.?.float);
 }
 
 test "math: abs positive" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "abs 5");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "abs 5");
     try std.testing.expectEqual(@as(i64, 5), result.?.int);
 }
 
 test "math: abs negative" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "abs (- 0 5)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "abs (- 0 5)");
     try std.testing.expectEqual(@as(i64, 5), result.?.int);
 }
 
 test "math: abs float" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "abs -3.5");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "abs -3.5");
     try std.testing.expectEqual(@as(f64, 3.5), result.?.float);
 }
 
 test "math: floor" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "floor 3.7");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "floor 3.7");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "math: floor int identity" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "floor 5");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "floor 5");
     try std.testing.expectEqual(@as(i64, 5), result.?.int);
 }
 
 test "math: ceil" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "ceil 3.2");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "ceil 3.2");
     try std.testing.expectEqual(@as(i64, 4), result.?.int);
 }
 
 test "math: round" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "round 3.5");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "round 3.5");
     try std.testing.expectEqual(@as(i64, 4), result.?.int);
 }
 
 test "math: round down" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "round 3.4");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "round 3.4");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "math: abs of i64 min saturates to i64 max instead of wrapping" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "abs -9223372036854775808");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "abs -9223372036854775808");
     try std.testing.expectEqual(std.math.maxInt(i64), result.?.int);
 }
 
 test "math: floor/ceil/round saturate on a non-finite float instead of crashing" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const floored = try testing.evalWithBuiltins(arena.allocator(), "floor (/ 1.0 0.0)");
+    const floored = try testing.evaluateWithBuiltins(arena.allocator(), "floor (/ 1.0 0.0)");
     try std.testing.expectEqual(std.math.maxInt(i64), floored.?.int);
-    const nan_rounded = try testing.evalWithBuiltins(arena.allocator(), "round (/ 0.0 0.0)");
+    const nan_rounded = try testing.evaluateWithBuiltins(arena.allocator(), "round (/ 0.0 0.0)");
     try std.testing.expectEqual(@as(i64, 0), nan_rounded.?.int);
 }
 
 test "math: even true" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "even 4");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "even 4");
     try std.testing.expect(result != null);
 }
 
 test "math: even false" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "even 3");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "even 3");
     try std.testing.expect(result == null);
 }
 
 test "math: even negative" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "even (- 0 4)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "even (- 0 4)");
     try std.testing.expect(result != null);
 }
 
 test "math: odd true" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "odd 3");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "odd 3");
     try std.testing.expect(result != null);
 }
 
 test "math: odd false" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "odd 4");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "odd 4");
     try std.testing.expect(result == null);
 }
 
 test "math: sqrt" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sqrt 9");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sqrt 9");
     try std.testing.expectApproxEqAbs(@as(f64, 3.0), result.?.float, 1e-12);
 }
 
 test "math: sin of zero" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "sin 0");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "sin 0");
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), result.?.float, 1e-12);
 }
 
 test "math: cos of zero" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "cos 0");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "cos 0");
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), result.?.float, 1e-12);
 }
 
 test "math: sin of pi" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithStdlib(arena.allocator(), "sin (pi)");
+    const result = try testing.evaluateWithStdlib(arena.allocator(), "sin (pi)");
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), result.?.float, 1e-12);
 }
 
 test "math: atan2 quadrants" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "atan2 1 0");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "atan2 1 0");
     try std.testing.expectApproxEqAbs(@as(f64, std.math.pi / 2.0), result.?.float, 1e-12);
 }
 
 test "math: log natural" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "log 1");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "log 1");
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), result.?.float, 1e-12);
 }
 
 test "math: e** raises e to the given power" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const zero = try testing.evalWithBuiltins(arena.allocator(), "e** 0");
+    const zero = try testing.evaluateWithBuiltins(arena.allocator(), "e** 0");
     try std.testing.expectApproxEqAbs(@as(f64, 1.0), zero.?.float, 1e-12);
 
-    const one = try testing.evalWithBuiltins(arena.allocator(), "e** 1");
+    const one = try testing.evaluateWithBuiltins(arena.allocator(), "e** 1");
     try std.testing.expectApproxEqAbs(std.math.e, one.?.float, 1e-12);
 }
 
 test "math: e**/log inverse" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "log (e** 2.5)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "log (e** 2.5)");
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), result.?.float, 1e-12);
 }
 
@@ -448,12 +448,12 @@ test "math: min and max always agree with the first and last of sort, NaN includ
         "[2.5 (** -1 0.5) -4 7]",
     };
     for (lists) |list| {
-        const min = (try testing.evalWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "apply \"min\" {s}", .{list}))).?;
-        const first = (try testing.evalWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "first (sort {s})", .{list}))).?;
+        const min = (try testing.evaluateWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "apply \"min\" {s}", .{list}))).?;
+        const first = (try testing.evaluateWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "first (sort {s})", .{list}))).?;
         try std.testing.expect(sameNumber(min, first));
 
-        const max = (try testing.evalWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "apply \"max\" {s}", .{list}))).?;
-        const last = (try testing.evalWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "last (sort {s})", .{list}))).?;
+        const max = (try testing.evaluateWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "apply \"max\" {s}", .{list}))).?;
+        const last = (try testing.evaluateWithBuiltins(allocator, try std.fmt.allocPrint(allocator, "last (sort {s})", .{list}))).?;
         try std.testing.expect(sameNumber(max, last));
     }
 }

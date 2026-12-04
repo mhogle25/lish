@@ -6,7 +6,7 @@ const helpers = @import("helpers.zig");
 const Value = val.Value;
 const Number = val.Number;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Param = exec.Param;
@@ -62,7 +62,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn lessThanOp(args: Args) ExecError!?Value {
+fn lessThanOp(args: Args) ExecutionError!?Value {
     return helpers.numericComparison(args, LESS_ID, compareLessThanInt, compareLessThanFloat);
 }
 
@@ -74,7 +74,7 @@ fn compareLessThanFloat(left: f64, right: f64) bool {
     return left < right;
 }
 
-fn lessThanOrEqualOp(args: Args) ExecError!?Value {
+fn lessThanOrEqualOp(args: Args) ExecutionError!?Value {
     return helpers.numericComparison(args, LESS_OR_EQUAL_ID, compareLessThanOrEqualInt, compareLessThanOrEqualFloat);
 }
 
@@ -86,7 +86,7 @@ fn compareLessThanOrEqualFloat(left: f64, right: f64) bool {
     return left <= right;
 }
 
-fn greaterThanOp(args: Args) ExecError!?Value {
+fn greaterThanOp(args: Args) ExecutionError!?Value {
     return helpers.numericComparison(args, GREATER_ID, compareGreaterThanInt, compareGreaterThanFloat);
 }
 
@@ -98,7 +98,7 @@ fn compareGreaterThanFloat(left: f64, right: f64) bool {
     return left > right;
 }
 
-fn greaterThanOrEqualOp(args: Args) ExecError!?Value {
+fn greaterThanOrEqualOp(args: Args) ExecutionError!?Value {
     return helpers.numericComparison(args, GREATER_OR_EQUAL_ID, compareGreaterThanOrEqualInt, compareGreaterThanOrEqualFloat);
 }
 
@@ -110,7 +110,7 @@ fn compareGreaterThanOrEqualFloat(left: f64, right: f64) bool {
     return left >= right;
 }
 
-fn isOp(args: Args) ExecError!?Value {
+fn isOp(args: Args) ExecutionError!?Value {
     try args.expectMinCount(IS_ID, 2);
     const values = try args.getAll();
     const first = values[0];
@@ -120,7 +120,7 @@ fn isOp(args: Args) ExecError!?Value {
     return first orelse val.some();
 }
 
-fn isntOp(args: Args) ExecError!?Value {
+fn isntOp(args: Args) ExecutionError!?Value {
     try args.expectCount(ISNT_ID, 2);
     const left = try args.at(0).get();
     const right = try args.at(1).get();
@@ -129,7 +129,7 @@ fn isntOp(args: Args) ExecError!?Value {
     return left orelse val.some();
 }
 
-fn compareOp(args: Args) ExecError!?Value {
+fn compareOp(args: Args) ExecutionError!?Value {
     try args.expectCount(COMPARE_ID, 2);
     const left = try args.at(0).resolve(COMPARE_ID);
     const right = try args.at(1).resolve(COMPARE_ID);
@@ -156,53 +156,53 @@ const testing = @import("testing.zig");
 test "comparison: less than" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const truthy = try testing.evalWithBuiltins(arena.allocator(), "< 1 2");
+    const truthy = try testing.evaluateWithBuiltins(arena.allocator(), "< 1 2");
     try std.testing.expect(truthy != null);
-    const falsy = try testing.evalWithBuiltins(arena.allocator(), "< 2 1");
+    const falsy = try testing.evaluateWithBuiltins(arena.allocator(), "< 2 1");
     try std.testing.expect(falsy == null);
 }
 
 test "comparison: chained" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const ascending = try testing.evalWithBuiltins(arena.allocator(), "< 1 2 3");
+    const ascending = try testing.evaluateWithBuiltins(arena.allocator(), "< 1 2 3");
     try std.testing.expect(ascending != null);
-    const not_ascending = try testing.evalWithBuiltins(arena.allocator(), "< 1 3 2");
+    const not_ascending = try testing.evaluateWithBuiltins(arena.allocator(), "< 1 3 2");
     try std.testing.expect(not_ascending == null);
 }
 
 test "comparison: is and isnt" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const equal = try testing.evalWithBuiltins(arena.allocator(), "is 5 5");
+    const equal = try testing.evaluateWithBuiltins(arena.allocator(), "is 5 5");
     try std.testing.expect(equal != null);
-    const not_equal = try testing.evalWithBuiltins(arena.allocator(), "is 5 6");
+    const not_equal = try testing.evaluateWithBuiltins(arena.allocator(), "is 5 6");
     try std.testing.expect(not_equal == null);
-    const different = try testing.evalWithBuiltins(arena.allocator(), "isnt 5 6");
+    const different = try testing.evaluateWithBuiltins(arena.allocator(), "isnt 5 6");
     try std.testing.expect(different != null);
 }
 
 test "comparison: isnt returns left value when truthy" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const left_int = try testing.evalWithBuiltins(arena.allocator(), "isnt 5 6");
+    const left_int = try testing.evaluateWithBuiltins(arena.allocator(), "isnt 5 6");
     try std.testing.expectEqual(@as(i64, 5), left_int.?.int);
-    const left_zero = try testing.evalWithBuiltins(arena.allocator(), "isnt 0 1");
+    const left_zero = try testing.evaluateWithBuiltins(arena.allocator(), "isnt 0 1");
     try std.testing.expectEqual(@as(i64, 0), left_zero.?.int);
-    const equal = try testing.evalWithBuiltins(arena.allocator(), "isnt 5 5");
+    const equal = try testing.evaluateWithBuiltins(arena.allocator(), "isnt 5 5");
     try std.testing.expect(equal == null);
-    const left_null = try testing.evalWithBuiltins(arena.allocator(), "isnt $none 5");
+    const left_null = try testing.evaluateWithBuiltins(arena.allocator(), "isnt $none 5");
     try std.testing.expect(left_null != null);
 }
 
 test "comparison: compare" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const less = try testing.evalWithBuiltins(arena.allocator(), "compare 1 2");
+    const less = try testing.evaluateWithBuiltins(arena.allocator(), "compare 1 2");
     try std.testing.expectEqual(@as(i64, -1), less.?.int);
-    const greater = try testing.evalWithBuiltins(arena.allocator(), "compare 2 1");
+    const greater = try testing.evaluateWithBuiltins(arena.allocator(), "compare 2 1");
     try std.testing.expectEqual(@as(i64, 1), greater.?.int);
-    const equal = try testing.evalWithBuiltins(arena.allocator(), "compare 5 5");
+    const equal = try testing.evaluateWithBuiltins(arena.allocator(), "compare 5 5");
     try std.testing.expectEqual(@as(i64, 0), equal.?.int);
 }
 
@@ -217,7 +217,7 @@ test "comparison: compare puts NaN after every other number, and two NaNs are eq
         .{ .source = "compare -5 (** -1 0.5)", .expected = -1 },
     };
     for (cases) |case| {
-        const result = try testing.evalWithBuiltins(arena.allocator(), case.source);
+        const result = try testing.evaluateWithBuiltins(arena.allocator(), case.source);
         try std.testing.expectEqual(case.expected, result.?.int);
     }
 }
@@ -225,29 +225,29 @@ test "comparison: compare puts NaN after every other number, and two NaNs are eq
 test "comparison: compare mixes ints and floats" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const less = try testing.evalWithBuiltins(arena.allocator(), "compare 1 1.5");
+    const less = try testing.evaluateWithBuiltins(arena.allocator(), "compare 1 1.5");
     try std.testing.expectEqual(@as(i64, -1), less.?.int);
-    const greater = try testing.evalWithBuiltins(arena.allocator(), "compare 2.5 2");
+    const greater = try testing.evaluateWithBuiltins(arena.allocator(), "compare 2.5 2");
     try std.testing.expectEqual(@as(i64, 1), greater.?.int);
-    const equal = try testing.evalWithBuiltins(arena.allocator(), "compare 2 2.0");
+    const equal = try testing.evaluateWithBuiltins(arena.allocator(), "compare 2 2.0");
     try std.testing.expectEqual(@as(i64, 0), equal.?.int);
 }
 
 test "comparison: compare orders ints past 2^53 exactly" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const greater = try testing.evalWithBuiltins(arena.allocator(), "compare 9007199254740993 9007199254740992");
+    const greater = try testing.evaluateWithBuiltins(arena.allocator(), "compare 9007199254740993 9007199254740992");
     try std.testing.expectEqual(@as(i64, 1), greater.?.int);
-    const less = try testing.evalWithBuiltins(arena.allocator(), "compare 9007199254740992 9007199254740993");
+    const less = try testing.evaluateWithBuiltins(arena.allocator(), "compare 9007199254740992 9007199254740993");
     try std.testing.expectEqual(@as(i64, -1), less.?.int);
-    const equal = try testing.evalWithBuiltins(arena.allocator(), "compare 9007199254740993 9007199254740993");
+    const equal = try testing.evaluateWithBuiltins(arena.allocator(), "compare 9007199254740993 9007199254740993");
     try std.testing.expectEqual(@as(i64, 0), equal.?.int);
 }
 
 test "comparison: compare incompatible types returns none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "compare 1 \"hello\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "compare 1 \"hello\"");
     try std.testing.expect(result == null);
 }
 
@@ -255,9 +255,9 @@ test "comparison: is compares deeply nested values without native recursion" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
 
-    const equal = try testing.evalWithBuiltins(arena.allocator(), "is (fold acc 0 x 50000 (list :acc)) (fold acc 0 x 50000 (list :acc))");
+    const equal = try testing.evaluateWithBuiltins(arena.allocator(), "is (fold acc 0 x 50000 (list :acc)) (fold acc 0 x 50000 (list :acc))");
     try std.testing.expect(equal != null);
 
-    const differs = try testing.evalWithBuiltins(arena.allocator(), "is (fold acc 0 x 50000 (list :acc)) (fold acc 1 x 50000 (list :acc))");
+    const differs = try testing.evaluateWithBuiltins(arena.allocator(), "is (fold acc 0 x 50000 (list :acc)) (fold acc 1 x 50000 (list :acc))");
     try std.testing.expect(differs == null);
 }

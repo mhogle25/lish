@@ -84,7 +84,7 @@ pub const ReplConfig = struct {
     }
 };
 
-fn setToggle(setting: *bool, args: exec_mod.Args, comptime op: []const u8) exec_mod.ExecError!?value_mod.Value {
+fn setToggle(setting: *bool, args: exec_mod.Args, comptime op: []const u8) exec_mod.ExecutionError!?value_mod.Value {
     switch (args.count()) {
         0 => setting.* = true,
         1 => setting.* = (try args.at(0).get()) != null,
@@ -94,35 +94,35 @@ fn setToggle(setting: *bool, args: exec_mod.Args, comptime op: []const u8) exec_
     return null;
 }
 
-fn autopairInsertOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn autopairInsertOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     return setToggle(&config.autopair_insert, args, op_autopair_insert);
 }
 
-fn autopairDeleteOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn autopairDeleteOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     return setToggle(&config.autopair_delete, args, op_autopair_delete);
 }
 
-fn bracketExpandOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn bracketExpandOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     return setToggle(&config.bracket_expand, args, op_bracket_expand);
 }
 
-fn highlightOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn highlightOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     return setToggle(&config.highlight, args, op_highlight);
 }
 
-fn maxCallDepthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn maxCallDepthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     const value = try args.single(op_max_call_depth);
     config.bounds.max_call_depth = try positiveInteger(args, op_max_call_depth, try value.resolveInt(op_max_call_depth));
 
     return null;
 }
 
-fn positiveInteger(args: exec_mod.Args, comptime op: []const u8, number: i64) exec_mod.ExecError!usize {
+fn positiveInteger(args: exec_mod.Args, comptime op: []const u8, number: i64) exec_mod.ExecutionError!usize {
     if (number < 1) return args.env.failFmt(.invalid_argument, "'" ++ op ++ "' expects a positive integer, got {d}", .{number});
     return @intCast(number);
 }
 
-fn setLimit(limit: *?usize, args: exec_mod.Args, comptime op: []const u8) exec_mod.ExecError!?value_mod.Value {
+fn setLimit(limit: *?usize, args: exec_mod.Args, comptime op: []const u8) exec_mod.ExecutionError!?value_mod.Value {
     const value = try (try args.single(op)).get() orelse {
         limit.* = null;
         return null;
@@ -134,23 +134,23 @@ fn setLimit(limit: *?usize, args: exec_mod.Args, comptime op: []const u8) exec_m
     return null;
 }
 
-fn fuelOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn fuelOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     return setLimit(&config.bounds.fuel, args, op_fuel);
 }
 
-fn maxListLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn maxListLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     return setLimit(&config.bounds.max_list_length, args, op_max_list_length);
 }
 
-fn maxStringLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn maxStringLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     return setLimit(&config.bounds.max_string_length, args, op_max_string_length);
 }
 
-fn maxEvaluationBytesOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn maxEvaluationBytesOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     return setLimit(&config.bounds.max_evaluation_bytes, args, op_max_evaluation_bytes);
 }
 
-fn macrosOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn macrosOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     var path_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
     const path = try (try args.single(MACROS_ID)).resolveString(MACROS_ID, &path_buf);
     const owned = try config.allocator.dupe(u8, path);
@@ -163,17 +163,17 @@ fn macrosOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_
     return null;
 }
 
-fn indentWidthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn indentWidthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     config.indent_width = try positiveInteger(args, op_indent_width, try (try args.single(op_indent_width)).resolveInt(op_indent_width));
     return null;
 }
 
-fn historySizeOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn historySizeOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     config.history_size = try positiveInteger(args, op_history_size, try (try args.single(op_history_size)).resolveInt(op_history_size));
     return null;
 }
 
-fn promptOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+fn promptOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
     var number_text: [exec_mod.NUMBER_TEXT_BYTES]u8 = undefined;
     const text = try (try args.single(op_prompt)).resolveText(op_prompt, &number_text);
     const owned = try config.allocator.dupe(u8, text);

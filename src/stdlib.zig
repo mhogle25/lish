@@ -17,10 +17,10 @@ pub fn register(registry: *Registry, _: Allocator) exec.RegisterOperationError!v
 test "stdlib: registers its macros into an empty registry, and nothing else" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try register(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try register(&registry, allocator);
     try std.testing.expect(registry.getMacro("square") != null);
     try std.testing.expect(registry.getMacro("clamp01") != null);
     try std.testing.expectEqual(@as(usize, 0), registry.operationCount());
@@ -45,15 +45,15 @@ test "stdlib: registers alongside every built-in op and the random ops with no c
 test "stdlib: a frozen registry refuses it, and a child of one runs its macros" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var base = Registry.init(alloc);
-    try builtins.registerAll(&base, alloc);
-    try register(&base, alloc);
+    var base = Registry.init(allocator);
+    try builtins.registerAll(&base, allocator);
+    try register(&base, allocator);
     base.freeze();
-    try std.testing.expectError(error.RegistryFrozen, register(&base, alloc));
+    try std.testing.expectError(error.RegistryFrozen, register(&base, allocator));
 
-    var child = try Registry.initChild(alloc, &base);
+    var child = try Registry.initChild(allocator, &base);
     var session = try session_mod.Session.init(std.testing.allocator, .{ .io = std.testing.io, .registry = .{ .use = &child } });
     defer session.deinit();
     switch (try session.execute("clamp01 2")) {

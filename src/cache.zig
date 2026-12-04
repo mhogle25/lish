@@ -278,12 +278,12 @@ fn parseAndValidate(allocator: Allocator, source: []const u8) !Unit {
 test "cache: basic put and get" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     var cache = try ExpressionCache.init(std.testing.allocator, 4);
     defer cache.deinit();
 
-    const expression = try parseAndValidate(alloc, "+ 1 2");
+    const expression = try parseAndValidate(allocator, "+ 1 2");
     try cache.put("+ 1 2", expression);
 
     const cached = cache.get("+ 1 2");
@@ -301,13 +301,13 @@ test "cache: miss returns null" {
 test "cache: update existing key" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     var cache = try ExpressionCache.init(std.testing.allocator, 4);
     defer cache.deinit();
 
-    const expr1 = try parseAndValidate(alloc, "+ 1 2");
-    const expr2 = try parseAndValidate(alloc, "* 3 4");
+    const expr1 = try parseAndValidate(allocator, "+ 1 2");
+    const expr2 = try parseAndValidate(allocator, "* 3 4");
 
     try cache.put("key", expr1);
     try cache.put("key", expr2);
@@ -321,16 +321,16 @@ test "cache: update existing key" {
 test "cache: evicts least recently used" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     var cache = try ExpressionCache.init(std.testing.allocator, 3);
     defer cache.deinit();
 
-    try cache.put("a", try parseAndValidate(alloc, "+ 1 2"));
-    try cache.put("b", try parseAndValidate(alloc, "+ 3 4"));
-    try cache.put("c", try parseAndValidate(alloc, "+ 5 6"));
+    try cache.put("a", try parseAndValidate(allocator, "+ 1 2"));
+    try cache.put("b", try parseAndValidate(allocator, "+ 3 4"));
+    try cache.put("c", try parseAndValidate(allocator, "+ 5 6"));
 
-    try cache.put("d", try parseAndValidate(alloc, "+ 7 8"));
+    try cache.put("d", try parseAndValidate(allocator, "+ 7 8"));
 
     try std.testing.expect(cache.get("a") == null);
     try std.testing.expect(cache.get("b") != null);
@@ -341,18 +341,18 @@ test "cache: evicts least recently used" {
 test "cache: access refreshes LRU order" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     var cache = try ExpressionCache.init(std.testing.allocator, 3);
     defer cache.deinit();
 
-    try cache.put("a", try parseAndValidate(alloc, "+ 1 2"));
-    try cache.put("b", try parseAndValidate(alloc, "+ 3 4"));
-    try cache.put("c", try parseAndValidate(alloc, "+ 5 6"));
+    try cache.put("a", try parseAndValidate(allocator, "+ 1 2"));
+    try cache.put("b", try parseAndValidate(allocator, "+ 3 4"));
+    try cache.put("c", try parseAndValidate(allocator, "+ 5 6"));
 
     _ = cache.get("a");
 
-    try cache.put("d", try parseAndValidate(alloc, "+ 7 8"));
+    try cache.put("d", try parseAndValidate(allocator, "+ 7 8"));
 
     try std.testing.expect(cache.get("a") != null);
     try std.testing.expect(cache.get("b") == null);
@@ -363,13 +363,13 @@ test "cache: access refreshes LRU order" {
 test "cache: clear empties the cache" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     var cache = try ExpressionCache.init(std.testing.allocator, 4);
     defer cache.deinit();
 
-    try cache.put("a", try parseAndValidate(alloc, "+ 1 2"));
-    try cache.put("b", try parseAndValidate(alloc, "+ 3 4"));
+    try cache.put("a", try parseAndValidate(allocator, "+ 1 2"));
+    try cache.put("b", try parseAndValidate(allocator, "+ 3 4"));
 
     try std.testing.expectEqual(@as(usize, 2), cache.count());
 
@@ -383,17 +383,17 @@ test "cache: clear empties the cache" {
 test "cache: refill after clear" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     var cache = try ExpressionCache.init(std.testing.allocator, 2);
     defer cache.deinit();
 
-    try cache.put("a", try parseAndValidate(alloc, "+ 1 2"));
-    try cache.put("b", try parseAndValidate(alloc, "+ 3 4"));
+    try cache.put("a", try parseAndValidate(allocator, "+ 1 2"));
+    try cache.put("b", try parseAndValidate(allocator, "+ 3 4"));
     cache.clear();
 
-    try cache.put("c", try parseAndValidate(alloc, "+ 5 6"));
-    try cache.put("d", try parseAndValidate(alloc, "+ 7 8"));
+    try cache.put("c", try parseAndValidate(allocator, "+ 5 6"));
+    try cache.put("d", try parseAndValidate(allocator, "+ 7 8"));
 
     try std.testing.expectEqual(@as(usize, 2), cache.count());
     try std.testing.expect(cache.get("c") != null);
@@ -403,12 +403,12 @@ test "cache: refill after clear" {
 test "cache: repeated evictions cycle correctly" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     var cache = try ExpressionCache.init(std.testing.allocator, 2);
     defer cache.deinit();
 
-    const expression = try parseAndValidate(alloc, "+ 1 2");
+    const expression = try parseAndValidate(allocator, "+ 1 2");
 
     try cache.put("a", expression);
     try cache.put("b", expression);
@@ -490,12 +490,12 @@ test "resolution cache: a pinned entry is never evicted" {
 test "cache: capacity 0 disables caching" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     var cache = try ExpressionCache.init(std.testing.allocator, 0);
     defer cache.deinit();
 
-    const expression = try parseAndValidate(alloc, "+ 1 2");
+    const expression = try parseAndValidate(allocator, "+ 1 2");
     try cache.put("+ 1 2", expression);
     try cache.put("+ 1 2", expression);
 

@@ -708,35 +708,35 @@ fn freeValue(allocator: std.mem.Allocator, value: Value) void {
 test "value: eql and dupe handle deep nesting without native recursion" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const depth = 100_000;
     var left: Value = .{ .int = 7 };
     var right: Value = .{ .int = 7 };
     var other: Value = .{ .int = 8 };
     for (0..depth) |_| {
-        left = try wrapInList(alloc, left);
-        right = try wrapInList(alloc, right);
-        other = try wrapInList(alloc, other);
+        left = try wrapInList(allocator, left);
+        right = try wrapInList(allocator, right);
+        other = try wrapInList(allocator, other);
     }
 
-    try std.testing.expect(try left.eql(right, alloc));
-    try std.testing.expect(!(try left.eql(other, alloc)));
+    try std.testing.expect(try left.eql(right, allocator));
+    try std.testing.expect(!(try left.eql(other, allocator)));
 
-    const copy = try left.dupe(alloc);
-    try std.testing.expect(try left.eql(copy, alloc));
+    const copy = try left.dupe(allocator);
+    try std.testing.expect(try left.eql(copy, allocator));
 }
 
 test "value: format truncates lists past MAX_DISPLAY_DEPTH" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     var shallow: Value = .{ .int = 7 };
-    for (0..MAX_DISPLAY_DEPTH - 1) |_| shallow = try wrapInList(alloc, shallow);
+    for (0..MAX_DISPLAY_DEPTH - 1) |_| shallow = try wrapInList(allocator, shallow);
 
     var deep: Value = .{ .int = 7 };
-    for (0..MAX_DISPLAY_DEPTH + 5) |_| deep = try wrapInList(alloc, deep);
+    for (0..MAX_DISPLAY_DEPTH + 5) |_| deep = try wrapInList(allocator, deep);
 
     var shallow_buf: [8 * 1024]u8 = undefined;
     var shallow_writer = std.Io.Writer.fixed(&shallow_buf);
@@ -775,25 +775,25 @@ test "value: format renders source style with quoting and $none" {
 test "value: sourceText matches format and is depth-unbounded" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const items = [_]?Value{ .{ .int = 1 }, .{ .string = "a" }, null };
     const small: Value = .{ .list = &items };
-    try std.testing.expectEqualStrings("[1 \"a\" $none]", try small.sourceText(alloc, null));
+    try std.testing.expectEqualStrings("[1 \"a\" $none]", try small.sourceText(allocator, null));
 
     var deep: Value = .{ .int = 7 };
-    for (0..100_000) |_| deep = try wrapInList(alloc, deep);
-    const text = try deep.sourceText(alloc, null);
+    for (0..100_000) |_| deep = try wrapInList(allocator, deep);
+    const text = try deep.sourceText(allocator, null);
     try std.testing.expectEqual(@as(usize, 200_001), text.len);
     try std.testing.expectEqual(@as(u8, '7'), text[100_000]);
 
-    try std.testing.expectError(error.StringTooLarge, deep.sourceText(alloc, 10));
+    try std.testing.expectError(error.StringTooLarge, deep.sourceText(allocator, 10));
 }
 
 test "value: sourceText enforces the length limit partway through a nested list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const left = [_]?Value{ .{ .int = 1 }, .{ .int = 2 } };
     const right = [_]?Value{ .{ .int = 3 }, .{ .int = 4 } };
@@ -801,8 +801,8 @@ test "value: sourceText enforces the length limit partway through a nested list"
     const value: Value = .{ .list = &outer };
 
     const expected = "[[1 2] [3 4]]";
-    try std.testing.expectEqualStrings(expected, try value.sourceText(alloc, expected.len));
-    try std.testing.expectError(error.StringTooLarge, value.sourceText(alloc, expected.len - 1));
+    try std.testing.expectEqualStrings(expected, try value.sourceText(allocator, expected.len));
+    try std.testing.expectError(error.StringTooLarge, value.sourceText(allocator, expected.len - 1));
 
     var buffer: [64]u8 = undefined;
     var writer = std.Io.Writer.fixed(&buffer);
@@ -813,13 +813,13 @@ test "value: sourceText enforces the length limit partway through a nested list"
 test "value: format and sourceText write a lone scalar the same way" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const values = [_]Value{ .{ .int = 5 }, .{ .float = 2.5 }, .{ .string = "a \"b\"" } };
     for (values) |value| {
         var buffer: [64]u8 = undefined;
         var writer = std.Io.Writer.fixed(&buffer);
         try value.format(&writer);
-        try std.testing.expectEqualStrings(writer.buffered(), try value.sourceText(alloc, null));
+        try std.testing.expectEqualStrings(writer.buffered(), try value.sourceText(allocator, null));
     }
 }

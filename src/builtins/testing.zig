@@ -7,22 +7,22 @@ const builtins = @import("../builtins.zig");
 const stdlib = @import("../stdlib.zig");
 
 const Value = val.Value;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Allocator = std.mem.Allocator;
 
-pub fn makeTestEnv(alloc: Allocator, registry: *Registry) exec.Env {
-    return .{ .registry = registry, .allocator = alloc };
+pub fn makeTestEnv(allocator: Allocator, registry: *Registry) exec.Env {
+    return .{ .registry = registry, .allocator = allocator };
 }
 
-pub fn evalWithBuiltins(alloc: Allocator, source: []const u8) ExecError!?Value {
-    var registry = Registry.init(alloc);
-    builtins.registerAll(&registry, alloc) catch return error.OutOfMemory;
+pub fn evaluateWithBuiltins(allocator: Allocator, source: []const u8) ExecutionError!?Value {
+    var registry = Registry.init(allocator);
+    builtins.registerAll(&registry, allocator) catch return error.OutOfMemory;
 
-    var env = makeTestEnv(alloc, &registry);
+    var env = makeTestEnv(allocator, &registry);
 
-    const ast_root = try parser.parse(alloc, source);
-    const result = try validation.validate(alloc, ast_root);
+    const ast_root = try parser.parse(allocator, source);
+    const result = try validation.validate(allocator, ast_root);
 
     return switch (result) {
         .ok => |unit| try runUnit(&env, unit),
@@ -30,15 +30,15 @@ pub fn evalWithBuiltins(alloc: Allocator, source: []const u8) ExecError!?Value {
     };
 }
 
-pub fn evalWithStdlib(alloc: Allocator, source: []const u8) ExecError!?Value {
-    var registry = Registry.init(alloc);
-    builtins.registerAll(&registry, alloc) catch return error.OutOfMemory;
-    stdlib.register(&registry, alloc) catch return error.OutOfMemory;
+pub fn evaluateWithStdlib(allocator: Allocator, source: []const u8) ExecutionError!?Value {
+    var registry = Registry.init(allocator);
+    builtins.registerAll(&registry, allocator) catch return error.OutOfMemory;
+    stdlib.register(&registry, allocator) catch return error.OutOfMemory;
 
-    var env = makeTestEnv(alloc, &registry);
+    var env = makeTestEnv(allocator, &registry);
 
-    const ast_root = try parser.parse(alloc, source);
-    const result = try validation.validate(alloc, ast_root);
+    const ast_root = try parser.parse(allocator, source);
+    const result = try validation.validate(allocator, ast_root);
 
     return switch (result) {
         .ok => |unit| try runUnit(&env, unit),
@@ -46,13 +46,13 @@ pub fn evalWithStdlib(alloc: Allocator, source: []const u8) ExecError!?Value {
     };
 }
 
-pub fn runtimeErrorMessage(alloc: Allocator, source: []const u8) ![]const u8 {
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
-    var env = makeTestEnv(alloc, &registry);
+pub fn runtimeErrorMessage(allocator: Allocator, source: []const u8) ![]const u8 {
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
+    var env = makeTestEnv(allocator, &registry);
 
-    const ast_root = try parser.parse(alloc, source);
-    const unit = switch (try validation.validate(alloc, ast_root)) {
+    const ast_root = try parser.parse(allocator, source);
+    const unit = switch (try validation.validate(allocator, ast_root)) {
         .ok => |unit| unit,
         .err => return error.TestUnexpectedResult,
     };
@@ -63,8 +63,8 @@ pub fn runtimeErrorMessage(alloc: Allocator, source: []const u8) ![]const u8 {
     return error.TestUnexpectedResult;
 }
 
-fn runUnit(env: *exec.Env, unit: exec.Unit) ExecError!?Value {
+fn runUnit(env: *exec.Env, unit: exec.Unit) ExecutionError!?Value {
     const frame = try env.enterUnit(unit.unit_id, unit.site_count);
     defer env.exitUnit(frame);
-    return unit.root.proc(env, &exec.Scope.EMPTY);
+    return unit.root.run(env, &exec.Scope.EMPTY);
 }

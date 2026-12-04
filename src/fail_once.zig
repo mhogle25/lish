@@ -11,12 +11,12 @@ const Alignment = std.mem.Alignment;
 pub const FailOnceAllocator = struct {
     child: Allocator,
     fail_index: usize,
-    alloc_index: usize,
+    allocation_index: usize,
     /// Whether the allocation at `fail_index` happened; a sweep stops once it no longer does.
     failed: bool,
 
     pub fn init(child: Allocator, fail_index: usize) FailOnceAllocator {
-        return .{ .child = child, .fail_index = fail_index, .alloc_index = 0, .failed = false };
+        return .{ .child = child, .fail_index = fail_index, .allocation_index = 0, .failed = false };
     }
 
     pub fn allocator(self: *FailOnceAllocator) Allocator {
@@ -36,8 +36,8 @@ pub const FailOnceAllocator = struct {
 
     fn alloc(context: *anyopaque, length: usize, alignment: Alignment, return_address: usize) ?[*]u8 {
         const self = fromContext(context);
-        defer self.alloc_index += 1;
-        if (self.alloc_index == self.fail_index) {
+        defer self.allocation_index += 1;
+        if (self.allocation_index == self.fail_index) {
             self.failed = true;
             return null;
         }

@@ -113,11 +113,11 @@ pub fn processRawCached(
 }
 
 fn executeUnit(env: *Env, unit: Unit, scope: ?*const Scope) (Allocator.Error)!ProcessResult {
-    const exec_scope = scope orelse &Scope.EMPTY;
+    const execution_scope = scope orelse &Scope.EMPTY;
     const frame = try env.enterUnit(unit.unit_id, unit.site_count);
     defer env.exitUnit(frame);
 
-    const result = unit.root.proc(env, exec_scope) catch |err| switch (err) {
+    const result = unit.root.run(env, execution_scope) catch |err| switch (err) {
         error.RuntimeError => return .{ .runtime_err = env.runtime_error orelse .{ .category = .internal, .message = "Unknown runtime error" } },
         error.OutOfMemory => {
             if (env.memory_budget_tripped) {
@@ -136,19 +136,19 @@ pub fn loadMacroModule(
     source: []const u8,
 ) exec_mod.RegisterMacrosError!MacroLoadResult {
     if (registry.frozen) return error.RegistryFrozen;
-    const alloc = registry.macroAllocator();
+    const allocator = registry.macroAllocator();
 
     // The macros keep this copy, so a file's buffer can be freed after loading.
-    const text = try alloc.dupe(u8, source);
-    const module = (try macro_parser_mod.parseMacroModuleWithComments(alloc, text)).module;
+    const text = try allocator.dupe(u8, source);
+    const module = (try macro_parser_mod.parseMacroModuleWithComments(allocator, text)).module;
 
-    const validation_result = try macro_parser_mod.validateMacroModule(alloc, module, text);
+    const validation_result = try macro_parser_mod.validateMacroModule(allocator, module, text);
 
     switch (validation_result) {
         .err => |errors| return .{ .validation_err = errors },
-        .ok => |macros| switch (try registry.registerMacros(alloc, macros)) {
+        .ok => |macros| switch (try registry.registerMacros(allocator, macros)) {
             .registered => return .{ .ok = macros.len },
-            .refused => |refusals| return .{ .validation_err = try refusalErrors(alloc, refusals) },
+            .refused => |refusals| return .{ .validation_err = try refusalErrors(allocator, refusals) },
         },
     }
 }
@@ -327,11 +327,11 @@ const diagnostics_mod = @import("diagnostics.zig");
 test "processRaw: simple expression" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     const result = try processRaw(&env, "+ 1 2", null);
     switch (result) {
@@ -346,11 +346,11 @@ test "processRaw: simple expression" {
 test "processRaw: nested expressions" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     const result = try processRaw(&env, "+ (+ 1 2) (* 3 4)", null);
     switch (result) {
@@ -362,15 +362,15 @@ test "processRaw: nested expressions" {
     }
 }
 
-fn constOneOp(_: exec_mod.Args) exec_mod.ExecError!?Value {
+fn constOneOp(_: exec_mod.Args) exec_mod.ExecutionError!?Value {
     return Value{ .int = 1 };
 }
 
-fn constTwoOp(_: exec_mod.Args) exec_mod.ExecError!?Value {
+fn constTwoOp(_: exec_mod.Args) exec_mod.ExecutionError!?Value {
     return Value{ .int = 2 };
 }
 
-fn constThreeOp(_: exec_mod.Args) exec_mod.ExecError!?Value {
+fn constThreeOp(_: exec_mod.Args) exec_mod.ExecutionError!?Value {
     return Value{ .int = 3 };
 }
 
@@ -382,36 +382,36 @@ fn intOp(comptime value: i64) exec_mod.Operation {
     }, .{ .signature = .{ .returns = .int }, .description = "const" });
 }
 
-fn validateUnit(alloc: Allocator, source: []const u8) !exec_mod.Unit {
-    const ast_root = try expr_parser.parse(alloc, source);
-    return switch (try validation_mod.validate(alloc, ast_root)) {
+fn validateUnit(allocator: Allocator, source: []const u8) !exec_mod.Unit {
+    const ast_root = try expr_parser.parse(allocator, source);
+    return switch (try validation_mod.validate(allocator, ast_root)) {
         .ok => |unit| unit,
         .err => error.TestUnexpectedResult,
     };
 }
 
-fn runUnit(env: *Env, unit: exec_mod.Unit) exec_mod.ExecError!?Value {
+fn runUnit(env: *Env, unit: exec_mod.Unit) exec_mod.ExecutionError!?Value {
     const frame = try env.enterUnit(unit.unit_id, unit.site_count);
     defer env.exitUnit(frame);
-    return unit.root.proc(env, &Scope.EMPTY);
+    return unit.root.run(env, &Scope.EMPTY);
 }
 
 test "one lowered unit resolves per-registry, never to whoever ran it first" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var reg_one = Registry.init(alloc);
-    defer reg_one.deinit(alloc);
-    try reg_one.registerOperation(alloc, "ping", intOp(1));
+    var reg_one = Registry.init(allocator);
+    defer reg_one.deinit(allocator);
+    try reg_one.registerOperation(allocator, "ping", intOp(1));
 
-    var reg_two = Registry.init(alloc);
-    defer reg_two.deinit(alloc);
-    try reg_two.registerOperation(alloc, "ping", intOp(2));
+    var reg_two = Registry.init(allocator);
+    defer reg_two.deinit(allocator);
+    try reg_two.registerOperation(allocator, "ping", intOp(2));
 
-    const unit = try validateUnit(alloc, "ping");
-    var env_one = Env{ .registry = &reg_one, .allocator = alloc };
-    var env_two = Env{ .registry = &reg_two, .allocator = alloc };
+    const unit = try validateUnit(allocator, "ping");
+    var env_one = Env{ .registry = &reg_one, .allocator = allocator };
+    var env_two = Env{ .registry = &reg_two, .allocator = allocator };
 
     try std.testing.expectEqual(@as(i64, 1), (try runUnit(&env_one, unit)).?.int);
     try std.testing.expectEqual(@as(i64, 2), (try runUnit(&env_two, unit)).?.int);
@@ -421,16 +421,16 @@ test "one lowered unit resolves per-registry, never to whoever ran it first" {
 test "two units with overlapping local site ids never alias (collision regression)" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    defer registry.deinit(alloc);
-    try registry.registerOperation(alloc, "a", intOp(1));
-    try registry.registerOperation(alloc, "b", intOp(2));
+    var registry = Registry.init(allocator);
+    defer registry.deinit(allocator);
+    try registry.registerOperation(allocator, "a", intOp(1));
+    try registry.registerOperation(allocator, "b", intOp(2));
 
-    const unit_a = try validateUnit(alloc, "a");
-    const unit_b = try validateUnit(alloc, "b");
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    const unit_a = try validateUnit(allocator, "a");
+    const unit_b = try validateUnit(allocator, "b");
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     try std.testing.expectEqual(@as(i64, 1), (try runUnit(&env, unit_a)).?.int);
     try std.testing.expectEqual(@as(i64, 2), (try runUnit(&env, unit_b)).?.int);
@@ -440,18 +440,18 @@ test "two units with overlapping local site ids never alias (collision regressio
 test "evicted unit re-resolves correctly on next use" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.initCapacity(alloc, 2);
-    defer registry.deinit(alloc);
-    try registry.registerOperation(alloc, "a", intOp(1));
-    try registry.registerOperation(alloc, "b", intOp(2));
-    try registry.registerOperation(alloc, "c", intOp(3));
+    var registry = Registry.initCapacity(allocator, 2);
+    defer registry.deinit(allocator);
+    try registry.registerOperation(allocator, "a", intOp(1));
+    try registry.registerOperation(allocator, "b", intOp(2));
+    try registry.registerOperation(allocator, "c", intOp(3));
 
-    const unit_a = try validateUnit(alloc, "a");
-    const unit_b = try validateUnit(alloc, "b");
-    const unit_c = try validateUnit(alloc, "c");
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    const unit_a = try validateUnit(allocator, "a");
+    const unit_b = try validateUnit(allocator, "b");
+    const unit_c = try validateUnit(allocator, "c");
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     try std.testing.expectEqual(@as(i64, 1), (try runUnit(&env, unit_a)).?.int);
     try std.testing.expectEqual(@as(i64, 2), (try runUnit(&env, unit_b)).?.int);
@@ -463,15 +463,15 @@ test "evicted unit re-resolves correctly on next use" {
 test "recursion does not evict a live ancestor unit (pinning)" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.initCapacity(alloc, 1);
-    defer registry.deinit(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.initCapacity(allocator, 1);
+    defer registry.deinit(allocator);
+    try builtins.registerAll(&registry, allocator);
     const load = try loadMacroModule(&registry, "countdown n | if (> :n 0) (countdown (- :n 1)) :n ;");
     try std.testing.expect(load == .ok);
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     const result = try processRaw(&env, "countdown 50", null);
     switch (result) {
         .ok => |maybe_value| try std.testing.expectEqual(@as(i64, 0), maybe_value.?.int),
@@ -482,11 +482,11 @@ test "recursion does not evict a live ancestor unit (pinning)" {
 test "processRaw: returns none for none operation" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     const result = try processRaw(&env, "none", null);
     switch (result) {
@@ -501,10 +501,10 @@ test "processRaw: returns none for none operation" {
 test "processRaw: validation error for empty input" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var registry = Registry.init(allocator);
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     const result = try processRaw(&env, "", null);
     switch (result) {
@@ -519,10 +519,10 @@ test "processRaw: validation error for empty input" {
 test "processRaw: runtime error for unknown operation" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var registry = Registry.init(allocator);
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     const result = try processRaw(&env, "nonexistent 1 2", null);
     switch (result) {
@@ -537,17 +537,17 @@ test "processRaw: runtime error for unknown operation" {
 test "processRaw: with scope" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
-    const value_thunk = try exec_mod.makeValueLiteral(alloc, exec_mod.Position.synthetic, .{ .int = 10 });
-    const empty_scope = try alloc.create(Scope);
+    const value_thunk = try exec_mod.makeValueLiteral(allocator, exec_mod.Position.synthetic, .{ .int = 10 });
+    const empty_scope = try allocator.create(Scope);
     empty_scope.* = Scope.EMPTY;
     var scope = Scope{};
-    (try scope.getOrPut(alloc, "x")).* = .{ .closure = .{ .thunk = value_thunk, .scope = empty_scope, .caller = &exec_mod.Caller.top_level } };
+    (try scope.getOrPut(allocator, "x")).* = .{ .closure = .{ .thunk = value_thunk, .scope = empty_scope, .caller = &exec_mod.Caller.top_level } };
 
     const result = try processRaw(&env, "+ :x 5", &scope);
     switch (result) {
@@ -562,10 +562,10 @@ test "processRaw: with scope" {
 test "loadMacroModule: load and execute macros" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
     const load_result = try loadMacroModule(&registry, "double x | * :x 2 ;");
     switch (load_result) {
@@ -573,7 +573,7 @@ test "loadMacroModule: load and execute macros" {
         .validation_err => return error.TestUnexpectedResult,
     }
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     const result = try processRaw(&env, "double 21", null);
     switch (result) {
         .ok => |maybe_value| {
@@ -587,10 +587,10 @@ test "loadMacroModule: load and execute macros" {
 test "loadMacroModule: multiple macros" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
     const load_result = try loadMacroModule(
         &registry,
@@ -601,7 +601,7 @@ test "loadMacroModule: multiple macros" {
         .validation_err => return error.TestUnexpectedResult,
     }
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     const result = try processRaw(&env, "quadruple 3", null);
     switch (result) {
         .ok => |maybe_value| {
@@ -615,9 +615,9 @@ test "loadMacroModule: multiple macros" {
 test "loadMacroModule: validation errors" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
+    var registry = Registry.init(allocator);
 
     const load_result = try loadMacroModule(&registry, "foo x | + :x 1 ; foo y | + :y 2 ;");
     switch (load_result) {
@@ -631,12 +631,12 @@ test "loadMacroModule: validation errors" {
 test "loadFragments: load multiple registry fragments" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try loadFragments(&registry, alloc, &.{&builtins.registerAll});
+    var registry = Registry.init(allocator);
+    try loadFragments(&registry, allocator, &.{&builtins.registerAll});
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     const result = try processRaw(&env, "+ 1 2", null);
     switch (result) {
         .ok => |maybe_value| {
@@ -650,23 +650,23 @@ test "loadFragments: load multiple registry fragments" {
 test "processRaw: full pipeline with macros and scope" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
     const load_result = try loadMacroModule(
         &registry,
         "add-to-x x amount | + :x :amount ;",
     );
     try std.testing.expectEqual(MacroLoadResult{ .ok = 1 }, load_result);
 
-    const value_thunk = try exec_mod.makeValueLiteral(alloc, exec_mod.Position.synthetic, .{ .int = 100 });
-    const empty_scope = try alloc.create(Scope);
+    const value_thunk = try exec_mod.makeValueLiteral(allocator, exec_mod.Position.synthetic, .{ .int = 100 });
+    const empty_scope = try allocator.create(Scope);
     empty_scope.* = Scope.EMPTY;
     var scope = Scope{};
-    (try scope.getOrPut(alloc, "x")).* = .{ .closure = .{ .thunk = value_thunk, .scope = empty_scope, .caller = &exec_mod.Caller.top_level } };
+    (try scope.getOrPut(allocator, "x")).* = .{ .closure = .{ .thunk = value_thunk, .scope = empty_scope, .caller = &exec_mod.Caller.top_level } };
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     const result = try processRaw(&env, "add-to-x :x 50", &scope);
     switch (result) {
         .ok => |maybe_value| {
@@ -680,11 +680,11 @@ test "processRaw: full pipeline with macros and scope" {
 test "processRawCached: cache hit skips parsing" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     var expression_cache = try ExpressionCache.init(std.testing.allocator, 16);
     defer expression_cache.deinit();
@@ -708,11 +708,11 @@ test "processRawCached: cache hit skips parsing" {
 test "processRawCached: different expressions get separate cache entries" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     var expression_cache = try ExpressionCache.init(std.testing.allocator, 16);
     defer expression_cache.deinit();
@@ -736,10 +736,10 @@ test "processRawCached: different expressions get separate cache entries" {
 test "processRawCached: validation errors are not cached" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var registry = Registry.init(allocator);
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     var expression_cache = try ExpressionCache.init(std.testing.allocator, 16);
     defer expression_cache.deinit();
@@ -756,10 +756,10 @@ test "processRawCached: validation errors are not cached" {
 test "let: let-binding does not leak into a called macro's body" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
     const load_result = try loadMacroModule(&registry, "grab | proc :y ;");
     switch (load_result) {
@@ -767,7 +767,7 @@ test "let: let-binding does not leak into a called macro's body" {
         .validation_err => return error.TestUnexpectedResult,
     }
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     const result = try processRaw(&env, "let y 42 (grab)", null);
     switch (result) {
         .ok => return error.TestUnexpectedResult,
@@ -779,10 +779,10 @@ test "let: let-binding does not leak into a called macro's body" {
 test "let: inside macro body, both macro param and let-binding visible" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
     const load_result = try loadMacroModule(
         &registry,
@@ -793,7 +793,7 @@ test "let: inside macro body, both macro param and let-binding visible" {
         .validation_err => return error.TestUnexpectedResult,
     }
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     const result = try processRaw(&env, "scale 5", null);
     switch (result) {
         .ok => |maybe_value| try std.testing.expectEqual(@as(i64, 15), maybe_value.?.int),
@@ -804,10 +804,10 @@ test "let: inside macro body, both macro param and let-binding visible" {
 test "let: macro arguments evaluate in caller's let scope" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
     const load_result = try loadMacroModule(&registry, "double x | * :x 2 ;");
     switch (load_result) {
@@ -815,7 +815,7 @@ test "let: macro arguments evaluate in caller's let scope" {
         .validation_err => return error.TestUnexpectedResult,
     }
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     const result = try processRaw(&env, "let y 5 (double :y)", null);
     switch (result) {
         .ok => |maybe_value| try std.testing.expectEqual(@as(i64, 10), maybe_value.?.int),
@@ -826,10 +826,10 @@ test "let: macro arguments evaluate in caller's let scope" {
 test "let: deferred param captures let scope as a closure" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
     const load_result = try loadMacroModule(&registry, "run-it ~body | proc :body ;");
     switch (load_result) {
@@ -837,7 +837,7 @@ test "let: deferred param captures let scope as a closure" {
         .validation_err => return error.TestUnexpectedResult,
     }
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     const result = try processRaw(&env, "let y 5 (run-it (+ :y 100))", null);
     switch (result) {
         .ok => |maybe_value| try std.testing.expectEqual(@as(i64, 105), maybe_value.?.int),
@@ -848,25 +848,25 @@ test "let: deferred param captures let scope as a closure" {
 test "macro loaders: a frozen registry refuses the text before storing any of it" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const greet = try buildGreetMacro(ast_builder.AstBuilder.init(alloc));
-    var registry = Registry.init(alloc);
+    const greet = try buildGreetMacro(ast_builder.AstBuilder.init(allocator));
+    var registry = Registry.init(allocator);
     registry.freeze();
     const stored_before = registry.macro_arena.queryCapacity();
 
     try std.testing.expectError(error.RegistryFrozen, loadMacroModule(&registry, "double x | * :x 2 ;"));
     try std.testing.expectError(error.RegistryFrozen, loadBuiltMacros(&registry, &.{greet}));
-    try std.testing.expectError(error.RegistryFrozen, loadMacroPath(std.testing.io, alloc, &registry, "no/such/path"));
+    try std.testing.expectError(error.RegistryFrozen, loadMacroPath(std.testing.io, allocator, &registry, "no/such/path"));
     try std.testing.expectEqual(stored_before, registry.macro_arena.queryCapacity());
 }
 
 test "loadMacroBundle: loads macro text compiled into the program" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
+    var registry = Registry.init(allocator);
     try loadMacroBundle(&registry, "double x | * :x 2 ; triple x | * :x 3 ;");
     try std.testing.expect(registry.getMacro("double") != null);
     try std.testing.expect(registry.getMacro("triple") != null);
@@ -891,9 +891,9 @@ fn expectStep(run_text: []const u8, step: exec_mod.ErrorStep, macro: ?*const exe
     try std.testing.expectEqual(repeats, step.repeats);
 }
 
-fn chainRegistry(alloc: Allocator) !Registry {
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+fn chainRegistry(allocator: Allocator) !Registry {
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
     const macros =
         \\boom x | + 1 (+ :x "bad") ;
         \\twice ~x | list :x :x ;
@@ -1054,10 +1054,10 @@ fn buildGreetMacro(builder: ast_builder.AstBuilder) !AstMacro {
 test "loadBuiltMacros: a built macro carries its written-out text and real positions" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    const greet = try buildGreetMacro(ast_builder.AstBuilder.init(alloc));
+    var registry = Registry.init(allocator);
+    const greet = try buildGreetMacro(ast_builder.AstBuilder.init(allocator));
     try std.testing.expectEqual(MacroLoadResult{ .ok = 1 }, try loadBuiltMacros(&registry, &.{greet}));
 
     const macro = registry.getMacro("greet").?;
@@ -1091,15 +1091,15 @@ test "loadBuiltMacros: a built string holding a backslash runs as built" {
 test "loadBuiltMacros: a built macro with a repeated parameter is rejected like written text" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const builder = ast_builder.AstBuilder.init(alloc);
+    const builder = ast_builder.AstBuilder.init(allocator);
     var body_builder = builder.expr("+");
     const body = try body_builder.arg(try builder.scope("a")).arg(try builder.int(0)).build();
     var macro_builder = builder.macro("pick");
     const pick = try macro_builder.param("a").param("a").body(body);
 
-    var registry = Registry.init(alloc);
+    var registry = Registry.init(allocator);
     switch (try loadBuiltMacros(&registry, &.{pick})) {
         .validation_err => |errors| try std.testing.expectEqualStrings("Duplicate parameter name 'a'", errors[0].message),
         .ok => return error.TestUnexpectedResult,
@@ -1110,12 +1110,12 @@ test "loadBuiltMacros: a built macro with a repeated parameter is rejected like 
 test "loadBuiltMacros: a macro with a part the parser marked broken is refused" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var broken = try buildGreetMacro(ast_builder.AstBuilder.init(alloc));
+    var broken = try buildGreetMacro(ast_builder.AstBuilder.init(allocator));
     broken.id = .{ .err = .{ .message = "Expected a macro name", .line = 1, .column = 1, .start = 0, .end = 0 } };
 
-    var registry = Registry.init(alloc);
+    var registry = Registry.init(allocator);
     try std.testing.expectError(error.InvalidNode, loadBuiltMacros(&registry, &.{broken}));
 }
 
@@ -1157,11 +1157,11 @@ test "loadMacroPath: a folder loads its macro files and keeps a broken one's tex
 test "loadMacroModule: a name that's taken refuses the whole file, reported at the name" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
-    try stdlib.register(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
+    try stdlib.register(&registry, allocator);
 
     const text = "double x | * :x 2 ;\nlist x | :x ;\nclamp01 v | :v ;";
     switch (try loadMacroModule(&registry, text)) {
@@ -1276,15 +1276,15 @@ test "loadMacroPath: a path that doesn't exist is unreadable, named as given" {
 test "bounds: recursion depth halts runaway macro" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
     const load = try loadMacroModule(&registry, "forever | forever ;");
     try std.testing.expect(load == .ok);
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     env.bounds.max_call_depth = 32;
 
     const result = try processRaw(&env, "forever", null);
@@ -1299,12 +1299,12 @@ test "bounds: recursion depth halts runaway macro" {
 test "bounds: fuel exhaustion halts long loop" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     env.bounds.fuel = 50;
     env.fuel_remaining = env.bounds.fuel;
 
@@ -1320,12 +1320,12 @@ test "bounds: fuel exhaustion halts long loop" {
 test "bounds: unlimited fuel does not interfere" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
 
     const result = try processRaw(&env, "+ 1 2 3", null);
     switch (result) {
@@ -1337,12 +1337,12 @@ test "bounds: unlimited fuel does not interfere" {
 test "bounds: list length cap halts huge range" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     env.bounds.max_list_length = 100;
 
     const result = try processRaw(&env, "range 0 100000", null);
@@ -1357,13 +1357,13 @@ test "bounds: list length cap halts huge range" {
 test "bounds: list length cap halts huge fill" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
-    try stdlib.register(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
+    try stdlib.register(&registry, allocator);
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     env.bounds.max_list_length = 100;
 
     const result = try processRaw(&env, "fill 1000000 0", null);
@@ -1378,15 +1378,15 @@ test "bounds: list length cap halts huge fill" {
 test "bounds: string length cap halts huge concat" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
     const load = try loadMacroModule(&registry, "double s | concat :s :s ;");
     try std.testing.expect(load == .ok);
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     env.bounds.max_string_length = 100;
 
     const result = try processRaw(&env, "double (double (double (double (double (double (double (double (double (double \"x\")))))))))", null);
@@ -1401,15 +1401,15 @@ test "bounds: string length cap halts huge concat" {
 test "bounds: shallow recursion under limit works fine" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = Registry.init(alloc);
-    try builtins.registerAll(&registry, alloc);
+    var registry = Registry.init(allocator);
+    try builtins.registerAll(&registry, allocator);
 
     const load = try loadMacroModule(&registry, "countdown n | if (> :n 0) (countdown (- :n 1)) :n ;");
     try std.testing.expect(load == .ok);
 
-    var env = Env{ .registry = &registry, .allocator = alloc };
+    var env = Env{ .registry = &registry, .allocator = allocator };
     env.bounds.max_call_depth = 1024;
 
     const result = try processRaw(&env, "countdown 50", null);

@@ -4,7 +4,7 @@ const val = @import("../value.zig");
 
 const Value = val.Value;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Allocator = std.mem.Allocator;
@@ -34,7 +34,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn andOp(args: Args) ExecError!?Value {
+fn andOp(args: Args) ExecutionError!?Value {
     try args.expectMinCount(AND_ID, 2);
     var last: ?Value = null;
     for (0..args.count()) |i| {
@@ -44,7 +44,7 @@ fn andOp(args: Args) ExecError!?Value {
     return last;
 }
 
-fn orOp(args: Args) ExecError!?Value {
+fn orOp(args: Args) ExecutionError!?Value {
     try args.expectMinCount(OR_ID, 2);
     for (0..args.count()) |i| {
         const result = try args.at(i).get();
@@ -53,7 +53,7 @@ fn orOp(args: Args) ExecError!?Value {
     return null;
 }
 
-fn notOp(args: Args) ExecError!?Value {
+fn notOp(args: Args) ExecutionError!?Value {
     try args.expectCount(NOT_ID, 1);
     const result = try args.at(0).get();
     return if (result != null) null else val.some();
@@ -64,26 +64,26 @@ const testing = @import("testing.zig");
 test "logic: and short-circuits" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const both_some = try testing.evalWithBuiltins(arena.allocator(), "and $some $some");
+    const both_some = try testing.evaluateWithBuiltins(arena.allocator(), "and $some $some");
     try std.testing.expect(both_some != null);
-    const first_none = try testing.evalWithBuiltins(arena.allocator(), "and $none $some");
+    const first_none = try testing.evaluateWithBuiltins(arena.allocator(), "and $none $some");
     try std.testing.expect(first_none == null);
 }
 
 test "logic: or short-circuits" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const first_some = try testing.evalWithBuiltins(arena.allocator(), "or $some $none");
+    const first_some = try testing.evaluateWithBuiltins(arena.allocator(), "or $some $none");
     try std.testing.expect(first_some != null);
-    const both_none = try testing.evalWithBuiltins(arena.allocator(), "or $none $none");
+    const both_none = try testing.evaluateWithBuiltins(arena.allocator(), "or $none $none");
     try std.testing.expect(both_none == null);
 }
 
 test "logic: not" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const negated_some = try testing.evalWithBuiltins(arena.allocator(), "not $some");
+    const negated_some = try testing.evaluateWithBuiltins(arena.allocator(), "not $some");
     try std.testing.expect(negated_some == null);
-    const negated_none = try testing.evalWithBuiltins(arena.allocator(), "not $none");
+    const negated_none = try testing.evaluateWithBuiltins(arena.allocator(), "not $none");
     try std.testing.expect(negated_none != null);
 }

@@ -4,7 +4,7 @@ const val = @import("../value.zig");
 
 const Value = val.Value;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Param = exec.Param;
@@ -38,7 +38,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn ifElseOp(args: Args) ExecError!?Value {
+fn ifElseOp(args: Args) ExecutionError!?Value {
     const count = args.count();
     if (count != 2 and count != 3) return args.env.failFmt(.arity_mismatch, "'" ++ IF_ID ++ "' expects 2 or 3 arguments, got {d}", .{count});
 
@@ -51,7 +51,7 @@ fn ifElseOp(args: Args) ExecError!?Value {
     return if (condition != null) try args.at(1).get() else try args.at(2).get();
 }
 
-fn whenOp(args: Args) ExecError!?Value {
+fn whenOp(args: Args) ExecutionError!?Value {
     const count = args.count();
     if (count < 2 or count % 2 != 0) {
         return args.env.failFmt(.arity_mismatch, "'" ++ WHEN_ID ++ "' expects at least one condition/result pair (an even number of arguments), got {d}", .{count});
@@ -68,7 +68,7 @@ fn whenOp(args: Args) ExecError!?Value {
     return null;
 }
 
-fn matchOp(args: Args) ExecError!?Value {
+fn matchOp(args: Args) ExecutionError!?Value {
     const count = args.count();
     if (count < 3) {
         return args.env.failFmt(.arity_mismatch, "'" ++ MATCH_ID ++ "' expects a target plus at least one pattern/result pair (3 or more arguments), got {d}", .{count});
@@ -91,7 +91,7 @@ fn matchOp(args: Args) ExecError!?Value {
     return if (has_default) args.at(count - 1).get() else null;
 }
 
-fn panicOp(args: Args) ExecError!?Value {
+fn panicOp(args: Args) ExecutionError!?Value {
     const count = args.count();
     if (count != 1) return args.env.failFmt(.arity_mismatch, "'" ++ PANIC_ID ++ "' expects 1 argument, got {d}", .{count});
     var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
@@ -104,74 +104,74 @@ const testing = @import("testing.zig");
 test "control flow: if-then" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const truthy = try testing.evalWithBuiltins(arena.allocator(), "if $some 42");
+    const truthy = try testing.evaluateWithBuiltins(arena.allocator(), "if $some 42");
     try std.testing.expectEqual(@as(i64, 42), truthy.?.int);
-    const falsy = try testing.evalWithBuiltins(arena.allocator(), "if $none 42");
+    const falsy = try testing.evaluateWithBuiltins(arena.allocator(), "if $none 42");
     try std.testing.expect(falsy == null);
 }
 
 test "control flow: if-then-else" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const truthy = try testing.evalWithBuiltins(arena.allocator(), "if $some 1 2");
+    const truthy = try testing.evaluateWithBuiltins(arena.allocator(), "if $some 1 2");
     try std.testing.expectEqual(@as(i64, 1), truthy.?.int);
-    const falsy = try testing.evalWithBuiltins(arena.allocator(), "if $none 1 2");
+    const falsy = try testing.evaluateWithBuiltins(arena.allocator(), "if $none 1 2");
     try std.testing.expectEqual(@as(i64, 2), falsy.?.int);
 }
 
 test "control flow: when" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "when $none 1 $some 2");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "when $none 1 $some 2");
     try std.testing.expectEqual(@as(i64, 2), result.?.int);
 }
 
 test "control flow: match" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "match 2 1 10 2 20 3 30");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "match 2 1 10 2 20 3 30");
     try std.testing.expectEqual(@as(i64, 20), result.?.int);
 }
 
 test "control flow: match returns a matched arm's result" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "match 2 1 10 2 20 99");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "match 2 1 10 2 20 99");
     try std.testing.expectEqual(@as(i64, 20), result.?.int);
 }
 
 test "control flow: match preserves a matched arm whose result is $none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "match 2 1 10 2 $none 99");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "match 2 1 10 2 $none 99");
     try std.testing.expect(result == null);
 }
 
 test "control flow: match returns the trailing default on a miss" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "match 7 1 10 2 20 99");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "match 7 1 10 2 20 99");
     try std.testing.expectEqual(@as(i64, 99), result.?.int);
 }
 
 test "control flow: match without a default yields $none on a miss" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "match 7 1 10 2 20");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "match 7 1 10 2 20");
     try std.testing.expect(result == null);
 }
 
 test "control flow: panic raises a runtime error" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = testing.evalWithBuiltins(arena.allocator(), "panic \"boom\"");
+    const result = testing.evaluateWithBuiltins(arena.allocator(), "panic \"boom\"");
     try std.testing.expectError(error.RuntimeError, result);
 }
 
 test "control flow: panic stringifies a non-string argument" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = testing.evalWithBuiltins(arena.allocator(), "panic 42");
+    const result = testing.evaluateWithBuiltins(arena.allocator(), "panic 42");
     try std.testing.expectError(error.RuntimeError, result);
 }
 

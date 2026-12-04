@@ -162,10 +162,10 @@ const val = @import("value.zig");
 test "validate simple expression" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const ast_root = try parser.parse(alloc, "say \"hello\"");
-    const result = try validate(alloc, ast_root);
+    const ast_root = try parser.parse(allocator, "say \"hello\"");
+    const result = try validate(allocator, ast_root);
 
     switch (result) {
         .ok => |unit| {
@@ -187,10 +187,10 @@ test "validate simple expression" {
 test "validate nested expression" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const ast_root = try parser.parse(alloc, "add (add 1 2) 3");
-    const result = try validate(alloc, ast_root);
+    const ast_root = try parser.parse(allocator, "add (add 1 2) 3");
+    const result = try validate(allocator, ast_root);
 
     switch (result) {
         .ok => |unit| {
@@ -206,10 +206,10 @@ test "validate nested expression" {
 test "validate scope thunk" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const ast_root = try parser.parse(alloc, "say :myVar");
-    const result = try validate(alloc, ast_root);
+    const ast_root = try parser.parse(allocator, "say :myVar");
+    const result = try validate(allocator, ast_root);
 
     switch (result) {
         .ok => |unit| {
@@ -225,10 +225,10 @@ test "validate scope thunk" {
 test "validate empty input produces errors" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const ast_root = try parser.parse(alloc, "");
-    const result = try validate(alloc, ast_root);
+    const ast_root = try parser.parse(allocator, "");
+    const result = try validate(allocator, ast_root);
 
     switch (result) {
         .ok => return error.TestUnexpectedResult,
@@ -241,13 +241,13 @@ test "validate empty input produces errors" {
 test "validate accumulates multiple errors" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const err_node_1 = try ast.makeSyntaxErr(alloc, .{ .start = 0, .end = 5 }, "first error");
-    const err_node_2 = try ast.makeSyntaxErr(alloc, .{ .start = 5, .end = 10 }, "second error");
+    const err_node_1 = try ast.makeSyntaxErr(allocator, .{ .start = 0, .end = 5 }, "first error");
+    const err_node_2 = try ast.makeSyntaxErr(allocator, .{ .start = 5, .end = 10 }, "second error");
 
     const expr_node = try ast.makeExpression(
-        alloc,
+        allocator,
         ast.Position.synthetic,
         err_node_1,
         &.{err_node_2},
@@ -256,7 +256,7 @@ test "validate accumulates multiple errors" {
         .{ .meta_type = .top_level },
     );
 
-    const result = try validate(alloc, expr_node);
+    const result = try validate(allocator, expr_node);
 
     switch (result) {
         .ok => return error.TestUnexpectedResult,
@@ -269,12 +269,12 @@ test "validate accumulates multiple errors" {
 test "validate with bracket errors" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const id_node = try ast.makeValueLiteral(alloc, ast.Position.synthetic, .{ .string = "say" });
+    const id_node = try ast.makeValueLiteral(allocator, ast.Position.synthetic, .{ .string = "say" });
 
     const expr_node = try ast.makeExpression(
-        alloc,
+        allocator,
         ast.Position.synthetic,
         id_node,
         &.{},
@@ -286,7 +286,7 @@ test "validate with bracket errors" {
         .{ .meta_type = .standard },
     );
 
-    const result = try validate(alloc, expr_node);
+    const result = try validate(allocator, expr_node);
 
     switch (result) {
         .ok => return error.TestUnexpectedResult,
@@ -312,7 +312,7 @@ fn parsedErrorMessages(allocator: Allocator, source: []const u8) ![]const []cons
 test "parsed bracket errors name the missing and the unexpected bracket" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const cases = [_]struct { source: []const u8, messages: []const []const u8 }{
         .{ .source = "(say 1", .messages = &.{"Missing closing parenthesis"} },
@@ -326,7 +326,7 @@ test "parsed bracket errors name the missing and the unexpected bracket" {
     };
 
     for (cases) |case| {
-        const messages = try parsedErrorMessages(alloc, case.source);
+        const messages = try parsedErrorMessages(allocator, case.source);
         try std.testing.expectEqual(case.messages.len, messages.len);
         for (case.messages, messages) |expected, actual| try std.testing.expectEqualStrings(expected, actual);
     }
@@ -335,7 +335,7 @@ test "parsed bracket errors name the missing and the unexpected bracket" {
 test "a quote at the very end is one error, not one per argument slot" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
     const cases = [_]struct { source: []const u8, messages: []const []const u8 }{
         .{ .source = "\"", .messages = &.{"Missing closing quotation mark"} },
@@ -345,7 +345,7 @@ test "a quote at the very end is one error, not one per argument slot" {
     };
 
     for (cases) |case| {
-        const messages = try parsedErrorMessages(alloc, case.source);
+        const messages = try parsedErrorMessages(allocator, case.source);
         try std.testing.expectEqual(case.messages.len, messages.len);
         for (case.messages, messages) |expected, actual| try std.testing.expectEqualStrings(expected, actual);
     }
@@ -354,40 +354,40 @@ test "a quote at the very end is one error, not one per argument slot" {
 test "validate end-to-end with execution" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    var registry = exec_mod.Registry.init(alloc);
-    try registry.registerOperation(alloc, "echo", exec_mod.Operation.fromFn(testEchoOp, .{
+    var registry = exec_mod.Registry.init(allocator);
+    try registry.registerOperation(allocator, "echo", exec_mod.Operation.fromFn(testEchoOp, .{
         .signature = .{ .params = comptime &.{exec_mod.Param{ .name = "x" }}, .returns = .any },
         .description = "Test op: return its argument unchanged.",
     }));
 
-    var env = exec_mod.Env{ .registry = &registry, .allocator = alloc };
+    var env = exec_mod.Env{ .registry = &registry, .allocator = allocator };
     const scope = exec_mod.Scope.EMPTY;
 
-    const ast_root = try parser.parse(alloc, "echo 42");
-    const validation_result = try validate(alloc, ast_root);
+    const ast_root = try parser.parse(allocator, "echo 42");
+    const validation_result = try validate(allocator, ast_root);
 
     switch (validation_result) {
         .ok => |unit| {
-            const exec_result = try unit.root.proc(&env, &scope);
-            try std.testing.expectEqual(@as(i64, 42), exec_result.?.int);
+            const execution_result = try unit.root.run(&env, &scope);
+            try std.testing.expectEqual(@as(i64, 42), execution_result.?.int);
         },
         .err => return error.TestUnexpectedResult,
     }
 }
 
-fn testEchoOp(args: exec_mod.Args) exec_mod.ExecError!?val.Value {
+fn testEchoOp(args: exec_mod.Args) exec_mod.ExecutionError!?val.Value {
     return args.at(0).get();
 }
 
 test "validate list literal" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const alloc = arena.allocator();
+    const allocator = arena.allocator();
 
-    const ast_root = try parser.parse(alloc, "say [1 2 3]");
-    const result = try validate(alloc, ast_root);
+    const ast_root = try parser.parse(allocator, "say [1 2 3]");
+    const result = try validate(allocator, ast_root);
 
     switch (result) {
         .ok => |unit| {

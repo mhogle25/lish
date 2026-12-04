@@ -309,7 +309,7 @@ const lish = @import("lish");
 const MY_OP_ID = "my-op";
 
 // Stateless operation (no context)
-fn myOperation(args: lish.Args) lish.exec.ExecError!?lish.Value {
+fn myOperation(args: lish.Args) lish.exec.ExecutionError!?lish.Value {
     return try args.at(0).resolve(MY_OP_ID); // echo back the first argument
 }
 
@@ -317,7 +317,7 @@ fn myOperation(args: lish.Args) lish.exec.ExecError!?lish.Value {
 pub const MySystem = struct {
     count: usize = 0,
 
-    fn countOp(self: *MySystem, args: lish.Args) lish.exec.ExecError!?lish.Value {
+    fn countOp(self: *MySystem, args: lish.Args) lish.exec.ExecutionError!?lish.Value {
         _ = args;
         self.count += 1;
         return null;
@@ -369,7 +369,7 @@ code should run in:
 const std = @import("std");
 const lish = @import("lish");
 
-pub fn loadSettingsOp(args: lish.Args) lish.exec.ExecError!?lish.Value {
+pub fn loadSettingsOp(args: lish.Args) lish.exec.ExecutionError!?lish.Value {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
 

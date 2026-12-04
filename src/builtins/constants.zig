@@ -4,7 +4,7 @@ const val = @import("../value.zig");
 
 const Value = val.Value;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Allocator = std.mem.Allocator;
@@ -25,12 +25,12 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn someOp(args: Args) ExecError!?Value {
+fn someOp(args: Args) ExecutionError!?Value {
     try args.expectCount(SOME_ID, 0);
     return val.some();
 }
 
-fn noneOp(args: Args) ExecError!?Value {
+fn noneOp(args: Args) ExecutionError!?Value {
     try args.expectCount(NONE_ID, 0);
     return null;
 }
@@ -40,16 +40,16 @@ const testing = @import("testing.zig");
 test "constants: some and none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const some_result = try testing.evalWithBuiltins(arena.allocator(), "some");
+    const some_result = try testing.evaluateWithBuiltins(arena.allocator(), "some");
     try std.testing.expect(some_result != null);
-    const none_result = try testing.evalWithBuiltins(arena.allocator(), "none");
+    const none_result = try testing.evaluateWithBuiltins(arena.allocator(), "none");
     try std.testing.expect(none_result == null);
 }
 
 test "comment: inline comment in expression" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "+ 1 ## comment ## 2");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "+ 1 ## comment ## 2");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 

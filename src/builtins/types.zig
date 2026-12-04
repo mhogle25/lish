@@ -5,7 +5,7 @@ const helpers = @import("helpers.zig");
 
 const Value = val.Value;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Param = exec.Param;
@@ -48,7 +48,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn intOp(args: Args) ExecError!?Value {
+fn intOp(args: Args) ExecutionError!?Value {
     try args.expectCount(INT_ID, 1);
     const maybe_value = try args.at(0).get();
     const value = maybe_value orelse return null;
@@ -63,7 +63,7 @@ fn intOp(args: Args) ExecError!?Value {
     };
 }
 
-fn floatOp(args: Args) ExecError!?Value {
+fn floatOp(args: Args) ExecutionError!?Value {
     try args.expectCount(FLOAT_ID, 1);
     const maybe_value = try args.at(0).get();
     const value = maybe_value orelse return null;
@@ -78,7 +78,7 @@ fn floatOp(args: Args) ExecError!?Value {
     };
 }
 
-fn stringOp(args: Args) ExecError!?Value {
+fn stringOp(args: Args) ExecutionError!?Value {
     try args.expectCount(STRING_ID, 1);
     const maybe_value = try args.at(0).get();
     const value = maybe_value orelse return null;
@@ -92,7 +92,7 @@ fn stringOp(args: Args) ExecError!?Value {
     };
 }
 
-fn inspectOp(args: Args) ExecError!?Value {
+fn inspectOp(args: Args) ExecutionError!?Value {
     try args.expectCount(INSPECT_ID, 1);
     const maybe_value = try args.at(0).get();
     const value = maybe_value orelse return .{ .string = val.NONE_SOURCE };
@@ -104,7 +104,7 @@ fn inspectOp(args: Args) ExecError!?Value {
     return .{ .string = text };
 }
 
-fn typeOp(args: Args) ExecError!?Value {
+fn typeOp(args: Args) ExecutionError!?Value {
     try args.expectCount(TYPE_ID, 1);
     const maybe_value = try args.at(0).get();
     const value = maybe_value orelse return null;
@@ -121,174 +121,174 @@ const testing = @import("testing.zig");
 test "type conversion: int from float" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "int 3.14");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "int 3.14");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "type conversion: int saturates a non-finite float instead of crashing" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "int (/ 1.0 0.0)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "int (/ 1.0 0.0)");
     try std.testing.expectEqual(std.math.maxInt(i64), result.?.int);
 }
 
 test "type conversion: int from string" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "int \"42\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "int \"42\"");
     try std.testing.expectEqual(@as(i64, 42), result.?.int);
 }
 
 test "type conversion: int from invalid string" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "int \"hello\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "int \"hello\"");
     try std.testing.expect(result == null);
 }
 
 test "type conversion: int from none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "int $none");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "int $none");
     try std.testing.expect(result == null);
 }
 
 test "type conversion: float from int" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "float 5");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "float 5");
     try std.testing.expectEqual(@as(f64, 5.0), result.?.float);
 }
 
 test "type conversion: float from string" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "float \"3.14\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "float \"3.14\"");
     try std.testing.expectApproxEqAbs(@as(f64, 3.14), result.?.float, 0.001);
 }
 
 test "type conversion: string from int" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "string 42");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "string 42");
     try std.testing.expectEqualStrings("42", result.?.string);
 }
 
 test "type conversion: string from none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "string $none");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "string $none");
     try std.testing.expect(result == null);
 }
 
 test "type conversion: string renders a list as source text" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "string [1 \"a\" $none]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "string [1 \"a\" $none]");
     try std.testing.expectEqualStrings("[1 \"a\" $none]", result.?.string);
 }
 
 test "type conversion: string of a big list is not capped by the scratch buffer" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (string (range 0 200))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (string (range 0 200))");
     try std.testing.expect(result.?.int > 256);
 }
 
 test "type inspection: int" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "type 42");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "type 42");
     try std.testing.expectEqualStrings("int", result.?.string);
 }
 
 test "type inspection: float" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "type 3.14");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "type 3.14");
     try std.testing.expectEqualStrings("float", result.?.string);
 }
 
 test "type inspection: string" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "type \"hello\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "type \"hello\"");
     try std.testing.expectEqualStrings("string", result.?.string);
 }
 
 test "type inspection: list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "type [1 2]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "type [1 2]");
     try std.testing.expectEqualStrings("list", result.?.string);
 }
 
 test "type inspection: none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "type $none");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "type $none");
     try std.testing.expect(result == null);
 }
 
 test "inspect: int" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "inspect 42");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "inspect 42");
     try std.testing.expectEqualStrings("42", result.?.string);
 }
 
 test "inspect: string gets quoted" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "inspect \"hello\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "inspect \"hello\"");
     try std.testing.expectEqualStrings("\"hello\"", result.?.string);
 }
 
 test "inspect: string with newline escapes" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "inspect \"a\\nb\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "inspect \"a\\nb\"");
     try std.testing.expectEqualStrings("\"a\\nb\"", result.?.string);
 }
 
 test "inspect: string with embedded quote escapes" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "inspect \"a\\\"b\"");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "inspect \"a\\\"b\"");
     try std.testing.expectEqualStrings("\"a\\\"b\"", result.?.string);
 }
 
 test "inspect: list uses lish syntax" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "inspect [1 2 3]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "inspect [1 2 3]");
     try std.testing.expectEqualStrings("[1 2 3]", result.?.string);
 }
 
 test "inspect: nested list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "inspect [\"a\" 1 [2 3]]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "inspect [\"a\" 1 [2 3]]");
     try std.testing.expectEqualStrings("[\"a\" 1 [2 3]]", result.?.string);
 }
 
 test "inspect: none renders as $none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "inspect $none");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "inspect $none");
     try std.testing.expectEqualStrings("$none", result.?.string);
 }
 
 test "inspect: empty list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "inspect []");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "inspect []");
     try std.testing.expectEqualStrings("[]", result.?.string);
 }
 
 test "inspect: wrong arity fails" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = testing.evalWithBuiltins(arena.allocator(), "inspect 1 2");
+    const result = testing.evaluateWithBuiltins(arena.allocator(), "inspect 1 2");
     try std.testing.expectError(error.RuntimeError, result);
 }

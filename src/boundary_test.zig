@@ -22,23 +22,23 @@ const Options = struct {
     max_list_length: ?usize = null,
 };
 
-fn eval(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, source: []const u8) exec.ExecError!?Value {
+fn evaluate(allocator: std.mem.Allocator, io: ?std.Io, opts: Options, source: []const u8) exec.ExecutionError!?Value {
     var failure: ?exec.ErrorCategory = null;
-    return evalNoting(alloc, io, opts, source, &failure);
+    return evaluateNoting(allocator, io, opts, source, &failure);
 }
 
 /// Runs `source`, leaving a runtime error's category in `failure`.
-fn evalNoting(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, source: []const u8, failure: *?exec.ErrorCategory) exec.ExecError!?Value {
-    var registry = exec.Registry.init(alloc);
-    builtins.registerAll(&registry, alloc) catch return error.OutOfMemory;
-    if (opts.with_random) random.registerAll(&registry, alloc) catch return error.OutOfMemory;
+fn evaluateNoting(allocator: std.mem.Allocator, io: ?std.Io, opts: Options, source: []const u8, failure: *?exec.ErrorCategory) exec.ExecutionError!?Value {
+    var registry = exec.Registry.init(allocator);
+    builtins.registerAll(&registry, allocator) catch return error.OutOfMemory;
+    if (opts.with_random) random.registerAll(&registry, allocator) catch return error.OutOfMemory;
 
-    var env = exec.Env{ .registry = &registry, .allocator = alloc, .io = io };
+    var env = exec.Env{ .registry = &registry, .allocator = allocator, .io = io };
     env.bounds.max_list_length = opts.max_list_length;
     defer failure.* = if (env.runtime_error) |problem| problem.category else null;
 
-    const ast_root = try parser.parse(alloc, source);
-    const result = try validation.validate(alloc, ast_root);
+    const ast_root = try parser.parse(allocator, source);
+    const result = try validation.validate(allocator, ast_root);
     return switch (result) {
         .ok => |unit| runUnit(&env, unit),
         .err => error.RuntimeError,
@@ -48,13 +48,13 @@ fn evalNoting(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, source: []co
 fn runUnit(env: *exec.Env, unit: exec.Unit) !?Value {
     const frame = try env.enterUnit(unit.unit_id, unit.site_count);
     defer env.exitUnit(frame);
-    return unit.root.proc(env, &exec.Scope.EMPTY);
+    return unit.root.run(env, &exec.Scope.EMPTY);
 }
 
-fn sweepNoTrap(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, cases: []const []const u8) !void {
+fn sweepNoTrap(allocator: std.mem.Allocator, io: ?std.Io, opts: Options, cases: []const []const u8) !void {
     for (cases) |source| {
         var failure: ?exec.ErrorCategory = null;
-        _ = evalNoting(alloc, io, opts, source, &failure) catch |err| switch (err) {
+        _ = evaluateNoting(allocator, io, opts, source, &failure) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => {},
         };
@@ -205,7 +205,7 @@ test "boundary sweep: random ops never trap at the i64 extremes" {
 test "range reaches the i64 boundary and yields the endpoint" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try eval(arena.allocator(), null, .{}, "range " ++ NEAR_MAX ++ " " ++ MAX);
+    const result = try evaluate(arena.allocator(), null, .{}, "range " ++ NEAR_MAX ++ " " ++ MAX);
     try std.testing.expectEqual(@as(usize, 2), result.?.list.len);
     try std.testing.expectEqual(std.math.maxInt(i64), result.?.list[1].?.int);
 }
@@ -213,7 +213,7 @@ test "range reaches the i64 boundary and yields the endpoint" {
 test "an enormous range errors under a list-length bound instead of hanging" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    try std.testing.expectError(error.RuntimeError, eval(arena.allocator(), null, .{ .max_list_length = 1000 }, "range 0 " ++ MAX));
+    try std.testing.expectError(error.RuntimeError, evaluate(arena.allocator(), null, .{ .max_list_length = 1000 }, "range 0 " ++ MAX));
 }
 
 test "random over the full i64 range returns an in-range value" {
@@ -221,7 +221,7 @@ test "random over the full i64 range returns an in-range value" {
     defer arena.deinit();
     const io = std.testing.io;
     for (0..200) |_| {
-        const result = try eval(arena.allocator(), io, .{ .with_random = true }, "? " ++ MIN ++ " " ++ MAX);
+        const result = try evaluate(arena.allocator(), io, .{ .with_random = true }, "? " ++ MIN ++ " " ++ MAX);
         try std.testing.expect(result.? == .int);
     }
 }

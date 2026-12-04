@@ -5,7 +5,7 @@ const helpers = @import("helpers.zig");
 
 const Value = val.Value;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Param = exec.Param;
@@ -71,7 +71,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn mapOp(args: Args) ExecError!?Value {
+fn mapOp(args: Args) ExecutionError!?Value {
     try args.expectCount(MAP_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
@@ -90,12 +90,12 @@ fn mapOp(args: Args) ExecError!?Value {
     for (list, 0..) |item, i| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        results[i] = try body.proc(args.env, &iter_scope);
+        results[i] = try body.run(args.env, &iter_scope);
     }
     return .{ .list = results };
 }
 
-fn forOp(args: Args) ExecError!?Value {
+fn forOp(args: Args) ExecutionError!?Value {
     try args.expectCount(FOR_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
@@ -112,12 +112,12 @@ fn forOp(args: Args) ExecError!?Value {
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        _ = try body.proc(args.env, &iter_scope);
+        _ = try body.run(args.env, &iter_scope);
     }
     return null;
 }
 
-fn filterOp(args: Args) ExecError!?Value {
+fn filterOp(args: Args) ExecutionError!?Value {
     try args.expectCount(FILTER_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
@@ -135,7 +135,7 @@ fn filterOp(args: Args) ExecError!?Value {
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        const result = try predicate.proc(args.env, &iter_scope);
+        const result = try predicate.run(args.env, &iter_scope);
         if (result != null) {
             try helpers.checkListLength(args.env, results.items.len + 1);
             try results.append(args.env.allocator, item);
@@ -144,7 +144,7 @@ fn filterOp(args: Args) ExecError!?Value {
     return .{ .list = results.items };
 }
 
-fn reduceOp(args: Args) ExecError!?Value {
+fn reduceOp(args: Args) ExecutionError!?Value {
     try args.expectCount(REDUCE_ID, 5);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
@@ -157,7 +157,7 @@ fn reduceOp(args: Args) ExecError!?Value {
     const acc_name = try args.env.allocator.dupe(u8, raw_acc);
     const item_name = try args.env.allocator.dupe(u8, raw_item);
 
-    var accumulator = try args.items[1].proc(args.env, &iter_scope);
+    var accumulator = try args.items[1].run(args.env, &iter_scope);
     const list = try args.at(3).resolveList(REDUCE_ID);
     const body = args.items[4];
 
@@ -170,12 +170,12 @@ fn reduceOp(args: Args) ExecError!?Value {
         try args.env.spendFuel();
         acc_entry.* = .{ .value = accumulator };
         item_entry.* = .{ .value = item };
-        accumulator = try body.proc(args.env, &iter_scope);
+        accumulator = try body.run(args.env, &iter_scope);
     }
     return accumulator;
 }
 
-fn foldOp(args: Args) ExecError!?Value {
+fn foldOp(args: Args) ExecutionError!?Value {
     try args.expectCount(FOLD_ID, 5);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
@@ -188,7 +188,7 @@ fn foldOp(args: Args) ExecError!?Value {
     const acc_name = try args.env.allocator.dupe(u8, raw_acc);
     const item_name = try args.env.allocator.dupe(u8, raw_item);
 
-    var accumulator = try args.items[1].proc(args.env, &iter_scope);
+    var accumulator = try args.items[1].run(args.env, &iter_scope);
     const count = try args.at(3).resolveInt(FOLD_ID);
     const body = args.items[4];
 
@@ -202,12 +202,12 @@ fn foldOp(args: Args) ExecError!?Value {
         try args.env.spendFuel();
         acc_entry.* = .{ .value = accumulator };
         item_entry.* = .{ .value = .{ .int = i } };
-        accumulator = try body.proc(args.env, &iter_scope);
+        accumulator = try body.run(args.env, &iter_scope);
     }
     return accumulator;
 }
 
-fn anyOp(args: Args) ExecError!?Value {
+fn anyOp(args: Args) ExecutionError!?Value {
     try args.expectCount(ANY_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
@@ -224,13 +224,13 @@ fn anyOp(args: Args) ExecError!?Value {
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        const result = try predicate.proc(args.env, &iter_scope);
+        const result = try predicate.run(args.env, &iter_scope);
         if (result != null) return val.some();
     }
     return null;
 }
 
-fn allOp(args: Args) ExecError!?Value {
+fn allOp(args: Args) ExecutionError!?Value {
     try args.expectCount(ALL_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
@@ -247,13 +247,13 @@ fn allOp(args: Args) ExecError!?Value {
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        const result = try predicate.proc(args.env, &iter_scope);
+        const result = try predicate.run(args.env, &iter_scope);
         if (result == null) return null;
     }
     return val.some();
 }
 
-fn countOp(args: Args) ExecError!?Value {
+fn countOp(args: Args) ExecutionError!?Value {
     try args.expectCount(COUNT_ID, 3);
 
     var iter_scope = exec.Scope{ .parent = args.scope };
@@ -271,13 +271,13 @@ fn countOp(args: Args) ExecError!?Value {
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        const result = try predicate.proc(args.env, &iter_scope);
+        const result = try predicate.run(args.env, &iter_scope);
         if (result != null) tally += 1;
     }
     return .{ .int = tally };
 }
 
-fn findbyOp(args: Args) ExecError!?Value {
+fn findbyOp(args: Args) ExecutionError!?Value {
     try args.expectCount(FINDBY_ID, 3);
 
     var find_scope = exec.Scope{ .parent = args.scope };
@@ -293,7 +293,7 @@ fn findbyOp(args: Args) ExecError!?Value {
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        const matched = try args.items[2].proc(args.env, &find_scope);
+        const matched = try args.items[2].run(args.env, &find_scope);
         if (matched != null) return item;
     }
 
@@ -305,14 +305,14 @@ const testing = @import("testing.zig");
 test "higher-order: map" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (map s [\"ab\" \"cde\"] (length :s))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (map s [\"ab\" \"cde\"] (length :s))");
     try std.testing.expectEqual(@as(i64, 2), result.?.int);
 }
 
 test "higher-order: map applies body per element" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "map x [1 2 3] (* :x 2)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "map x [1 2 3] (* :x 2)");
     const items = result.?.list;
     try std.testing.expectEqual(@as(i64, 2), items[0].?.int);
     try std.testing.expectEqual(@as(i64, 4), items[1].?.int);
@@ -322,146 +322,146 @@ test "higher-order: map applies body per element" {
 test "higher-order: apply" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "apply \"+\" [1 2 3]");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "apply \"+\" [1 2 3]");
     try std.testing.expectEqual(@as(i64, 6), result.?.int);
 }
 
 test "higher-order: filter" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "length (filter x [$some $none $some] (not :x))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "length (filter x [$some $none $some] (not :x))");
     try std.testing.expectEqual(@as(i64, 1), result.?.int);
 }
 
 test "higher-order: reduce sum" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "reduce acc 0 x [1 2 3 4 5] (+ :acc :x)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "reduce acc 0 x [1 2 3 4 5] (+ :acc :x)");
     try std.testing.expectEqual(@as(i64, 15), result.?.int);
 }
 
 test "higher-order: reduce with multiply" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "reduce acc 1 x [2 3 4] (* :acc :x)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "reduce acc 1 x [2 3 4] (* :acc :x)");
     try std.testing.expectEqual(@as(i64, 24), result.?.int);
 }
 
 test "higher-order: reduce with the same name for both binds the item" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "reduce x 0 x [1 2 3] :x");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "reduce x 0 x [1 2 3] :x");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "higher-order: fold with the same name for both binds the index" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "fold x 100 x 3 :x");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "fold x 100 x 3 :x");
     try std.testing.expectEqual(@as(i64, 2), result.?.int);
 }
 
 test "higher-order: reduce's initial value sees an outer binding of the accumulator name" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "let acc 10 (reduce acc :acc x [1 2] (+ :acc :x))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "let acc 10 (reduce acc :acc x [1 2] (+ :acc :x))");
     try std.testing.expectEqual(@as(i64, 13), result.?.int);
 }
 
 test "higher-order: fold's initial value sees an outer binding of the accumulator name" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "let acc 10 (fold acc :acc x 3 (+ :acc :x))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "let acc 10 (fold acc :acc x 3 (+ :acc :x))");
     try std.testing.expectEqual(@as(i64, 13), result.?.int);
 }
 
 test "higher-order: fold counts without a list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "fold acc 0 x 5 (+ :acc (* :x :x))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "fold acc 0 x 5 (+ :acc (* :x :x))");
     try std.testing.expectEqual(@as(i64, 30), result.?.int);
 }
 
 test "higher-order: fold with n<=0 returns init" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "fold acc 99 x 0 (+ :acc :x)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "fold acc 99 x 0 (+ :acc :x)");
     try std.testing.expectEqual(@as(i64, 99), result.?.int);
 }
 
 test "higher-order: any truthy" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "any x [1 3 4] (even :x)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "any x [1 3 4] (even :x)");
     try std.testing.expect(result != null);
 }
 
 test "higher-order: any falsy" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "any x [1 3 5] (even :x)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "any x [1 3 5] (even :x)");
     try std.testing.expect(result == null);
 }
 
 test "higher-order: all truthy" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "all x [2 4 6] (even :x)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "all x [2 4 6] (even :x)");
     try std.testing.expect(result != null);
 }
 
 test "higher-order: all falsy" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "all x [2 3 6] (even :x)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "all x [2 3 6] (even :x)");
     try std.testing.expect(result == null);
 }
 
 test "higher-order: count" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "count x [1 2 3 4 5 6] (even :x)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "count x [1 2 3 4 5 6] (even :x)");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "findby: first match" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "findby x [1 2 3 4 5] (> :x 2)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "findby x [1 2 3 4 5] (> :x 2)");
     try std.testing.expectEqual(@as(i64, 3), result.?.int);
 }
 
 test "findby: no match returns null" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "findby x [1 2 3] (> :x 100)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "findby x [1 2 3] (> :x 100)");
     try std.testing.expect(result == null);
 }
 
 test "findby: empty list returns null" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "findby x [] (> :x 0)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "findby x [] (> :x 0)");
     try std.testing.expect(result == null);
 }
 
 test "findby: predicate sees outer binding" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "let threshold 3 (findby x [1 2 3 4 5] (> :x :threshold))");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "let threshold 3 (findby x [1 2 3 4 5] (> :x :threshold))");
     try std.testing.expectEqual(@as(i64, 4), result.?.int);
 }
 
 test "findby: returns first non-zero in compare chain" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "findby x [0 0 -1 1 0] (isnt :x 0)");
+    const result = try testing.evaluateWithBuiltins(arena.allocator(), "findby x [0 0 -1 1 0] (isnt :x 0)");
     try std.testing.expectEqual(@as(i64, -1), result.?.int);
 }
 
 test "findby: wrong arg count fails" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = testing.evalWithBuiltins(arena.allocator(), "findby x [1 2 3]");
+    const result = testing.evaluateWithBuiltins(arena.allocator(), "findby x [1 2 3]");
     try std.testing.expectError(error.RuntimeError, result);
 }

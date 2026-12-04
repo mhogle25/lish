@@ -4,7 +4,7 @@ const val = @import("../value.zig");
 
 const Value = val.Value;
 const Args = exec.Args;
-const ExecError = exec.ExecError;
+const ExecutionError = exec.ExecutionError;
 const Registry = exec.Registry;
 const Operation = exec.Operation;
 const Param = exec.Param;
@@ -28,15 +28,15 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 }
 
-fn sayOp(args: Args) ExecError!?Value {
+fn sayOp(args: Args) ExecutionError!?Value {
     return writeLine(args, SAY_ID, args.env.stdout, "stdout");
 }
 
-fn errorOp(args: Args) ExecError!?Value {
+fn errorOp(args: Args) ExecutionError!?Value {
     return writeLine(args, ERROR_ID, args.env.stderr, "stderr");
 }
 
-fn writeLine(args: Args, comptime op: []const u8, stream: ?*std.Io.Writer, comptime stream_name: []const u8) ExecError!?Value {
+fn writeLine(args: Args, comptime op: []const u8, stream: ?*std.Io.Writer, comptime stream_name: []const u8) ExecutionError!?Value {
     try args.expectMinCount(op, 1);
     const writer = stream orelse return null;
     for (0..args.count()) |i| {

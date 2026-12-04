@@ -187,7 +187,7 @@ fn macroLessThan(_: void, left: MacroEntry, right: MacroEntry) bool {
 
 const process = @import("process.zig");
 
-fn noopOp(args: exec.Args) exec.ExecError!?val.Value {
+fn noopOp(args: exec.Args) exec.ExecutionError!?val.Value {
     _ = args;
     return null;
 }
