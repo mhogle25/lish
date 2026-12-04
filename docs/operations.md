@@ -16,7 +16,7 @@
 | Collection        | `length`, `first`, `last`, `rest`, `at`, `reverse`, `take`, `drop`, `slice`, `zip`                                               |
 | Higher-Order      | `map`, `for`, `filter`, `reduce`, `fold`, `any`, `all`, `count`, `findby`                                                        |
 | Meta              | `apply`, `known`, `ops`                                                                                                          |
-| Math              | `min`, `max`, `abs`, `floor`, `ceil`, `round`, `even`, `odd`, `sqrt`, `sin`, `cos`, `log`, `exp`                                 |
+| Math              | `min`, `max`, `abs`, `floor`, `ceil`, `round`, `even`, `odd`, `sqrt`, `sin`, `cos`, `log`, `e**`                                 |
 | Type              | `type`, `int`, `float`, `string`, `inspect`                                                                                      |
 | Sequencing        | `proc`, `loop`, `while`                                                                                                          |
 | Binding           | `let`, `unpack`, `pipe`, `given`                                                                                                 |

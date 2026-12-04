@@ -26,7 +26,7 @@ const SIN_ID = "sin";
 const COS_ID = "cos";
 const ATAN2_ID = "atan2";
 const LOG_ID = "log";
-const EXP_ID = "exp";
+const EXPONENTIAL_ID = "e**";
 
 const ab_variadic = [_]Param{ .{ .name = "a", .type = .number }, .{ .name = "b", .type = .number, .arity = .variadic } };
 const x_param = [_]Param{.{ .name = "x", .type = .number }};
@@ -99,7 +99,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
         .description = "Natural logarithm.",
     }));
 
-    try group.register(EXP_ID, Operation.fromFn(expOp, .{
+    try group.register(EXPONENTIAL_ID, Operation.fromFn(exponentialOp, .{
         .signature = .{ .params = &x_param, .returns = .float },
         .description = "e raised to the given power.",
     }));
@@ -216,9 +216,9 @@ fn logOp(args: Args) ExecError!?Value {
     return .{ .float = @log(x) };
 }
 
-fn expOp(args: Args) ExecError!?Value {
-    try args.expectCount(EXP_ID, 1);
-    const x = try args.at(0).resolveFloat(EXP_ID);
+fn exponentialOp(args: Args) ExecError!?Value {
+    try args.expectCount(EXPONENTIAL_ID, 1);
+    const x = try args.at(0).resolveFloat(EXPONENTIAL_ID);
     return .{ .float = @exp(x) };
 }
 
@@ -401,18 +401,27 @@ test "math: log natural" {
     try std.testing.expectApproxEqAbs(@as(f64, 0.0), result.?.float, 1e-12);
 }
 
-test "math: exp" {
+test "math: e** raises e to the given power" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "exp 0");
-    try std.testing.expectApproxEqAbs(@as(f64, 1.0), result.?.float, 1e-12);
+    const zero = try testing.evalWithBuiltins(arena.allocator(), "e** 0");
+    try std.testing.expectApproxEqAbs(@as(f64, 1.0), zero.?.float, 1e-12);
+
+    const one = try testing.evalWithBuiltins(arena.allocator(), "e** 1");
+    try std.testing.expectApproxEqAbs(std.math.e, one.?.float, 1e-12);
 }
 
-test "math: exp/log inverse" {
+test "math: e**/log inverse" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evalWithBuiltins(arena.allocator(), "log (exp 2.5)");
+    const result = try testing.evalWithBuiltins(arena.allocator(), "log (e** 2.5)");
     try std.testing.expectApproxEqAbs(@as(f64, 2.5), result.?.float, 1e-12);
+}
+
+test "math: exp is not an op" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    try std.testing.expectEqualStrings("Unknown operation or macro: 'exp'", try testing.runtimeErrorMessage(arena.allocator(), "exp 1"));
 }
 
 fn sameNumber(left: Value, right: Value) bool {
