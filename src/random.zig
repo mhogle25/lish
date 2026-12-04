@@ -48,13 +48,13 @@ fn randomF64(io: std.Io) f64 {
 
 fn randomIntRangeAtMost(io: std.Io, comptime T: type, at_least: T, at_most: T) T {
     const U = @Int(.unsigned, @bitSizeOf(T));
-    const lo: U = @bitCast(at_least);
-    const span: U = @as(U, @bitCast(at_most)) -% lo;
+    const low: U = @bitCast(at_least);
+    const span: U = @as(U, @bitCast(at_most)) -% low;
 
     const range = @as(u64, span) +| 1;
     const offset: U = @intCast(randomU64(io) % range);
 
-    return @bitCast(lo +% offset);
+    return @bitCast(low +% offset);
 }
 
 fn randomIntRangeLessThan(io: std.Io, comptime T: type, at_least: T, less_than: T) T {

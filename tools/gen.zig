@@ -45,7 +45,7 @@ const Constant = struct {
     value: i128,
 };
 
-fn collect(comptime lo: i128, comptime hi: i128) []const Constant {
+fn collect(comptime low: i128, comptime high: i128) []const Constant {
     comptime {
         var out: []const Constant = &.{};
         for (@typeInfo(token).@"struct".decl_names) |decl_name| {
@@ -53,7 +53,7 @@ fn collect(comptime lo: i128, comptime hi: i128) []const Constant {
             switch (@typeInfo(@TypeOf(value))) {
                 .int, .comptime_int => {
                     const wide: i128 = value;
-                    if (wide >= lo and wide <= hi) {
+                    if (wide >= low and wide <= high) {
                         out = out ++ &[_]Constant{.{ .name = decl_name, .value = wide }};
                     }
                 },

@@ -63,50 +63,50 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 }
 
 fn lessThanOp(args: Args) ExecError!?Value {
-    return helpers.numericComparison(args, LESS_ID, cmpLtInt, cmpLtFloat);
+    return helpers.numericComparison(args, LESS_ID, compareLessThanInt, compareLessThanFloat);
 }
 
-fn cmpLtInt(left: i64, right: i64) bool {
+fn compareLessThanInt(left: i64, right: i64) bool {
     return left < right;
 }
 
-fn cmpLtFloat(left: f64, right: f64) bool {
+fn compareLessThanFloat(left: f64, right: f64) bool {
     return left < right;
 }
 
 fn lessThanOrEqualOp(args: Args) ExecError!?Value {
-    return helpers.numericComparison(args, LESS_OR_EQUAL_ID, cmpLeInt, cmpLeFloat);
+    return helpers.numericComparison(args, LESS_OR_EQUAL_ID, compareLessThanOrEqualInt, compareLessThanOrEqualFloat);
 }
 
-fn cmpLeInt(left: i64, right: i64) bool {
+fn compareLessThanOrEqualInt(left: i64, right: i64) bool {
     return left <= right;
 }
 
-fn cmpLeFloat(left: f64, right: f64) bool {
+fn compareLessThanOrEqualFloat(left: f64, right: f64) bool {
     return left <= right;
 }
 
 fn greaterThanOp(args: Args) ExecError!?Value {
-    return helpers.numericComparison(args, GREATER_ID, cmpGtInt, cmpGtFloat);
+    return helpers.numericComparison(args, GREATER_ID, compareGreaterThanInt, compareGreaterThanFloat);
 }
 
-fn cmpGtInt(left: i64, right: i64) bool {
+fn compareGreaterThanInt(left: i64, right: i64) bool {
     return left > right;
 }
 
-fn cmpGtFloat(left: f64, right: f64) bool {
+fn compareGreaterThanFloat(left: f64, right: f64) bool {
     return left > right;
 }
 
 fn greaterThanOrEqualOp(args: Args) ExecError!?Value {
-    return helpers.numericComparison(args, GREATER_OR_EQUAL_ID, cmpGeInt, cmpGeFloat);
+    return helpers.numericComparison(args, GREATER_OR_EQUAL_ID, compareGreaterThanOrEqualInt, compareGreaterThanOrEqualFloat);
 }
 
-fn cmpGeInt(left: i64, right: i64) bool {
+fn compareGreaterThanOrEqualInt(left: i64, right: i64) bool {
     return left >= right;
 }
 
-fn cmpGeFloat(left: f64, right: f64) bool {
+fn compareGreaterThanOrEqualFloat(left: f64, right: f64) bool {
     return left >= right;
 }
 

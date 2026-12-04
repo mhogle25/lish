@@ -173,119 +173,119 @@ fn addCheckedInt(left: i64, right: i64) ?i64 {
 }
 
 fn subtractOp(args: Args) ExecError!?Value {
-    return helpers.numericFold(args, SUBTRACT_ID, subInt, subFloat);
+    return helpers.numericFold(args, SUBTRACT_ID, subtractInt, subtractFloat);
 }
 
-fn subInt(left: i64, right: i64) i64 {
+fn subtractInt(left: i64, right: i64) i64 {
     return left -| right;
 }
 
-fn subFloat(left: f64, right: f64) f64 {
+fn subtractFloat(left: f64, right: f64) f64 {
     return left - right;
 }
 
 fn subtractWrapOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, SUBTRACT_WRAP_ID, subWrapInt);
+    return helpers.intFold(args, SUBTRACT_WRAP_ID, subtractWrapInt);
 }
 
-fn subWrapInt(left: i64, right: i64) i64 {
+fn subtractWrapInt(left: i64, right: i64) i64 {
     return left -% right;
 }
 
 fn subtractCheckedOp(args: Args) ExecError!?Value {
-    return helpers.checkedIntFold(args, SUBTRACT_CHECKED_ID, subCheckedInt);
+    return helpers.checkedIntFold(args, SUBTRACT_CHECKED_ID, subtractCheckedInt);
 }
 
-fn subCheckedInt(left: i64, right: i64) ?i64 {
+fn subtractCheckedInt(left: i64, right: i64) ?i64 {
     return std.math.sub(i64, left, right) catch null;
 }
 
 fn multiplyOp(args: Args) ExecError!?Value {
-    return helpers.numericFold(args, MULTIPLY_ID, mulInt, mulFloat);
+    return helpers.numericFold(args, MULTIPLY_ID, multiplyInt, multiplyFloat);
 }
 
-fn mulInt(left: i64, right: i64) i64 {
+fn multiplyInt(left: i64, right: i64) i64 {
     return left *| right;
 }
 
-fn mulFloat(left: f64, right: f64) f64 {
+fn multiplyFloat(left: f64, right: f64) f64 {
     return left * right;
 }
 
 fn multiplyWrapOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, MULTIPLY_WRAP_ID, mulWrapInt);
+    return helpers.intFold(args, MULTIPLY_WRAP_ID, multiplyWrapInt);
 }
 
-fn mulWrapInt(left: i64, right: i64) i64 {
+fn multiplyWrapInt(left: i64, right: i64) i64 {
     return left *% right;
 }
 
 fn multiplyCheckedOp(args: Args) ExecError!?Value {
-    return helpers.checkedIntFold(args, MULTIPLY_CHECKED_ID, mulCheckedInt);
+    return helpers.checkedIntFold(args, MULTIPLY_CHECKED_ID, multiplyCheckedInt);
 }
 
-fn mulCheckedInt(left: i64, right: i64) ?i64 {
+fn multiplyCheckedInt(left: i64, right: i64) ?i64 {
     return std.math.mul(i64, left, right) catch null;
 }
 
 fn divideOp(args: Args) ExecError!?Value {
-    return helpers.numericFold(args, DIVIDE_ID, divInt, divFloat);
+    return helpers.numericFold(args, DIVIDE_ID, divideInt, divideFloat);
 }
 
-fn divInt(left: i64, right: i64) i64 {
+fn divideInt(left: i64, right: i64) i64 {
     if (right == 0) return 0;
     if (left == std.math.minInt(i64) and right == -1) return std.math.maxInt(i64);
     return @divTrunc(left, right);
 }
 
-fn divFloat(left: f64, right: f64) f64 {
+fn divideFloat(left: f64, right: f64) f64 {
     return left / right;
 }
 
 fn moduloOp(args: Args) ExecError!?Value {
-    return helpers.numericFold(args, MODULO_ID, modInt, modFloat);
+    return helpers.numericFold(args, MODULO_ID, moduloInt, moduloFloat);
 }
 
-fn modInt(left: i64, right: i64) i64 {
+fn moduloInt(left: i64, right: i64) i64 {
     if (right == 0) return 0;
     if (right == -1) return 0;
     return @mod(left, right);
 }
 
-fn modFloat(left: f64, right: f64) f64 {
+fn moduloFloat(left: f64, right: f64) f64 {
     return @mod(left, right);
 }
 
 fn powerOp(args: Args) ExecError!?Value {
-    return helpers.numericFold(args, POWER_ID, intPowSat, powFloat);
+    return helpers.numericFold(args, POWER_ID, powerSaturatingInt, powerFloat);
 }
 
-fn powFloat(base: f64, exponent: f64) f64 {
+fn powerFloat(base: f64, exponent: f64) f64 {
     return std.math.pow(f64, base, exponent);
 }
 
 fn powerWrapOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, POWER_WRAP_ID, intPowWrap);
+    return helpers.intFold(args, POWER_WRAP_ID, powerWrapInt);
 }
 
 fn powerCheckedOp(args: Args) ExecError!?Value {
-    return helpers.checkedIntFold(args, POWER_CHECKED_ID, intPowChecked);
+    return helpers.checkedIntFold(args, POWER_CHECKED_ID, powerCheckedInt);
 }
 
-fn intPowNegExp(base: i64, exp: i64) i64 {
+fn powerNegativeExponentInt(base: i64, exponent: i64) i64 {
     return switch (base) {
         1 => 1,
-        -1 => if (@mod(exp, 2) == 0) 1 else -1,
+        -1 => if (@mod(exponent, 2) == 0) 1 else -1,
         else => 0,
     };
 }
 
-fn intPowChecked(base: i64, exp: i64) ?i64 {
-    if (exp < 0) return intPowNegExp(base, exp);
+fn powerCheckedInt(base: i64, exponent: i64) ?i64 {
+    if (exponent < 0) return powerNegativeExponentInt(base, exponent);
 
     var result: i64 = 1;
     var b = base;
-    var e = exp;
+    var e = exponent;
 
     while (e > 0) : (e >>= 1) {
         if (e & 1 == 1) result = std.math.mul(i64, result, b) catch return null;
@@ -295,17 +295,17 @@ fn intPowChecked(base: i64, exp: i64) ?i64 {
     return result;
 }
 
-fn intPowSat(base: i64, exp: i64) i64 {
-    return intPowChecked(base, exp) orelse
-        if (base < 0 and @mod(exp, 2) != 0) std.math.minInt(i64) else std.math.maxInt(i64);
+fn powerSaturatingInt(base: i64, exponent: i64) i64 {
+    return powerCheckedInt(base, exponent) orelse
+        if (base < 0 and @mod(exponent, 2) != 0) std.math.minInt(i64) else std.math.maxInt(i64);
 }
 
-fn intPowWrap(base: i64, exp: i64) i64 {
-    if (exp < 0) return intPowNegExp(base, exp);
+fn powerWrapInt(base: i64, exponent: i64) i64 {
+    if (exponent < 0) return powerNegativeExponentInt(base, exponent);
 
     var result: i64 = 1;
     var b = base;
-    var e = exp;
+    var e = exponent;
 
     while (e > 0) : (e >>= 1) {
         if (e & 1 == 1) result *%= b;
@@ -347,26 +347,26 @@ fn bitwiseNotOp(args: Args) ExecError!?Value {
 }
 
 fn shiftLeftOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, SHIFT_LEFT_ID, shlInt);
+    return helpers.intFold(args, SHIFT_LEFT_ID, shiftLeftInt);
 }
 
 fn shiftRightOp(args: Args) ExecError!?Value {
-    return helpers.intFold(args, SHIFT_RIGHT_ID, shrInt);
+    return helpers.intFold(args, SHIFT_RIGHT_ID, shiftRightInt);
 }
 
-fn shlInt(base: i64, dist: i64) i64 {
-    if (dist < 0) return std.math.shr(i64, base, shiftAmount(dist));
-    return std.math.shl(i64, base, shiftAmount(dist));
+fn shiftLeftInt(base: i64, distance: i64) i64 {
+    if (distance < 0) return std.math.shr(i64, base, shiftAmount(distance));
+    return std.math.shl(i64, base, shiftAmount(distance));
 }
 
-fn shrInt(base: i64, dist: i64) i64 {
-    if (dist < 0) return std.math.shl(i64, base, shiftAmount(dist));
-    return std.math.shr(i64, base, shiftAmount(dist));
+fn shiftRightInt(base: i64, distance: i64) i64 {
+    if (distance < 0) return std.math.shl(i64, base, shiftAmount(distance));
+    return std.math.shr(i64, base, shiftAmount(distance));
 }
 
-fn shiftAmount(dist: i64) u64 {
-    const bits: u64 = @bitCast(dist);
-    return if (dist < 0) ~bits +% 1 else bits;
+fn shiftAmount(distance: i64) u64 {
+    const bits: u64 = @bitCast(distance);
+    return if (distance < 0) ~bits +% 1 else bits;
 }
 
 const testing = @import("testing.zig");
@@ -441,8 +441,8 @@ test "arithmetic: power negative exponent truncates toward zero (integer path)" 
     try std.testing.expectEqual(@as(i64, 0), zero.?.int);
     const one = try testing.evalWithBuiltins(arena.allocator(), "** 1 -5");
     try std.testing.expectEqual(@as(i64, 1), one.?.int);
-    const neg = try testing.evalWithBuiltins(arena.allocator(), "** -1 -3");
-    try std.testing.expectEqual(@as(i64, -1), neg.?.int);
+    const negate = try testing.evalWithBuiltins(arena.allocator(), "** -1 -3");
+    try std.testing.expectEqual(@as(i64, -1), negate.?.int);
 }
 
 test "arithmetic: power of zero to a negative exponent is lenient zero, not a crash" {
@@ -469,10 +469,10 @@ test "arithmetic: an int raised to a float exponent uses floating point" {
 test "arithmetic: default add/subtract saturate at the i64 bounds" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const hi = try testing.evalWithBuiltins(arena.allocator(), "+ 9223372036854775807 1");
-    try std.testing.expectEqual(std.math.maxInt(i64), hi.?.int);
-    const lo = try testing.evalWithBuiltins(arena.allocator(), "- -9223372036854775808 1");
-    try std.testing.expectEqual(std.math.minInt(i64), lo.?.int);
+    const high = try testing.evalWithBuiltins(arena.allocator(), "+ 9223372036854775807 1");
+    try std.testing.expectEqual(std.math.maxInt(i64), high.?.int);
+    const low = try testing.evalWithBuiltins(arena.allocator(), "- -9223372036854775808 1");
+    try std.testing.expectEqual(std.math.minInt(i64), low.?.int);
 }
 
 test "arithmetic: default multiply saturates toward the true result's sign" {

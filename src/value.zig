@@ -108,8 +108,8 @@ pub const Value = union(enum) {
         return out.toOwnedSlice();
     }
 
-    pub fn eql(lhs: Value, rhs: Value, allocator: std.mem.Allocator) std.mem.Allocator.Error!bool {
-        var current: ListPair = switch (shallowEql(lhs, rhs)) {
+    pub fn eql(left: Value, right: Value, allocator: std.mem.Allocator) std.mem.Allocator.Error!bool {
+        var current: ListPair = switch (shallowEql(left, right)) {
             .equal => return true,
             .not_equal => return false,
             .descend => |pair| pair,
@@ -119,14 +119,14 @@ pub const Value = union(enum) {
         defer pending.deinit(allocator);
 
         while (true) {
-            for (current.lhs, current.rhs) |lhs_item, rhs_item| {
-                const lhs_inner = lhs_item orelse {
-                    if (rhs_item != null) return false;
+            for (current.left, current.right) |left_item, right_item| {
+                const left_inner = left_item orelse {
+                    if (right_item != null) return false;
                     continue;
                 };
-                const rhs_inner = rhs_item orelse return false;
+                const right_inner = right_item orelse return false;
 
-                switch (shallowEql(lhs_inner, rhs_inner)) {
+                switch (shallowEql(left_inner, right_inner)) {
                     .equal => {},
                     .not_equal => return false,
                     .descend => |pair| try pending.append(allocator, pair),
@@ -179,9 +179,9 @@ pub const Value = union(enum) {
     }
 };
 
-pub fn optionalEql(lhs: ?Value, rhs: ?Value, allocator: std.mem.Allocator) std.mem.Allocator.Error!bool {
-    const left = lhs orelse return rhs == null;
-    const right = rhs orelse return false;
+pub fn optionalEql(maybe_left: ?Value, maybe_right: ?Value, allocator: std.mem.Allocator) std.mem.Allocator.Error!bool {
+    const left = maybe_left orelse return maybe_right == null;
+    const right = maybe_right orelse return false;
     return left.eql(right, allocator);
 }
 
@@ -377,30 +377,30 @@ const ShallowEql = union(enum) {
     descend: ListPair,
 };
 
-fn shallowEql(lhs: Value, rhs: Value) ShallowEql {
-    switch (lhs) {
-        .string => |left| {
-            const right = rhs.asString() orelse return .not_equal;
-            return if (std.mem.eql(u8, left, right)) .equal else .not_equal;
+fn shallowEql(left: Value, right: Value) ShallowEql {
+    switch (left) {
+        .string => |left_string| {
+            const right_string = right.asString() orelse return .not_equal;
+            return if (std.mem.eql(u8, left_string, right_string)) .equal else .not_equal;
         },
-        .int => |left| {
-            const right = rhs.asInt() orelse return .not_equal;
-            return if (left == right) .equal else .not_equal;
+        .int => |left_int| {
+            const right_int = right.asInt() orelse return .not_equal;
+            return if (left_int == right_int) .equal else .not_equal;
         },
-        .float => |left| {
-            const right = rhs.asFloat() orelse return .not_equal;
-            return if (left == right) .equal else .not_equal;
+        .float => |left_float| {
+            const right_float = right.asFloat() orelse return .not_equal;
+            return if (left_float == right_float) .equal else .not_equal;
         },
-        .list => |left| {
-            const right = rhs.asList() orelse return .not_equal;
-            return if (left.len == right.len) .{ .descend = .{ .lhs = left, .rhs = right } } else .not_equal;
+        .list => |left_list| {
+            const right_list = right.asList() orelse return .not_equal;
+            return if (left_list.len == right_list.len) .{ .descend = .{ .left = left_list, .right = right_list } } else .not_equal;
         },
     }
 }
 
 const ListPair = struct {
-    lhs: []const ?Value,
-    rhs: []const ?Value,
+    left: []const ?Value,
+    right: []const ?Value,
 };
 
 const CopyTask = struct {
