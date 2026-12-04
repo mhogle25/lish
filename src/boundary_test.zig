@@ -23,12 +23,19 @@ const Options = struct {
 };
 
 fn eval(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, source: []const u8) exec.ExecError!?Value {
+    var failure: ?exec.ErrorCategory = null;
+    return evalNoting(alloc, io, opts, source, &failure);
+}
+
+/// Runs `source`, leaving a runtime error's category in `failure`.
+fn evalNoting(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, source: []const u8, failure: *?exec.ErrorCategory) exec.ExecError!?Value {
     var registry = exec.Registry.init(alloc);
     builtins.registerAll(&registry, alloc) catch return error.OutOfMemory;
     if (opts.with_random) random.registerAll(&registry, alloc) catch return error.OutOfMemory;
 
     var env = exec.Env{ .registry = &registry, .allocator = alloc, .io = io };
     env.bounds.max_list_length = opts.max_list_length;
+    defer failure.* = if (env.runtime_error) |problem| problem.category else null;
 
     const ast_root = try parser.parse(alloc, source);
     const result = try validation.validate(alloc, ast_root);
@@ -46,10 +53,16 @@ fn runUnit(env: *exec.Env, unit: exec.Unit) !?Value {
 
 fn sweepNoTrap(alloc: std.mem.Allocator, io: ?std.Io, opts: Options, cases: []const []const u8) !void {
     for (cases) |source| {
-        _ = eval(alloc, io, opts, source) catch |err| switch (err) {
+        var failure: ?exec.ErrorCategory = null;
+        _ = evalNoting(alloc, io, opts, source, &failure) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => {},
         };
+
+        if (failure == .unknown_op) {
+            std.debug.print("this sweep line runs no op, so it tests nothing: {s}\n", .{source});
+            return error.TestUnexpectedResult;
+        }
     }
 }
 
@@ -92,7 +105,7 @@ test "boundary sweep: math and comparison ops never trap at the extremes" {
         "compare " ++ MIN ++ " " ++ MAX,
         "sqrt -1",
         "log 0",
-        "exp 1e300",
+        "e** 1e300",
         "int " ++ MAX,
         "float " ++ MIN,
     });
