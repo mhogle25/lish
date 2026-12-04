@@ -327,6 +327,7 @@ fn addDocumentationExamples(b: *std.Build, test_step: *std.Build.Step, lish: *st
             .optimize = .debug,
         }),
     });
+    extractor.root_module.addImport("lish", lish);
 
     const extract = b.addRunArtifact(extractor);
     const examples_folder = extract.addOutputDirectoryArg2("doc_examples", .{});

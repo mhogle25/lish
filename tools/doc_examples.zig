@@ -3,6 +3,7 @@
 //! Usage: doc_examples <output-dir> <file.md>...
 
 const std = @import("std");
+const lish = @import("lish");
 
 const MARKDOWN_FILE_MAX_SIZE = 1024 * 1024;
 const BLOCK_OPEN = "```zig";
@@ -21,7 +22,10 @@ pub fn main(init: std.process.Init) !void {
 
     var documents_with_blocks: std.ArrayList([]const u8) = .empty;
     while (arguments.next()) |markdown_path| {
-        const markdown = try std.Io.Dir.cwd().readFileAlloc(io, markdown_path, allocator, .limited(MARKDOWN_FILE_MAX_SIZE));
+        const markdown = std.Io.Dir.cwd().readFileAlloc(io, markdown_path, allocator, lish.readLimit(MARKDOWN_FILE_MAX_SIZE)) catch |err| {
+            std.debug.print("cannot read '{s}': {s}\n", .{ markdown_path, lish.diagnostics.readProblem(err, MARKDOWN_FILE_MAX_SIZE) });
+            return error.UnreadableDocument;
+        };
         var zig_source: std.Io.Writer.Allocating = .init(allocator);
         if (!try writeDocumentAsZig(&zig_source.writer, markdown_path, markdown)) continue;
 
