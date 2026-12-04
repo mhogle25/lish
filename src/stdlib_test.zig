@@ -1,6 +1,9 @@
 //! Tests for stdlib macros bundled via `process.loadStdlib`.
 
 const std = @import("std");
+const exec = @import("exec.zig");
+const builtins = @import("builtins.zig");
+const stdlib = @import("stdlib.zig");
 const testing = @import("builtins/testing.zig");
 
 test "stdlib: kvget returns value for present key" {
@@ -252,10 +255,10 @@ test "stdlib: pop drops last element" {
     try std.testing.expectEqual(@as(i64, 20), items[1].?.int);
 }
 
-test "stdlib: repeatstr concatenates n copies" {
+test "stdlib: repeatstring concatenates n copies" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
-    const result = try testing.evaluateWithStdlib(arena.allocator(), "repeatstr \"ab\" 3");
+    const result = try testing.evaluateWithStdlib(arena.allocator(), "repeatstring \"ab\" 3");
     try std.testing.expectEqualStrings("ababab", result.?.string);
 }
 
@@ -450,4 +453,47 @@ test "stdlib: given over a pass-projected err Result runs the else" {
     defer arena.deinit();
     const result = try testing.evaluateWithStdlib(arena.allocator(), "given v (pass (err \"x\")) (* :v 2) 0");
     try std.testing.expectEqual(@as(i64, 0), result.?.int);
+}
+
+test "stdlib: every macro names its parameters in words, or x for a number" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const registry = try stdlibRegistry(arena.allocator());
+
+    const signatures = [_][]const u8{
+        "kvget pairs key",       "kvhas pairs key",        "kvkeys pairs",              "kvvalues pairs",
+        "kvset pairs key value", "kvmerge base overrides", "square x",                  "cube x",
+        "pi",                    "clamp x low high",       "sign x",                    "fill n value",
+        "negate x",              "lerp a b t",             "clamp01 x",                 "smoothstep edge0 edge1 x",
+        "pop list",              "repeatstring text n",    "padleft text width filler", "padright text width filler",
+        "positive x",            "negative x",             "zero x",                    "between low high x",
+        "numeric value",         "blank text",             "assert cond message",       "ok value",
+        "err message",           "pass result",            "fail result",               "unwrap result",
+    };
+    try std.testing.expectEqual(signatures.len, registry.macros.count());
+    for (signatures) |signature| {
+        const name = signature[0 .. std.mem.findScalar(u8, signature, ' ') orelse signature.len];
+        const macro = registry.getMacro(name) orelse return error.TestUnexpectedResult;
+        var buffer: [64]u8 = undefined;
+        var writer: std.Io.Writer = .fixed(&buffer);
+        try macro.writeSignature(&writer);
+        try std.testing.expectEqualStrings(signature, writer.buffered());
+    }
+}
+
+test "stdlib: square and cube describe themselves by their own names" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const registry = try stdlibRegistry(arena.allocator());
+
+    try std.testing.expectEqualStrings("square: square a number", (registry.getMacro("square") orelse return error.TestUnexpectedResult).description);
+    try std.testing.expectEqualStrings("cube: cube a number", (registry.getMacro("cube") orelse return error.TestUnexpectedResult).description);
+}
+
+fn stdlibRegistry(allocator: std.mem.Allocator) !*exec.Registry {
+    const registry = try allocator.create(exec.Registry);
+    registry.* = exec.Registry.init(allocator);
+    try builtins.registerAll(registry, allocator);
+    try stdlib.register(registry, allocator);
+    return registry;
 }

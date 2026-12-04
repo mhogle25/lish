@@ -15,71 +15,71 @@
 ## Note: searches the flat list directly via `find`. If a value happens to
 ## equal a key elsewhere in the list, the result is the value following that
 ## position. Use unique keys to avoid this.
-kvget xs key |
-   let idx (find :key :xs)
-        (if (isnt :idx $none) (at (+ :idx 1) :xs) $none) ;
+kvget pairs key |
+   let index (find :key :pairs)
+        (if (isnt :index $none) (at (+ :index 1) :pairs) $none) ;
 
 ## kvhas: $some if key is present, $none otherwise.
-kvhas xs key |
-   isnt $none (find :key :xs) ;
+kvhas pairs key |
+   isnt $none (find :key :pairs) ;
 
 ## kvkeys: list of all keys (elements at even indices).
-kvkeys xs |
-   map idx (until 0 (length :xs) 2) (at :idx :xs) ;
+kvkeys pairs |
+   map index (until 0 (length :pairs) 2) (at :index :pairs) ;
 
 ## kvvalues: list of all values (elements at odd indices).
-kvvalues xs |
-   map idx (until 1 (length :xs) 2) (at :idx :xs) ;
+kvvalues pairs |
+   map index (until 1 (length :pairs) 2) (at :index :pairs) ;
 
 ## kvset: return a new kv-list with key bound to value.
 ## If key already exists, replaces the existing value; otherwise appends
 ## [key value] to the end. Original list is not modified.
-kvset xs key value |
-   let idx (find :key (kvkeys :xs))
-        (if (isnt :idx $none)
-           (flat (take (+ (* :idx 2) 1) :xs) :value (drop (+ (* :idx 2) 2) :xs))
-           (flat :xs [:key :value])) ;
+kvset pairs key value |
+   let index (find :key (kvkeys :pairs))
+        (if (isnt :index $none)
+           (flat (take (+ (* :index 2) 1) :pairs) :value (drop (+ (* :index 2) 2) :pairs))
+           (flat :pairs [:key :value])) ;
 
-## kvmerge: merge b's bindings into a; b wins on key conflict.
-kvmerge a b |
-   reduce result :a i (until 0 (length :b) 2)
-      (kvset :result (at :i :b) (at (+ :i 1) :b)) ;
+## kvmerge: merge the bindings of overrides into base; overrides win on key conflict.
+kvmerge base overrides |
+   reduce result :base index (until 0 (length :overrides) 2)
+      (kvset :result (at :index :overrides) (at (+ :index 1) :overrides)) ;
 
 ## Math helpers
 
-## squared: square a number
-square v | ** :v 2 ;
+## square: square a number
+square x | ** :x 2 ;
 
-## cubed: cube a number
-cube v | ** :v 3 ;
+## cube: cube a number
+cube x | ** :x 3 ;
 
 ## pi: floating-point pi.
 pi | proc 3.141592653589793 ;
 
-## clamp: bound v to the range [lo, hi].
-clamp v lo hi |
-   min :hi (max :lo :v) ;
+## clamp: bound x to the range [low, high].
+clamp x low high |
+   min :high (max :low :x) ;
 
-## sign: -1, 0, or 1 based on the sign of v.
-sign v |
-   if (< :v 0) -1
-      (if (> :v 0) 1 0) ;
+## sign: -1, 0, or 1 based on the sign of x.
+sign x |
+   if (< :x 0) -1
+      (if (> :x 0) 1 0) ;
 
 ## List helpers
 
-## fill: list of n copies of v. For null-filled lists use $none as the value.
-fill n v |
-   fillby :n :v ;
+## fill: list of n copies of value. For null-filled lists use $none as the value.
+fill n value |
+   fillby :n :value ;
 
-## negate: -v.
-negate v | - 0 :v ;
+## negate: -x.
+negate x | - 0 :x ;
 
 ## lerp: linear interpolation from a to b by t (0..1).
 lerp a b t |
    + :a (* :t (- :b :a)) ;
 
 ## clamp01: clamp to [0, 1].
-clamp01 v | clamp :v 0 1 ;
+clamp01 x | clamp :x 0 1 ;
 
 ## smoothstep: classic Hermite-smoothed step from edge0 to edge1 at x.
 smoothstep edge0 edge1 x |
@@ -87,55 +87,55 @@ smoothstep edge0 edge1 x |
         (* :t :t (- 3 (* 2 :t))) ;
 
 ## pop: list minus its last element.
-pop xs | take (- (length :xs) 1) :xs ;
+pop list | take (- (length :list) 1) :list ;
 
 ## String helpers
 
-## repeatstr: string concatenated with itself n times.
-repeatstr s n |
-   reduce result "" x (fill :n :s)
-      (concat :result :x) ;
+## repeatstring: text concatenated with itself n times.
+repeatstring text n |
+   reduce result "" copy (fill :n :text)
+      (concat :result :copy) ;
 
-## padleft: pad s on the left with `filler` until it reaches `width`.
-## If s is already wider, returns s unchanged.
-padleft s width filler |
-   if (>= (length :s) :width) :s
-      (concat (repeatstr :filler (- :width (length :s))) :s) ;
+## padleft: pad text on the left with `filler` until it reaches `width`.
+## If text is already wider, returns text unchanged.
+padleft text width filler |
+   if (>= (length :text) :width) :text
+      (concat (repeatstring :filler (- :width (length :text))) :text) ;
 
-## padright: pad s on the right with `filler` until it reaches `width`.
-padright s width filler |
-   if (>= (length :s) :width) :s
-      (concat :s (repeatstr :filler (- :width (length :s)))) ;
+## padright: pad text on the right with `filler` until it reaches `width`.
+padright text width filler |
+   if (>= (length :text) :width) :text
+      (concat :text (repeatstring :filler (- :width (length :text)))) ;
 
 ## Predicates (value-preserving: return the value when true, $none otherwise)
 
-## positive: $some when v > 0.
-positive v | > :v 0 ;
+## positive: $some when x > 0.
+positive x | > :x 0 ;
 
-## negative: $some when v < 0.
-negative v | < :v 0 ;
+## negative: $some when x < 0.
+negative x | < :x 0 ;
 
-## zero: $some when v == 0.
-zero v | is :v 0 ;
+## zero: $some when x == 0.
+zero x | is :x 0 ;
 
-## between: $some when lo <= v <= hi.
-between lo hi v |
-   and (>= :v :lo) (<= :v :hi) ;
+## between: $some when low <= x <= high.
+between low high x |
+   and (>= :x :low) (<= :x :high) ;
 
-## numeric: $some when v is an int or float.
-numeric v |
-   or (is (type :v) int) (is (type :v) float) ;
+## numeric: $some when value is an int or float.
+numeric value |
+   or (is (type :value) int) (is (type :value) float) ;
 
-## blank: $some when s is empty or whitespace-only.
-blank s |
-   is (length (trim :s)) 0 ;
+## blank: $some when text is empty or whitespace-only.
+blank text |
+   is (length (trim :text)) 0 ;
 
 ## Control-flow helpers
 
 ## assert: the condition when truthy, else panic with the framed message.
 ## (panic is the builtin primitive; assert is the conditional wrapper over it.)
-assert cond msg |
-   if :cond :cond (panic (concat "Assertion failed: " :msg)) ;
+assert cond message |
+   if :cond :cond (panic (concat "Assertion failed: " :message)) ;
 
 ## Result type
 ##
@@ -143,37 +143,37 @@ assert cond msg |
 ## failure that carries a reason. (Mere absence uses Optional instead: $none vs
 ## a value, which composes with or/and/if/assert/given directly.) The tag lives
 ## at slot 0 (`first`) and the payload at slot 1 (`last`); no special accessors.
-## Tags are bare-term strings, so `match (first :r) ok ...` dispatches on the
+## Tags are bare-term strings, so `match (first :result) ok ...` dispatches on the
 ## unquoted tag. The accessors reserve $none for the type's legitimate empty
 ## (err for pass, ok for fail) and panic when the tag is neither ok nor err, so
 ## a non-Result fails loudly instead of masquerading as an empty $none.
 
-## ok: construct a success Result wrapping v.
-ok v |
-   list ok :v ;
+## ok: construct a success Result wrapping value.
+ok value |
+   list ok :value ;
 
-## err: construct a failure Result wrapping message m.
-err m |
-   list err :m ;
+## err: construct a failure Result wrapping message.
+err message |
+   list err :message ;
 
 ## pass: the payload if this Result is ok, else $none (Result -> Optional).
-pass r |
-    match (first :r)
-        ok  (last :r)
+pass result |
+    match (first :result)
+        ok  (last :result)
         err $none
-        (panic (concat "pass: Not a Result -> " :r)) ;
+        (panic (concat "pass: Not a Result -> " :result)) ;
 
 ## fail: the payload if this Result is err, else $none (Result -> Optional).
-fail r |
-    match (first :r)
+fail result |
+    match (first :result)
         ok  $none
-        err (last :r)
-        (panic (concat "fail: Not a Result -> " :r)) ;
+        err (last :result)
+        (panic (concat "fail: Not a Result -> " :result)) ;
 
 ## unwrap: the payload if this Result is ok, else panic with the err payload.
-unwrap r |
-    unpack t v :r
-        (match :t
-            ok :v
-            err (panic :v)
-            (panic (concat "unwrap: Not a Result -> " :r))) ;
+unwrap result |
+    unpack tag payload :result
+        (match :tag
+            ok :payload
+            err (panic :payload)
+            (panic (concat "unwrap: Not a Result -> " :result))) ;

@@ -217,7 +217,7 @@ const DumpRun = struct {
 
 const DUMP_RUNS = [_]DumpRun{
     .{ .argument = "--dump-ops", .stdout_contains = "\"name\": \"+\",\n    \"category\": \"arithmetic\"," },
-    .{ .argument = "--dump-macros", .stdout_contains = "\"name\": \"clamp\",\n    \"signature\": \"clamp v lo hi\"," },
+    .{ .argument = "--dump-macros", .stdout_contains = "\"name\": \"clamp\",\n    \"signature\": \"clamp x low high\"," },
 };
 
 const CommandLineRun = struct {
