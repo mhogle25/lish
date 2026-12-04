@@ -98,7 +98,7 @@ const MacroParser = struct {
     parameters: std.ArrayList(AstMacroParam) = .empty,
     macros: std.ArrayList(AstMacroNode) = .empty,
     id_set: std.StringHashMapUnmanaged(void) = .empty,
-    string_buf: std.ArrayList(u8) = .empty,
+    string_buffer: std.ArrayList(u8) = .empty,
 
     /// Shared with the lexer; when set, each macro's leading comment run becomes its `description`.
     comment_sink: ?*CommentSink = null,
@@ -148,12 +148,12 @@ const MacroParser = struct {
             const id_position: Position = .{ .start = self.token.start, .end = self.token.end };
             const identifier = try self.processIdentifier();
 
-            if (identifier) |id_str| {
-                if (self.id_set.contains(id_str)) {
+            if (identifier) |id_string| {
+                if (self.id_set.contains(id_string)) {
                     self.current_id = .{ .err = self.errorAtToken("Duplicate macro identifier") };
                 } else {
-                    try self.id_set.put(self.allocator, id_str, {});
-                    self.current_id = .{ .valid = .{ .name = id_str, .position = id_position } };
+                    try self.id_set.put(self.allocator, id_string, {});
+                    self.current_id = .{ .valid = .{ .name = id_string, .position = id_position } };
                 }
             } else {
                 self.current_id = .{ .err = self.errorAtToken("Invalid escape sequences in macro identifier") };
@@ -304,24 +304,24 @@ const MacroParser = struct {
     fn processIdentifier(self: *MacroParser) Allocator.Error!?[]const u8 {
         if (self.token.hasInvalidEscapes()) return null;
 
-        self.string_buf.clearRetainingCapacity();
+        self.string_buffer.clearRetainingCapacity();
         const lexeme = self.token.lexeme;
 
         var i: usize = 0;
         while (i < lexeme.len) {
-            var current_char = lexeme[i];
-            if (current_char == tok.BACKSLASH and i + 1 < lexeme.len) {
-                if (tok.idenEscSymToChar(lexeme[i + 1])) |escaped| {
-                    current_char = escaped;
+            var current_character = lexeme[i];
+            if (current_character == tok.BACKSLASH and i + 1 < lexeme.len) {
+                if (tok.identifierEscapeSymbolToCharacter(lexeme[i + 1])) |escaped| {
+                    current_character = escaped;
                     i += 1;
                 }
             }
 
-            try self.string_buf.append(self.allocator, current_char);
+            try self.string_buffer.append(self.allocator, current_character);
             i += 1;
         }
 
-        return try self.allocator.dupe(u8, self.string_buf.items);
+        return try self.allocator.dupe(u8, self.string_buffer.items);
     }
 
     fn errorAtToken(self: *const MacroParser, message: []const u8) MacroError {
@@ -667,8 +667,8 @@ test "validate and execute macro" {
     }
 
     const ast_root = try expr_parser.parse(allocator, "double 21");
-    const expr_result = try validation_mod.validate(allocator, ast_root);
-    const root = switch (expr_result) {
+    const expression_result = try validation_mod.validate(allocator, ast_root);
+    const root = switch (expression_result) {
         .ok => |unit| unit.root,
         .err => return error.TestUnexpectedResult,
     };
@@ -701,8 +701,8 @@ test "end-to-end: macro with deferred parameter" {
     }
 
     const ast_root = try expr_parser.parse(allocator, "do-twice 42");
-    const expr_result = try validation_mod.validate(allocator, ast_root);
-    const root = switch (expr_result) {
+    const expression_result = try validation_mod.validate(allocator, ast_root);
+    const root = switch (expression_result) {
         .ok => |unit| unit.root,
         .err => return error.TestUnexpectedResult,
     };
@@ -734,8 +734,8 @@ test "end-to-end: multiple macros in module" {
     }
 
     const ast_root = try expr_parser.parse(allocator, "quadruple 3");
-    const expr_result = try validation_mod.validate(allocator, ast_root);
-    const root = switch (expr_result) {
+    const expression_result = try validation_mod.validate(allocator, ast_root);
+    const root = switch (expression_result) {
         .ok => |unit| unit.root,
         .err => return error.TestUnexpectedResult,
     };

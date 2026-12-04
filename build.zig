@@ -2,7 +2,7 @@ const std = @import("std");
 
 const NO_CONFIG_HOME = "/nonexistent-lish-test-home";
 
-const DOCS = [_][]const u8{
+const DOCUMENTS = [_][]const u8{
     "README.md",
     "docs/README.md",
     "docs/architecture.md",
@@ -249,7 +249,7 @@ pub fn build(b: *std.Build) void {
     });
 
     // Cross-language artifact generator
-    const gen_exe = b.addExecutable(.{
+    const generator_exe = b.addExecutable(.{
         .name = "gen",
         .root_module = b.createModule(.{
             .root_source_file = b.path("tools/gen.zig"),
@@ -257,12 +257,12 @@ pub fn build(b: *std.Build) void {
             .optimize = .debug,
         }),
     });
-    gen_exe.root_module.addImport("lish", mod);
+    generator_exe.root_module.addImport("lish", mod);
 
-    const run_gen = b.addRunArtifact(gen_exe);
-    run_gen.addDirectoryArg2(b.path("generated"), .{});
-    const gen_step = b.step("gen", "Generate cross-language artifacts from token.zig");
-    gen_step.dependOn(&run_gen.step);
+    const run_generator = b.addRunArtifact(generator_exe);
+    run_generator.addDirectoryArg2(b.path("generated"), .{});
+    const generate_step = b.step("gen", "Generate cross-language artifacts from token.zig");
+    generate_step.dependOn(&run_generator.step);
 
     // CLI executable
     const exe = b.addExecutable(.{
@@ -278,11 +278,11 @@ pub fn build(b: *std.Build) void {
     });
     b.installArtifact(exe);
 
-    const run_cmd = b.addRunArtifact(exe);
-    run_cmd.step.dependOn(b.getInstallStep());
-    run_cmd.addPassthruArgs();
+    const run_command = b.addRunArtifact(exe);
+    run_command.step.dependOn(b.getInstallStep());
+    run_command.addPassthruArgs();
     const run_step = b.step("run", "Run the lish REPL");
-    run_step.dependOn(&run_cmd.step);
+    run_step.dependOn(&run_command.step);
 
     // Tests
     const mod_tests = b.addTest(.{
@@ -315,10 +315,10 @@ pub fn build(b: *std.Build) void {
     test_step.dependOn(&run_exe_tests.step);
     test_step.dependOn(&run_corpus_tests.step);
     addProgramRuns(b, test_step, exe);
-    addDocExamples(b, test_step, mod, target, optimize);
+    addDocumentationExamples(b, test_step, mod, target, optimize);
 }
 
-fn addDocExamples(b: *std.Build, test_step: *std.Build.Step, lish: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
+fn addDocumentationExamples(b: *std.Build, test_step: *std.Build.Step, lish: *std.Build.Module, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) void {
     const extractor = b.addExecutable(.{
         .name = "doc_examples",
         .root_module = b.createModule(.{
@@ -330,7 +330,7 @@ fn addDocExamples(b: *std.Build, test_step: *std.Build.Step, lish: *std.Build.Mo
 
     const extract = b.addRunArtifact(extractor);
     const examples_folder = extract.addOutputDirectoryArg2("doc_examples", .{});
-    for (DOCS) |document| extract.addFileArg(b.path(document));
+    for (DOCUMENTS) |document| extract.addFileArg(b.path(document));
 
     const examples = b.addTest(.{
         .name = "doc_examples",

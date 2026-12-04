@@ -16,8 +16,8 @@ pub const Value = union(enum) {
 
     pub fn asNumber(self: Value) ?Number {
         return switch (self) {
-            .int => |int_val| .{ .int = int_val },
-            .float => |float_val| .{ .float = float_val },
+            .int => |int_value| .{ .int = int_value },
+            .float => |float_value| .{ .float = float_value },
             .string, .list => null,
         };
     }
@@ -54,22 +54,22 @@ pub const Value = union(enum) {
         return @tagName(self);
     }
 
-    pub fn typeNameOpt(maybe: ?Value) []const u8 {
+    pub fn typeNameOptional(maybe: ?Value) []const u8 {
         return if (maybe) |value| value.typeName() else NONE_ID;
     }
 
     pub fn getI(self: Value) error{TypeMismatch}!i64 {
         return switch (self) {
-            .int => |int_val| int_val,
-            .float => |float_val| floatToInt(float_val),
+            .int => |int_value| int_value,
+            .float => |float_value| floatToInt(float_value),
             else => error.TypeMismatch,
         };
     }
 
     pub fn getF(self: Value) error{TypeMismatch}!f64 {
         return switch (self) {
-            .float => |float_val| float_val,
-            .int => |int_val| @floatFromInt(int_val),
+            .float => |float_value| float_value,
+            .int => |int_value| @floatFromInt(int_value),
             else => error.TypeMismatch,
         };
     }
@@ -77,8 +77,8 @@ pub const Value = union(enum) {
     pub fn getS(self: Value, buffer: []u8) ![]const u8 {
         return switch (self) {
             .string => |text| text,
-            .int => |int_val| try std.mem.print(buffer, "{d}", .{int_val}),
-            .float => |float_val| try std.mem.print(buffer, "{d}", .{float_val}),
+            .int => |int_value| try std.mem.print(buffer, "{d}", .{int_value}),
+            .float => |float_value| try std.mem.print(buffer, "{d}", .{float_value}),
             .list => {
                 var writer = std.Io.Writer.fixed(buffer);
                 try self.format(&writer);
@@ -191,15 +191,15 @@ pub const Number = union(enum) {
 
     pub fn toFloat(self: Number) f64 {
         return switch (self) {
-            .int => |int_val| @floatFromInt(int_val),
-            .float => |float_val| float_val,
+            .int => |int_value| @floatFromInt(int_value),
+            .float => |float_value| float_value,
         };
     }
 
     pub fn toValue(self: Number) Value {
         return switch (self) {
-            .int => |int_val| .{ .int = int_val },
-            .float => |float_val| .{ .float = float_val },
+            .int => |int_value| .{ .int = int_value },
+            .float => |float_value| .{ .float = float_value },
         };
     }
 
@@ -309,26 +309,26 @@ const FormatMode = struct {
     const Error = std.Io.Writer.Error;
 
     frames: [MAX_DISPLAY_DEPTH]SourceFrame = undefined,
-    len: usize = 0,
+    length: usize = 0,
 
     fn init() FormatMode {
         return .{};
     }
 
     fn enter(self: *FormatMode, items: []const ?Value) Error!bool {
-        if (self.len == self.frames.len) return false;
-        self.frames[self.len] = .{ .items = items };
-        self.len += 1;
+        if (self.length == self.frames.len) return false;
+        self.frames[self.length] = .{ .items = items };
+        self.length += 1;
         return true;
     }
 
     fn top(self: *FormatMode) ?*SourceFrame {
-        if (self.len == 0) return null;
-        return &self.frames[self.len - 1];
+        if (self.length == 0) return null;
+        return &self.frames[self.length - 1];
     }
 
     fn pop(self: *FormatMode) void {
-        self.len -= 1;
+        self.length -= 1;
     }
 
     fn checkLength(_: *FormatMode) Error!void {}
@@ -426,15 +426,15 @@ pub fn toCondition(condition: bool) ?Value {
     return if (condition) some() else NONE;
 }
 
-pub fn floatToInt(float_val: f64) i64 {
-    if (std.math.isNan(float_val)) return 0;
+pub fn floatToInt(float_value: f64) i64 {
+    if (std.math.isNan(float_value)) return 0;
 
     const max_f: f64 = @floatFromInt(std.math.maxInt(i64));
     const min_f: f64 = @floatFromInt(std.math.minInt(i64));
-    if (float_val >= max_f) return std.math.maxInt(i64);
-    if (float_val <= min_f) return std.math.minInt(i64);
+    if (float_value >= max_f) return std.math.maxInt(i64);
+    if (float_value <= min_f) return std.math.minInt(i64);
 
-    return @trunc(float_val);
+    return @trunc(float_value);
 }
 
 /// How a `Signature` describes its types, for people and tooling; nothing enforces it, and `render` is the one place each form is spelled.
@@ -466,9 +466,9 @@ pub const LishType = union(enum) {
         switch (self) {
             .some => try writer.writeAll("$some"),
             .none => try writer.writeAll("$none"),
-            .literal => |value_str| {
+            .literal => |value_string| {
                 try writer.writeByte('"');
-                try writer.writeAll(value_str);
+                try writer.writeAll(value_string);
                 try writer.writeByte('"');
             },
             .one_of => |members| for (members, 0..) |member, i| {
@@ -738,14 +738,14 @@ test "value: format truncates lists past MAX_DISPLAY_DEPTH" {
     var deep: Value = .{ .int = 7 };
     for (0..MAX_DISPLAY_DEPTH + 5) |_| deep = try wrapInList(allocator, deep);
 
-    var shallow_buf: [8 * 1024]u8 = undefined;
-    var shallow_writer = std.Io.Writer.fixed(&shallow_buf);
+    var shallow_buffer: [8 * 1024]u8 = undefined;
+    var shallow_writer = std.Io.Writer.fixed(&shallow_buffer);
     try shallow.format(&shallow_writer);
     try std.testing.expect(std.mem.find(u8, shallow_writer.buffered(), "7") != null);
     try std.testing.expect(std.mem.find(u8, shallow_writer.buffered(), "[ ... ]") == null);
 
-    var deep_buf: [8 * 1024]u8 = undefined;
-    var deep_writer = std.Io.Writer.fixed(&deep_buf);
+    var deep_buffer: [8 * 1024]u8 = undefined;
+    var deep_writer = std.Io.Writer.fixed(&deep_buffer);
     try deep.format(&deep_writer);
     try std.testing.expect(std.mem.find(u8, deep_writer.buffered(), "[ ... ]") != null);
     try std.testing.expect(std.mem.find(u8, deep_writer.buffered(), "7") == null);
@@ -766,8 +766,8 @@ test "value: format renders source style with quoting and $none" {
     try value.format(&writer);
     try std.testing.expectEqualStrings("[1 \"a b\" $none]", writer.buffered());
 
-    var string_buf: [64]u8 = undefined;
-    var string_writer = std.Io.Writer.fixed(&string_buf);
+    var string_buffer: [64]u8 = undefined;
+    var string_writer = std.Io.Writer.fixed(&string_buffer);
     try (Value{ .string = "quote \" and \\ and\n" }).format(&string_writer);
     try std.testing.expectEqualStrings("\"quote \\\" and \\\\ and\\n\"", string_writer.buffered());
 }

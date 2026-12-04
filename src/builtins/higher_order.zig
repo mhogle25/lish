@@ -74,11 +74,11 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 fn mapOp(args: Args) ExecutionError!?Value {
     try args.expectCount(MAP_ID, 3);
 
-    var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(args.env.allocator);
+    var iteration_scope = exec.Scope{ .parent = args.scope };
+    defer iteration_scope.deinit(args.env.allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(MAP_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(MAP_ID, &name_buffer);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList(MAP_ID);
@@ -86,11 +86,11 @@ fn mapOp(args: Args) ExecutionError!?Value {
     const body = args.items[2];
 
     const results = try args.env.allocator.alloc(?Value, list.len);
-    const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
+    const item_entry = try iteration_scope.getOrPut(args.env.allocator, name);
     for (list, 0..) |item, i| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        results[i] = try body.run(args.env, &iter_scope);
+        results[i] = try body.run(args.env, &iteration_scope);
     }
     return .{ .list = results };
 }
@@ -98,21 +98,21 @@ fn mapOp(args: Args) ExecutionError!?Value {
 fn forOp(args: Args) ExecutionError!?Value {
     try args.expectCount(FOR_ID, 3);
 
-    var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(args.env.allocator);
+    var iteration_scope = exec.Scope{ .parent = args.scope };
+    defer iteration_scope.deinit(args.env.allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(FOR_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(FOR_ID, &name_buffer);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList(FOR_ID);
     const body = args.items[2];
 
-    const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
+    const item_entry = try iteration_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        _ = try body.run(args.env, &iter_scope);
+        _ = try body.run(args.env, &iteration_scope);
     }
     return null;
 }
@@ -120,22 +120,22 @@ fn forOp(args: Args) ExecutionError!?Value {
 fn filterOp(args: Args) ExecutionError!?Value {
     try args.expectCount(FILTER_ID, 3);
 
-    var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(args.env.allocator);
+    var iteration_scope = exec.Scope{ .parent = args.scope };
+    defer iteration_scope.deinit(args.env.allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(FILTER_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(FILTER_ID, &name_buffer);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList(FILTER_ID);
     const predicate = args.items[2];
 
     var results = std.ArrayList(?Value).empty;
-    const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
+    const item_entry = try iteration_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        const result = try predicate.run(args.env, &iter_scope);
+        const result = try predicate.run(args.env, &iteration_scope);
         if (result != null) {
             try helpers.checkListLength(args.env, results.items.len + 1);
             try results.append(args.env.allocator, item);
@@ -147,30 +147,30 @@ fn filterOp(args: Args) ExecutionError!?Value {
 fn reduceOp(args: Args) ExecutionError!?Value {
     try args.expectCount(REDUCE_ID, 5);
 
-    var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(args.env.allocator);
+    var iteration_scope = exec.Scope{ .parent = args.scope };
+    defer iteration_scope.deinit(args.env.allocator);
 
-    var acc_buf: [256]u8 = undefined;
-    var item_buf: [256]u8 = undefined;
-    const raw_acc = try args.at(0).resolveString(REDUCE_ID, &acc_buf);
-    const raw_item = try args.at(2).resolveString(REDUCE_ID, &item_buf);
-    const acc_name = try args.env.allocator.dupe(u8, raw_acc);
+    var accumulator_buffer: [256]u8 = undefined;
+    var item_buffer: [256]u8 = undefined;
+    const raw_accumulator = try args.at(0).resolveString(REDUCE_ID, &accumulator_buffer);
+    const raw_item = try args.at(2).resolveString(REDUCE_ID, &item_buffer);
+    const accumulator_name = try args.env.allocator.dupe(u8, raw_accumulator);
     const item_name = try args.env.allocator.dupe(u8, raw_item);
 
-    var accumulator = try args.items[1].run(args.env, &iter_scope);
+    var accumulator = try args.items[1].run(args.env, &iteration_scope);
     const list = try args.at(3).resolveList(REDUCE_ID);
     const body = args.items[4];
 
-    try iter_scope.setValue(args.env.allocator, acc_name, null);
-    try iter_scope.setValue(args.env.allocator, item_name, null);
-    const acc_entry = try iter_scope.getOrPut(args.env.allocator, acc_name);
-    const item_entry = try iter_scope.getOrPut(args.env.allocator, item_name);
+    try iteration_scope.setValue(args.env.allocator, accumulator_name, null);
+    try iteration_scope.setValue(args.env.allocator, item_name, null);
+    const accumulator_entry = try iteration_scope.getOrPut(args.env.allocator, accumulator_name);
+    const item_entry = try iteration_scope.getOrPut(args.env.allocator, item_name);
 
     for (list) |item| {
         try args.env.spendFuel();
-        acc_entry.* = .{ .value = accumulator };
+        accumulator_entry.* = .{ .value = accumulator };
         item_entry.* = .{ .value = item };
-        accumulator = try body.run(args.env, &iter_scope);
+        accumulator = try body.run(args.env, &iteration_scope);
     }
     return accumulator;
 }
@@ -178,31 +178,31 @@ fn reduceOp(args: Args) ExecutionError!?Value {
 fn foldOp(args: Args) ExecutionError!?Value {
     try args.expectCount(FOLD_ID, 5);
 
-    var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(args.env.allocator);
+    var iteration_scope = exec.Scope{ .parent = args.scope };
+    defer iteration_scope.deinit(args.env.allocator);
 
-    var acc_buf: [256]u8 = undefined;
-    var item_buf: [256]u8 = undefined;
-    const raw_acc = try args.at(0).resolveString(FOLD_ID, &acc_buf);
-    const raw_item = try args.at(2).resolveString(FOLD_ID, &item_buf);
-    const acc_name = try args.env.allocator.dupe(u8, raw_acc);
+    var accumulator_buffer: [256]u8 = undefined;
+    var item_buffer: [256]u8 = undefined;
+    const raw_accumulator = try args.at(0).resolveString(FOLD_ID, &accumulator_buffer);
+    const raw_item = try args.at(2).resolveString(FOLD_ID, &item_buffer);
+    const accumulator_name = try args.env.allocator.dupe(u8, raw_accumulator);
     const item_name = try args.env.allocator.dupe(u8, raw_item);
 
-    var accumulator = try args.items[1].run(args.env, &iter_scope);
+    var accumulator = try args.items[1].run(args.env, &iteration_scope);
     const count = try args.at(3).resolveInt(FOLD_ID);
     const body = args.items[4];
 
-    try iter_scope.setValue(args.env.allocator, acc_name, null);
-    try iter_scope.setValue(args.env.allocator, item_name, null);
-    const acc_entry = try iter_scope.getOrPut(args.env.allocator, acc_name);
-    const item_entry = try iter_scope.getOrPut(args.env.allocator, item_name);
+    try iteration_scope.setValue(args.env.allocator, accumulator_name, null);
+    try iteration_scope.setValue(args.env.allocator, item_name, null);
+    const accumulator_entry = try iteration_scope.getOrPut(args.env.allocator, accumulator_name);
+    const item_entry = try iteration_scope.getOrPut(args.env.allocator, item_name);
 
     var i: i64 = 0;
     while (i < count) : (i += 1) {
         try args.env.spendFuel();
-        acc_entry.* = .{ .value = accumulator };
+        accumulator_entry.* = .{ .value = accumulator };
         item_entry.* = .{ .value = .{ .int = i } };
-        accumulator = try body.run(args.env, &iter_scope);
+        accumulator = try body.run(args.env, &iteration_scope);
     }
     return accumulator;
 }
@@ -210,21 +210,21 @@ fn foldOp(args: Args) ExecutionError!?Value {
 fn anyOp(args: Args) ExecutionError!?Value {
     try args.expectCount(ANY_ID, 3);
 
-    var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(args.env.allocator);
+    var iteration_scope = exec.Scope{ .parent = args.scope };
+    defer iteration_scope.deinit(args.env.allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(ANY_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(ANY_ID, &name_buffer);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList(ANY_ID);
     const predicate = args.items[2];
 
-    const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
+    const item_entry = try iteration_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        const result = try predicate.run(args.env, &iter_scope);
+        const result = try predicate.run(args.env, &iteration_scope);
         if (result != null) return val.some();
     }
     return null;
@@ -233,21 +233,21 @@ fn anyOp(args: Args) ExecutionError!?Value {
 fn allOp(args: Args) ExecutionError!?Value {
     try args.expectCount(ALL_ID, 3);
 
-    var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(args.env.allocator);
+    var iteration_scope = exec.Scope{ .parent = args.scope };
+    defer iteration_scope.deinit(args.env.allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(ALL_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(ALL_ID, &name_buffer);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList(ALL_ID);
     const predicate = args.items[2];
 
-    const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
+    const item_entry = try iteration_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        const result = try predicate.run(args.env, &iter_scope);
+        const result = try predicate.run(args.env, &iteration_scope);
         if (result == null) return null;
     }
     return val.some();
@@ -256,22 +256,22 @@ fn allOp(args: Args) ExecutionError!?Value {
 fn countOp(args: Args) ExecutionError!?Value {
     try args.expectCount(COUNT_ID, 3);
 
-    var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(args.env.allocator);
+    var iteration_scope = exec.Scope{ .parent = args.scope };
+    defer iteration_scope.deinit(args.env.allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(COUNT_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(COUNT_ID, &name_buffer);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList(COUNT_ID);
     const predicate = args.items[2];
 
     var tally: i64 = 0;
-    const item_entry = try iter_scope.getOrPut(args.env.allocator, name);
+    const item_entry = try iteration_scope.getOrPut(args.env.allocator, name);
     for (list) |item| {
         try args.env.spendFuel();
         item_entry.* = .{ .value = item };
-        const result = try predicate.run(args.env, &iter_scope);
+        const result = try predicate.run(args.env, &iteration_scope);
         if (result != null) tally += 1;
     }
     return .{ .int = tally };
@@ -283,8 +283,8 @@ fn findbyOp(args: Args) ExecutionError!?Value {
     var find_scope = exec.Scope{ .parent = args.scope };
     defer find_scope.deinit(args.env.allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(FINDBY_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(FINDBY_ID, &name_buffer);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList(FINDBY_ID);

@@ -34,7 +34,7 @@ pub const Mode = enum { header, body };
 
 pub const Highlighter = struct {
     source: []const u8,
-    pos: usize = 0,
+    position: usize = 0,
     /// Flips to `.body` at the header's `|` and back to `.header` at `;`.
     mode: Mode = .body,
     /// The last span was a `:` sigil, so the next identifier is a `scope_ref`.
@@ -49,133 +49,133 @@ pub const Highlighter = struct {
     }
 
     pub fn next(self: *Highlighter) ?Span {
-        while (self.pos < self.source.len) {
-            const character = self.source[self.pos];
+        while (self.position < self.source.len) {
+            const character = self.source[self.position];
 
             if (isWhitespace(character)) {
-                self.pos += 1;
+                self.position += 1;
                 continue;
             }
 
-            const start: u32 = @intCast(self.pos);
+            const start: u32 = @intCast(self.position);
 
-            if (character == tok.COMMENT and self.pos + 1 < self.source.len and self.source[self.pos + 1] == tok.COMMENT) {
+            if (character == tok.COMMENT and self.position + 1 < self.source.len and self.source[self.position + 1] == tok.COMMENT) {
                 self.scanComment();
                 self.after_scope_thunk = false;
-                return .{ .category = .comment, .start = start, .end = @intCast(self.pos) };
+                return .{ .category = .comment, .start = start, .end = @intCast(self.position) };
             }
 
             if (character == tok.QUOTE_DOUBLE or character == tok.QUOTE_SINGLE) {
                 self.scanString(character);
                 self.after_scope_thunk = false;
-                return .{ .category = .string, .start = start, .end = @intCast(self.pos) };
+                return .{ .category = .string, .start = start, .end = @intCast(self.position) };
             }
 
-            if (isDigit(character) or (character == tok.NEGATIVE_SIGN and self.pos + 1 < self.source.len and isDigit(self.source[self.pos + 1]))) {
+            if (isDigit(character) or (character == tok.NEGATIVE_SIGN and self.position + 1 < self.source.len and isDigit(self.source[self.position + 1]))) {
                 self.scanNumber();
                 self.after_scope_thunk = false;
-                return .{ .category = .number, .start = start, .end = @intCast(self.pos) };
+                return .{ .category = .number, .start = start, .end = @intCast(self.position) };
             }
 
             if (isBracket(character)) {
-                self.pos += 1;
+                self.position += 1;
                 self.after_scope_thunk = false;
-                return .{ .category = .bracket, .start = start, .end = @intCast(self.pos) };
+                return .{ .category = .bracket, .start = start, .end = @intCast(self.position) };
             }
 
             if (character == tok.MACRO_BREAK) {
-                self.pos += 1;
+                self.position += 1;
                 self.mode = .header;
                 self.after_scope_thunk = false;
-                return .{ .category = .macro_bar, .start = start, .end = @intCast(self.pos) };
+                return .{ .category = .macro_bar, .start = start, .end = @intCast(self.position) };
             }
 
             if (character == tok.MACRO_SEPARATOR and self.mode == .header) {
-                self.pos += 1;
+                self.position += 1;
                 self.mode = .body;
                 self.after_scope_thunk = false;
-                return .{ .category = .macro_bar, .start = start, .end = @intCast(self.pos) };
+                return .{ .category = .macro_bar, .start = start, .end = @intCast(self.position) };
             }
 
             if (character == tok.DEFERRED and self.mode == .header) {
-                self.pos += 1;
+                self.position += 1;
                 self.after_scope_thunk = false;
-                return .{ .category = .sigil, .start = start, .end = @intCast(self.pos) };
+                return .{ .category = .sigil, .start = start, .end = @intCast(self.position) };
             }
 
             if (character == tok.EXPRESSION_SINGLE or character == tok.SCOPE_THUNK) {
-                self.pos += 1;
+                self.position += 1;
                 self.after_scope_thunk = (character == tok.SCOPE_THUNK);
-                return .{ .category = .sigil, .start = start, .end = @intCast(self.pos) };
+                return .{ .category = .sigil, .start = start, .end = @intCast(self.position) };
             }
 
-            const was_scope_ref = self.after_scope_thunk;
+            const was_scope_reference = self.after_scope_thunk;
             self.scanIdentifier();
             self.after_scope_thunk = false;
 
             return .{
-                .category = if (was_scope_ref) .scope_ref else .identifier,
+                .category = if (was_scope_reference) .scope_ref else .identifier,
                 .start = start,
-                .end = @intCast(self.pos),
+                .end = @intCast(self.position),
             };
         }
         return null;
     }
 
     fn scanComment(self: *Highlighter) void {
-        self.pos += 2;
-        while (self.pos < self.source.len) {
-            const character = self.source[self.pos];
+        self.position += 2;
+        while (self.position < self.source.len) {
+            const character = self.source[self.position];
 
             if (character == tok.NEWLINE or character == tok.CARRIAGE_RETURN) break;
 
-            if (character == tok.COMMENT and self.pos + 1 < self.source.len and self.source[self.pos + 1] == tok.COMMENT) {
-                self.pos += 2;
+            if (character == tok.COMMENT and self.position + 1 < self.source.len and self.source[self.position + 1] == tok.COMMENT) {
+                self.position += 2;
                 return;
             }
 
-            self.pos += 1;
+            self.position += 1;
         }
     }
 
     fn scanString(self: *Highlighter, quote: u8) void {
-        self.pos += 1;
-        while (self.pos < self.source.len) {
-            const character = self.source[self.pos];
+        self.position += 1;
+        while (self.position < self.source.len) {
+            const character = self.source[self.position];
 
-            if (character == tok.BACKSLASH and self.pos + 1 < self.source.len) {
-                self.pos += 2;
+            if (character == tok.BACKSLASH and self.position + 1 < self.source.len) {
+                self.position += 2;
                 continue;
             }
 
             if (character == quote) {
-                self.pos += 1;
+                self.position += 1;
                 return;
             }
 
             if (character == tok.NEWLINE) return;
-            self.pos += 1;
+            self.position += 1;
         }
     }
 
     fn scanNumber(self: *Highlighter) void {
-        if (self.source[self.pos] == tok.NEGATIVE_SIGN) self.pos += 1;
-        while (self.pos < self.source.len) {
-            const character = self.source[self.pos];
+        if (self.source[self.position] == tok.NEGATIVE_SIGN) self.position += 1;
+        while (self.position < self.source.len) {
+            const character = self.source[self.position];
 
             if (!isDigit(character) and character != tok.DECIMAL_POINT) break;
 
-            self.pos += 1;
+            self.position += 1;
         }
     }
 
     fn scanIdentifier(self: *Highlighter) void {
-        while (self.pos < self.source.len) {
-            const character = self.source[self.pos];
+        while (self.position < self.source.len) {
+            const character = self.source[self.position];
 
             if (isWhitespace(character) or isBracket(character) or character == tok.EXPRESSION_SINGLE or character == tok.SCOPE_THUNK or character == tok.MACRO_BREAK or character == tok.QUOTE_DOUBLE or character == tok.QUOTE_SINGLE or (self.mode == .header and (character == tok.MACRO_SEPARATOR or character == tok.DEFERRED))) break;
 
-            self.pos += 1;
+            self.position += 1;
         }
     }
 };

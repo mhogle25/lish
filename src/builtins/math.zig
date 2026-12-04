@@ -133,8 +133,8 @@ fn absOp(args: Args) ExecutionError!?Value {
     try args.expectCount(ABS_ID, 1);
     const value = try args.at(0).resolve(ABS_ID);
     return switch (value) {
-        .int => |int_val| .{ .int = if (int_val == std.math.minInt(i64)) std.math.maxInt(i64) else if (int_val < 0) -int_val else int_val },
-        .float => |float_val| .{ .float = @abs(float_val) },
+        .int => |int_value| .{ .int = if (int_value == std.math.minInt(i64)) std.math.maxInt(i64) else if (int_value < 0) -int_value else int_value },
+        .float => |float_value| .{ .float = @abs(float_value) },
         else => args.env.failFmt(.type_mismatch, "'" ++ ABS_ID ++ "' expects a number, got {s}", .{value.typeName()}),
     };
 }

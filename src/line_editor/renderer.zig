@@ -64,7 +64,7 @@ pub const Renderer = struct {
     stdout: *std.Io.Writer,
     prompt: []const u8 = PROMPT,
     /// The cursor's row after the last render, counted from where rendering starts.
-    prev_cursor_row: usize = 0,
+    previous_cursor_row: usize = 0,
     highlight_enabled: bool = true,
 
     pub fn init(stdout: *std.Io.Writer) Renderer {
@@ -79,8 +79,8 @@ pub const Renderer = struct {
     fn draw(self: *Renderer, content: []const u8, cursor: usize) std.Io.Writer.Error!void {
         const writer = self.stdout;
 
-        if (self.prev_cursor_row > 0) {
-            try writer.print("\x1b[{d}A", .{self.prev_cursor_row});
+        if (self.previous_cursor_row > 0) {
+            try writer.print("\x1b[{d}A", .{self.previous_cursor_row});
         }
         try writer.writeAll("\r");
         try writer.writeAll("\x1b[J");
@@ -88,11 +88,11 @@ pub const Renderer = struct {
         const prompt_width = displayWidth(self.prompt);
         try writer.writeAll(self.prompt);
 
-        var hl_state = HighlightState.init(content, self.highlight_enabled);
+        var highlight_state = HighlightState.init(content, self.highlight_enabled);
 
         var row_count: usize = 0;
         var cursor_row: usize = 0;
-        var cursor_col: usize = 0;
+        var cursor_column: usize = 0;
         var line_start: usize = 0;
         var saw_cursor: bool = false;
 
@@ -100,22 +100,22 @@ pub const Renderer = struct {
         while (i < content.len) : (i += 1) {
             if (i == cursor) {
                 cursor_row = row_count;
-                cursor_col = prompt_width + (i - line_start);
+                cursor_column = prompt_width + (i - line_start);
                 saw_cursor = true;
             }
             if (content[i] == '\n') {
-                try emitRange(writer, content, line_start, i, &hl_state);
+                try emitRange(writer, content, line_start, i, &highlight_state);
                 try writer.writeAll("\r\n");
                 try writeContinuation(writer, prompt_width);
                 row_count += 1;
                 line_start = i + 1;
             }
         }
-        try emitRange(writer, content, line_start, content.len, &hl_state);
+        try emitRange(writer, content, line_start, content.len, &highlight_state);
 
         if (!saw_cursor) {
             cursor_row = row_count;
-            cursor_col = prompt_width + (content.len - line_start);
+            cursor_column = prompt_width + (content.len - line_start);
         }
 
         const last_row = row_count;
@@ -124,15 +124,15 @@ pub const Renderer = struct {
             try writer.print("\x1b[{d}A", .{rows_to_move_up});
         }
         try writer.writeAll("\r");
-        if (cursor_col > 0) {
-            try writer.print("\x1b[{d}C", .{cursor_col});
+        if (cursor_column > 0) {
+            try writer.print("\x1b[{d}C", .{cursor_column});
         }
 
-        self.prev_cursor_row = cursor_row;
+        self.previous_cursor_row = cursor_row;
     }
 
     pub fn reset(self: *Renderer) void {
-        self.prev_cursor_row = 0;
+        self.previous_cursor_row = 0;
     }
 
     pub fn writeRaw(self: *Renderer, bytes: []const u8) std.Io.Writer.Error!void {

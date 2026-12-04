@@ -146,15 +146,15 @@ pub const FORM_FEED = 0x0C;
 pub const VERTICAL_TAB = 0x0B;
 pub const NULL_CHARACTER = 0x00;
 pub const BELL = 0x07;
-pub const ESCAPE_CHAR = 0x1B;
+pub const ESCAPE_CHARACTER = 0x1B;
 
 pub const TERM_MAX_LENGTH = 256;
 pub const STRING_LITERAL_MAX_LENGTH = 32 * 1024;
 pub const MAX_EXPRESSION_NESTING = 256;
 pub const MAX_PARAMETER_COUNT = 2048;
 
-pub fn isReservedChar(char: u8) bool {
-    return switch (char) {
+pub fn isReservedCharacter(character: u8) bool {
+    return switch (character) {
         EXPRESSION_SINGLE,
         SCOPE_THUNK,
         EXPRESSION_OPEN,
@@ -171,11 +171,11 @@ pub fn isReservedChar(char: u8) bool {
     };
 }
 
-pub fn isHeaderWall(char: u8) bool {
-    return isReservedChar(char) or char == MACRO_SEPARATOR or char == DEFERRED;
+pub fn isHeaderWall(character: u8) bool {
+    return isReservedCharacter(character) or character == MACRO_SEPARATOR or character == DEFERRED;
 }
 
-pub fn escSymToChar(symbol: u8) ?u8 {
+pub fn escapeSymbolToCharacter(symbol: u8) ?u8 {
     return switch (symbol) {
         'r' => CARRIAGE_RETURN,
         'n' => NEWLINE,
@@ -185,7 +185,7 @@ pub fn escSymToChar(symbol: u8) ?u8 {
         'v' => VERTICAL_TAB,
         '0' => NULL_CHARACTER,
         'a' => BELL,
-        'e' => ESCAPE_CHAR,
+        'e' => ESCAPE_CHARACTER,
         BACKSLASH => BACKSLASH,
         QUOTE_DOUBLE => QUOTE_DOUBLE,
         QUOTE_SINGLE => QUOTE_SINGLE,
@@ -193,11 +193,11 @@ pub fn escSymToChar(symbol: u8) ?u8 {
     };
 }
 
-pub fn idenEscSymToChar(symbol: u8) ?u8 {
+pub fn identifierEscapeSymbolToCharacter(symbol: u8) ?u8 {
     return if (isHeaderWall(symbol))
         symbol
     else
-        escSymToChar(symbol);
+        escapeSymbolToCharacter(symbol);
 }
 
 test "token type pairing" {
@@ -208,17 +208,17 @@ test "token type pairing" {
 }
 
 test "reserved chars" {
-    try std.testing.expect(isReservedChar('$'));
-    try std.testing.expect(isReservedChar('('));
-    try std.testing.expect(isReservedChar(')'));
-    try std.testing.expect(!isReservedChar('a'));
-    try std.testing.expect(!isReservedChar(' '));
+    try std.testing.expect(isReservedCharacter('$'));
+    try std.testing.expect(isReservedCharacter('('));
+    try std.testing.expect(isReservedCharacter(')'));
+    try std.testing.expect(!isReservedCharacter('a'));
+    try std.testing.expect(!isReservedCharacter(' '));
 }
 
 test "base walls exclude pipe/tilde, include semicolon" {
-    try std.testing.expect(!isReservedChar(MACRO_SEPARATOR));
-    try std.testing.expect(!isReservedChar(DEFERRED));
-    try std.testing.expect(isReservedChar(MACRO_BREAK));
+    try std.testing.expect(!isReservedCharacter(MACRO_SEPARATOR));
+    try std.testing.expect(!isReservedCharacter(DEFERRED));
+    try std.testing.expect(isReservedCharacter(MACRO_BREAK));
 }
 
 test "header walls add pipe and tilde" {
@@ -231,25 +231,25 @@ test "header walls add pipe and tilde" {
 }
 
 test "header-wall chars are identifier-escapable" {
-    try std.testing.expectEqual(@as(u8, MACRO_SEPARATOR), idenEscSymToChar(MACRO_SEPARATOR).?);
-    try std.testing.expectEqual(@as(u8, DEFERRED), idenEscSymToChar(DEFERRED).?);
-    try std.testing.expectEqual(@as(u8, MACRO_BREAK), idenEscSymToChar(MACRO_BREAK).?);
+    try std.testing.expectEqual(@as(u8, MACRO_SEPARATOR), identifierEscapeSymbolToCharacter(MACRO_SEPARATOR).?);
+    try std.testing.expectEqual(@as(u8, DEFERRED), identifierEscapeSymbolToCharacter(DEFERRED).?);
+    try std.testing.expectEqual(@as(u8, MACRO_BREAK), identifierEscapeSymbolToCharacter(MACRO_BREAK).?);
 }
 
 test "escape sequences" {
-    try std.testing.expectEqual(@as(u8, '\n'), escSymToChar('n').?);
-    try std.testing.expectEqual(@as(u8, '\r'), escSymToChar('r').?);
-    try std.testing.expectEqual(@as(u8, '\t'), escSymToChar('t').?);
-    try std.testing.expectEqual(@as(u8, BACKSPACE), escSymToChar('b').?);
-    try std.testing.expectEqual(@as(u8, FORM_FEED), escSymToChar('f').?);
-    try std.testing.expectEqual(@as(u8, VERTICAL_TAB), escSymToChar('v').?);
-    try std.testing.expectEqual(@as(u8, NULL_CHARACTER), escSymToChar('0').?);
-    try std.testing.expectEqual(@as(u8, BELL), escSymToChar('a').?);
-    try std.testing.expectEqual(@as(u8, ESCAPE_CHAR), escSymToChar('e').?);
-    try std.testing.expectEqual(@as(u8, '\\'), escSymToChar('\\').?);
-    try std.testing.expectEqual(@as(u8, '"'), escSymToChar('"').?);
-    try std.testing.expectEqual(@as(u8, '\''), escSymToChar('\'').?);
-    try std.testing.expect(escSymToChar('x') == null);
-    try std.testing.expectEqual(@as(u8, '$'), idenEscSymToChar('$').?);
-    try std.testing.expectEqual(@as(u8, '('), idenEscSymToChar('(').?);
+    try std.testing.expectEqual(@as(u8, '\n'), escapeSymbolToCharacter('n').?);
+    try std.testing.expectEqual(@as(u8, '\r'), escapeSymbolToCharacter('r').?);
+    try std.testing.expectEqual(@as(u8, '\t'), escapeSymbolToCharacter('t').?);
+    try std.testing.expectEqual(@as(u8, BACKSPACE), escapeSymbolToCharacter('b').?);
+    try std.testing.expectEqual(@as(u8, FORM_FEED), escapeSymbolToCharacter('f').?);
+    try std.testing.expectEqual(@as(u8, VERTICAL_TAB), escapeSymbolToCharacter('v').?);
+    try std.testing.expectEqual(@as(u8, NULL_CHARACTER), escapeSymbolToCharacter('0').?);
+    try std.testing.expectEqual(@as(u8, BELL), escapeSymbolToCharacter('a').?);
+    try std.testing.expectEqual(@as(u8, ESCAPE_CHARACTER), escapeSymbolToCharacter('e').?);
+    try std.testing.expectEqual(@as(u8, '\\'), escapeSymbolToCharacter('\\').?);
+    try std.testing.expectEqual(@as(u8, '"'), escapeSymbolToCharacter('"').?);
+    try std.testing.expectEqual(@as(u8, '\''), escapeSymbolToCharacter('\'').?);
+    try std.testing.expect(escapeSymbolToCharacter('x') == null);
+    try std.testing.expectEqual(@as(u8, '$'), identifierEscapeSymbolToCharacter('$').?);
+    try std.testing.expectEqual(@as(u8, '('), identifierEscapeSymbolToCharacter('(').?);
 }

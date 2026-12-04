@@ -314,7 +314,7 @@ fn runLish(
     defer session.deinit();
 
     const home = init.minimal.environ.getPosix("HOME");
-    for (repl_config.macro_dirs.items) |path| {
+    for (repl_config.macro_directories.items) |path| {
         const expanded = try repl_mod.expandHome(allocator, path, home);
         defer allocator.free(expanded);
         try loadMacros(&session, allocator, stderr, expanded, error_color);

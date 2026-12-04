@@ -234,8 +234,8 @@ fn reverseOp(args: Args) ExecutionError!?Value {
         },
         .string => |text| {
             const reversed = try allocator.alloc(u8, text.len);
-            for (text, 0..) |char, i| {
-                reversed[text.len - 1 - i] = char;
+            for (text, 0..) |character, i| {
+                reversed[text.len - 1 - i] = character;
             }
             return .{ .string = reversed };
         },
@@ -319,8 +319,8 @@ fn lastOp(args: Args) ExecutionError!?Value {
 
 fn takeOp(args: Args) ExecutionError!?Value {
     try args.expectCount(TAKE_ID, 2);
-    const count_val = try args.at(0).resolve(TAKE_ID);
-    const take_n = count_val.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ TAKE_ID ++ "' expects an integer count, got {s}", .{count_val.typeName()});
+    const count_value = try args.at(0).resolve(TAKE_ID);
+    const take_n = count_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ TAKE_ID ++ "' expects an integer count, got {s}", .{count_value.typeName()});
     if (take_n < 0) return args.env.fail(.invalid_argument, "'" ++ TAKE_ID ++ "' count cannot be negative");
     const value = try args.at(1).resolve(TAKE_ID);
     const take_count: usize = @intCast(take_n);
@@ -333,8 +333,8 @@ fn takeOp(args: Args) ExecutionError!?Value {
 
 fn dropOp(args: Args) ExecutionError!?Value {
     try args.expectCount(DROP_ID, 2);
-    const count_val = try args.at(0).resolve(DROP_ID);
-    const drop_n = count_val.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ DROP_ID ++ "' expects an integer count, got {s}", .{count_val.typeName()});
+    const count_value = try args.at(0).resolve(DROP_ID);
+    const drop_n = count_value.getI() catch return args.env.failFmt(.type_mismatch, "'" ++ DROP_ID ++ "' expects an integer count, got {s}", .{count_value.typeName()});
     if (drop_n < 0) return args.env.fail(.invalid_argument, "'" ++ DROP_ID ++ "' count cannot be negative");
     const value = try args.at(1).resolve(DROP_ID);
     const drop_count: usize = @intCast(drop_n);
@@ -447,8 +447,8 @@ fn sortbyOp(args: Args) ExecutionError!?Value {
     var sort_scope = exec.Scope{ .parent = args.scope };
     defer sort_scope.deinit(args.env.allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(SORTBY_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(SORTBY_ID, &name_buffer);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     const list = try args.at(1).resolveList(SORTBY_ID);
@@ -466,9 +466,9 @@ fn sortbyOp(args: Args) ExecutionError!?Value {
 
     const indices = try allocator.alloc(usize, list.len);
     for (indices, 0..) |*index, i| index.* = i;
-    const KeyCtx = struct { keys: []const ?Value };
-    std.sort.pdq(usize, indices, KeyCtx{ .keys = keys }, struct {
-        fn lessThan(context: KeyCtx, left: usize, right: usize) bool {
+    const KeyContext = struct { keys: []const ?Value };
+    std.sort.pdq(usize, indices, KeyContext{ .keys = keys }, struct {
+        fn lessThan(context: KeyContext, left: usize, right: usize) bool {
             return helpers.naturalLessThan({}, context.keys[left], context.keys[right]);
         }
     }.lessThan);
@@ -516,10 +516,10 @@ fn sortwithOp(args: Args) ExecutionError!?Value {
     var sort_scope = exec.Scope{ .parent = args.scope };
     defer sort_scope.deinit(args.env.allocator);
 
-    var a_buf: [256]u8 = undefined;
-    var b_buf: [256]u8 = undefined;
-    const raw_a = try args.at(0).resolveString(SORTWITH_ID, &a_buf);
-    const raw_b = try args.at(1).resolveString(SORTWITH_ID, &b_buf);
+    var a_buffer: [256]u8 = undefined;
+    var b_buffer: [256]u8 = undefined;
+    const raw_a = try args.at(0).resolveString(SORTWITH_ID, &a_buffer);
+    const raw_b = try args.at(1).resolveString(SORTWITH_ID, &b_buffer);
     const a_name = try args.env.allocator.dupe(u8, raw_a);
     const b_name = try args.env.allocator.dupe(u8, raw_b);
 
@@ -567,11 +567,11 @@ fn fillbyOp(args: Args) ExecutionError!?Value {
         return .{ .list = items };
     }
 
-    var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(allocator);
+    var iteration_scope = exec.Scope{ .parent = args.scope };
+    defer iteration_scope.deinit(allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(FILLBY_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(FILLBY_ID, &name_buffer);
     const name = try allocator.dupe(u8, raw_name);
 
     const n_value = try args.at(1).resolve(FILLBY_ID);
@@ -581,11 +581,11 @@ fn fillbyOp(args: Args) ExecutionError!?Value {
     try helpers.checkListLength(args.env, @intCast(count));
     const body = args.items[2];
     const items = try allocator.alloc(?Value, @intCast(count));
-    const index_entry = try iter_scope.getOrPut(allocator, name);
+    const index_entry = try iteration_scope.getOrPut(allocator, name);
     for (items, 0..) |*slot, index| {
         try args.env.spendFuel();
         index_entry.* = .{ .value = .{ .int = @intCast(index) } };
-        slot.* = try body.run(args.env, &iter_scope);
+        slot.* = try body.run(args.env, &iteration_scope);
     }
     return .{ .list = items };
 }

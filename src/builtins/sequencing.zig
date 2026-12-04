@@ -56,23 +56,23 @@ fn loopOp(args: Args) ExecutionError!?Value {
         return null;
     }
 
-    var iter_scope = exec.Scope{ .parent = args.scope };
-    defer iter_scope.deinit(args.env.allocator);
+    var iteration_scope = exec.Scope{ .parent = args.scope };
+    defer iteration_scope.deinit(args.env.allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(LOOP_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(LOOP_ID, &name_buffer);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     const count = try args.at(1).resolveInt(LOOP_ID);
     if (count < 0) return args.env.fail(.invalid_argument, "'" ++ LOOP_ID ++ "' count cannot be negative");
 
     const body = args.items[2];
-    const index_entry = try iter_scope.getOrPut(args.env.allocator, name);
+    const index_entry = try iteration_scope.getOrPut(args.env.allocator, name);
     var i: i64 = 0;
     while (i < count) : (i += 1) {
         try args.env.spendFuel();
         index_entry.* = .{ .value = .{ .int = i } };
-        _ = try body.run(args.env, &iter_scope);
+        _ = try body.run(args.env, &iteration_scope);
     }
     return null;
 }

@@ -62,15 +62,15 @@ const SEQUENCES = [_]Sequence{
 /// `(sequence index << 16) | bytes matched so far`, so candidates need no heap.
 const Candidate = u32;
 
-fn packCand(index: usize, position: usize) Candidate {
+fn packCandidate(index: usize, position: usize) Candidate {
     return @intCast((index << 16) | position);
 }
 
-fn candIdx(candidate: Candidate) usize {
+fn candidateIndex(candidate: Candidate) usize {
     return candidate >> 16;
 }
 
-fn candPos(candidate: Candidate) usize {
+fn candidatePosition(candidate: Candidate) usize {
     return candidate & 0xFFFF;
 }
 
@@ -131,29 +131,29 @@ pub const Parser = struct {
         self.candidate_count = 0;
         for (SEQUENCES, 0..) |sequence, index| {
             if (sequence.pattern.len > 1) {
-                self.candidates[self.candidate_count] = packCand(index, 1);
+                self.candidates[self.candidate_count] = packCandidate(index, 1);
                 self.candidate_count += 1;
             }
         }
     }
 
     fn advance(self: *Parser, byte: u8) ?Action {
-        var write_idx: usize = 0;
+        var write_index: usize = 0;
         var i: usize = 0;
         while (i < self.candidate_count) : (i += 1) {
-            const cand = self.candidates[i];
-            const index = candIdx(cand);
-            const position = candPos(cand);
+            const candidate = self.candidates[i];
+            const index = candidateIndex(candidate);
+            const position = candidatePosition(candidate);
             const sequence = SEQUENCES[index];
             if (position < sequence.pattern.len and sequence.pattern[position] == byte) {
                 if (position + 1 == sequence.pattern.len) {
                     return sequence.action;
                 }
-                self.candidates[write_idx] = packCand(index, position + 1);
-                write_idx += 1;
+                self.candidates[write_index] = packCandidate(index, position + 1);
+                write_index += 1;
             }
         }
-        self.candidate_count = write_idx;
+        self.candidate_count = write_index;
         return null;
     }
 };

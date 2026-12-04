@@ -13,7 +13,7 @@ const editor_mod = @import("line_editor/editor.zig");
 pub const LineBuffer = buffer_mod.LineBuffer;
 pub const LINE_MAX_LENGTH = buffer_mod.LINE_MAX_LENGTH;
 pub const rowOf = buffer_mod.rowOf;
-pub const colOf = buffer_mod.colOf;
+pub const columnOf = buffer_mod.columnOf;
 pub const offsetAt = buffer_mod.offsetAt;
 
 pub const Renderer = renderer_mod.Renderer;

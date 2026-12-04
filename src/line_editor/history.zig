@@ -127,7 +127,7 @@ pub const History = struct {
 };
 
 fn testInsertString(buffer: *LineBuffer, string: []const u8) EditError!void {
-    for (string) |byte| try buffer.insertChar(byte);
+    for (string) |byte| try buffer.insertCharacter(byte);
 }
 
 test "history: add and navigate" {
@@ -218,9 +218,9 @@ test "history: ring buffer wrapping" {
     defer history.deinit();
 
     for (0..DEFAULT_HISTORY_SIZE + 10) |index| {
-        var num_buf: [16]u8 = undefined;
-        const num_str = std.mem.print(&num_buf, "cmd {d}", .{index}) catch continue;
-        try history.add(num_str);
+        var number_buffer: [16]u8 = undefined;
+        const number_string = std.mem.print(&number_buffer, "cmd {d}", .{index}) catch continue;
+        try history.add(number_string);
     }
 
     try std.testing.expectEqual(@as(usize, DEFAULT_HISTORY_SIZE), history.count);

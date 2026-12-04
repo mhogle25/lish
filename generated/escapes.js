@@ -3,6 +3,6 @@
 
 module.exports = {
     // Single-char escape symbols recognized after a backslash in a lish
-    // string literal (the `\X` forms). Probed from token.zig's escSymToChar.
+    // string literal (the `\X` forms). Probed from token.zig's escapeSymbolToCharacter.
     SINGLE_CHAR_ESCAPES: ["\"", "'", "0", "\\", "a", "b", "e", "f", "n", "r", "t", "v"],
 };

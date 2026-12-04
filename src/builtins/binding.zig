@@ -45,8 +45,8 @@ fn givenOp(args: Args) ExecutionError!?Value {
         return args.env.failFmt(.arity_mismatch, "'" ++ GIVEN_ID ++ "' expects 3 or 4 arguments (name, source, ok-body, [else-body]), got {d}", .{count});
     }
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(GIVEN_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(GIVEN_ID, &name_buffer);
 
     const source = try args.items[1].run(args.env, args.scope);
     if (source) |value| {
@@ -71,10 +71,10 @@ fn letOp(args: Args) ExecutionError!?Value {
     defer extended_scope.deinit(args.env.allocator);
 
     const body_index = count - 1;
-    var name_buf: [256]u8 = undefined;
+    var name_buffer: [256]u8 = undefined;
     var i: usize = 0;
     while (i < body_index) : (i += 2) {
-        const raw_name = try args.at(i).resolveString(LET_ID, &name_buf);
+        const raw_name = try args.at(i).resolveString(LET_ID, &name_buffer);
         const name = try args.env.allocator.dupe(u8, raw_name);
         const value = try args.items[i + 1].run(args.env, &extended_scope);
         try extended_scope.setValue(args.env.allocator, name, value);
@@ -104,10 +104,10 @@ fn unpackOp(args: Args) ExecutionError!?Value {
         else => return args.env.failFmt(.type_mismatch, "'" ++ UNPACK_ID ++ "' expects a list or string, got {s}", .{source.typeName()}),
     };
 
-    var name_buf: [256]u8 = undefined;
+    var name_buffer: [256]u8 = undefined;
     var i: usize = 0;
     while (i < name_count) : (i += 1) {
-        const raw_name = try args.at(i).resolveString(UNPACK_ID, &name_buf);
+        const raw_name = try args.at(i).resolveString(UNPACK_ID, &name_buffer);
         const name = try args.env.allocator.dupe(u8, raw_name);
         try extended_scope.setValue(args.env.allocator, name, if (i < items.len) items[i] else null);
     }
@@ -124,8 +124,8 @@ fn pipeOp(args: Args) ExecutionError!?Value {
     var pipe_scope = exec.Scope{ .parent = args.scope };
     defer pipe_scope.deinit(args.env.allocator);
 
-    var name_buf: [256]u8 = undefined;
-    const raw_name = try args.at(0).resolveString(PIPE_ID, &name_buf);
+    var name_buffer: [256]u8 = undefined;
+    const raw_name = try args.at(0).resolveString(PIPE_ID, &name_buffer);
     const name = try args.env.allocator.dupe(u8, raw_name);
 
     var current = try args.items[1].run(args.env, &pipe_scope);

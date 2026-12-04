@@ -40,7 +40,7 @@ pub const AstBuilder = struct {
         return ast_mod.makeExpression(self.allocator, ast_mod.Position.synthetic, id_node, &.{}, null, null, .{ .meta_type = .single_term });
     }
 
-    pub fn expr(self: AstBuilder, id: []const u8) ExprBuilder {
+    pub fn expression(self: AstBuilder, id: []const u8) ExpressionBuilder {
         return .{
             .builder = self,
             .id = id,
@@ -50,7 +50,7 @@ pub const AstBuilder = struct {
         };
     }
 
-    pub fn list(self: AstBuilder) ExprBuilder {
+    pub fn list(self: AstBuilder) ExpressionBuilder {
         return .{
             .builder = self,
             .id = ast_mod.LIST_ID,
@@ -60,7 +60,7 @@ pub const AstBuilder = struct {
         };
     }
 
-    pub fn block(self: AstBuilder) ExprBuilder {
+    pub fn block(self: AstBuilder) ExpressionBuilder {
         return .{
             .builder = self,
             .id = ast_mod.BLOCK_ID,
@@ -81,26 +81,26 @@ pub const AstBuilder = struct {
 };
 
 /// Keeps an out-of-memory error until `build`, so calls can chain.
-pub const ExprBuilder = struct {
+pub const ExpressionBuilder = struct {
     builder: AstBuilder,
     id: []const u8,
     args: std.ArrayList(*const AstNode),
     meta_type: AstExpression.MetaType,
     sticky_err: ?Allocator.Error,
 
-    pub fn arg(self: *ExprBuilder, node: *const AstNode) *ExprBuilder {
+    pub fn arg(self: *ExpressionBuilder, node: *const AstNode) *ExpressionBuilder {
         self.args.append(self.builder.allocator, node) catch |err| {
             self.sticky_err = err;
         };
         return self;
     }
 
-    pub fn asTopLevel(self: *ExprBuilder) *ExprBuilder {
+    pub fn asTopLevel(self: *ExpressionBuilder) *ExpressionBuilder {
         self.meta_type = .top_level;
         return self;
     }
 
-    pub fn build(self: *ExprBuilder) Allocator.Error!*const AstNode {
+    pub fn build(self: *ExpressionBuilder) Allocator.Error!*const AstNode {
         if (self.sticky_err) |err| return err;
         const id_node = try ast_mod.makeValueLiteral(self.builder.allocator, ast_mod.Position.synthetic, .{ .string = self.id });
         const args_slice = try self.args.toOwnedSlice(self.builder.allocator);
@@ -147,17 +147,17 @@ pub const MacroBuilder = struct {
 
 const serializer_mod = @import("serializer.zig");
 
-fn expectExpr(node: *const AstNode, expected: []const u8) !void {
+fn expectExpression(node: *const AstNode, expected: []const u8) !void {
     var buffer: [256]u8 = undefined;
     var writer = std.Io.Writer.fixed(&buffer);
     try serializer_mod.serializeExpression(node, &writer);
     try std.testing.expectEqualStrings(expected, writer.buffered());
 }
 
-fn expectMacro(macro_def: AstMacro, expected: []const u8) !void {
+fn expectMacro(macro_definition: AstMacro, expected: []const u8) !void {
     var buffer: [256]u8 = undefined;
     var writer = std.Io.Writer.fixed(&buffer);
-    try serializer_mod.serializeMacro(macro_def, &writer);
+    try serializer_mod.serializeMacro(macro_definition, &writer);
     try std.testing.expectEqualStrings(expected, writer.buffered());
 }
 
@@ -166,12 +166,12 @@ test "builder: leaf nodes" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    try expectExpr(try builder.int(42), "42");
-    try expectExpr(try builder.float(3.14), "3.14");
-    try expectExpr(try builder.string("hello"), "hello");
-    try expectExpr(try builder.string("hello world"), "\"hello world\"");
-    try expectExpr(try builder.scope("x"), ":x");
-    try expectExpr(try builder.call("none"), "$none");
+    try expectExpression(try builder.int(42), "42");
+    try expectExpression(try builder.float(3.14), "3.14");
+    try expectExpression(try builder.string("hello"), "hello");
+    try expectExpression(try builder.string("hello world"), "\"hello world\"");
+    try expectExpression(try builder.scope("x"), ":x");
+    try expectExpression(try builder.call("none"), "$none");
 }
 
 test "builder: call vs string" {
@@ -179,8 +179,8 @@ test "builder: call vs string" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    try expectExpr(try builder.call("some"), "$some");
-    try expectExpr(try builder.string("some"), "some");
+    try expectExpression(try builder.call("some"), "$some");
+    try expectExpression(try builder.string("some"), "some");
 }
 
 test "builder: simple expression" {
@@ -188,9 +188,9 @@ test "builder: simple expression" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    var expression = builder.expr("+");
+    var expression = builder.expression("+");
     const node = try expression.arg(try builder.int(1)).arg(try builder.int(2)).build();
-    try expectExpr(node, "+ 1 2");
+    try expectExpression(node, "+ 1 2");
 }
 
 test "builder: nested expression" {
@@ -198,12 +198,12 @@ test "builder: nested expression" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    var inner = builder.expr("+");
+    var inner = builder.expression("+");
     const inner_node = try inner.arg(try builder.int(1)).arg(try builder.int(2)).build();
 
-    var outer = builder.expr("+");
+    var outer = builder.expression("+");
     const root = try outer.arg(inner_node).arg(try builder.int(3)).build();
-    try expectExpr(root, "+ (+ 1 2) 3");
+    try expectExpression(root, "+ (+ 1 2) 3");
 }
 
 test "builder: scope thunk arg" {
@@ -211,9 +211,9 @@ test "builder: scope thunk arg" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    var expression = builder.expr("*");
+    var expression = builder.expression("*");
     const node = try expression.arg(try builder.scope("x")).arg(try builder.int(2)).build();
-    try expectExpr(node, "* :x 2");
+    try expectExpression(node, "* :x 2");
 }
 
 test "builder: asTopLevel" {
@@ -221,7 +221,7 @@ test "builder: asTopLevel" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    var expression = builder.expr("+");
+    var expression = builder.expression("+");
     const node = try expression.arg(try builder.int(1)).asTopLevel().build();
     try std.testing.expectEqual(
         AstExpression.MetaType.top_level,
@@ -237,7 +237,7 @@ test "builder: list literal" {
     var list = builder.list();
     const node = try list.arg(try builder.int(1)).arg(try builder.int(2)).arg(try builder.int(3)).build();
     try std.testing.expectEqual(AstExpression.MetaType.list_literal, node.body.expression.meta.meta_type);
-    try expectExpr(node, "list 1 2 3");
+    try expectExpression(node, "list 1 2 3");
 }
 
 test "builder: block literal" {
@@ -245,18 +245,18 @@ test "builder: block literal" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    var say1 = builder.expr("say");
-    var say2 = builder.expr("say");
+    var say1 = builder.expression("say");
+    var say2 = builder.expression("say");
     var block = builder.block();
     const node = try block
         .arg(try say1.arg(try builder.string("hello")).build())
         .arg(try say2.arg(try builder.string("world")).build())
         .build();
     try std.testing.expectEqual(AstExpression.MetaType.block_literal, node.body.expression.meta.meta_type);
-    try expectExpr(node, "proc (say hello) (say world)");
+    try expectExpression(node, "proc (say hello) (say world)");
 }
 
-test "builder: list vs expr list" {
+test "builder: list vs expression list" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
@@ -265,9 +265,9 @@ test "builder: list vs expr list" {
     const list_node = try list.arg(try builder.int(1)).build();
     try std.testing.expectEqual(AstExpression.MetaType.list_literal, list_node.body.expression.meta.meta_type);
 
-    var expression = builder.expr("list");
-    const expr_node = try expression.arg(try builder.int(1)).build();
-    try std.testing.expectEqual(AstExpression.MetaType.standard, expr_node.body.expression.meta.meta_type);
+    var expression = builder.expression("list");
+    const expression_node = try expression.arg(try builder.int(1)).build();
+    try std.testing.expectEqual(AstExpression.MetaType.standard, expression_node.body.expression.meta.meta_type);
 }
 
 test "builder: macro with value param" {
@@ -275,12 +275,12 @@ test "builder: macro with value param" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    var body_eb = builder.expr("*");
-    const body_node = try body_eb.arg(try builder.scope("x")).arg(try builder.int(2)).build();
+    var body_builder = builder.expression("*");
+    const body_node = try body_builder.arg(try builder.scope("x")).arg(try builder.int(2)).build();
 
     var macro = builder.macro("double");
-    const macro_def = try macro.param("x").body(body_node);
-    try expectMacro(macro_def, "double x | * :x 2 ;");
+    const macro_definition = try macro.param("x").body(body_node);
+    try expectMacro(macro_definition, "double x | * :x 2 ;");
 }
 
 test "builder: macro with deferred param" {
@@ -288,15 +288,15 @@ test "builder: macro with deferred param" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    var body_eb = builder.expr("proc");
-    const body_node = try body_eb
+    var body_builder = builder.expression("proc");
+    const body_node = try body_builder
         .arg(try builder.scope("action"))
         .arg(try builder.scope("action"))
         .build();
 
     var macro = builder.macro("do-twice");
-    const macro_def = try macro.deferredParam("action").body(body_node);
-    try expectMacro(macro_def, "do-twice ~action | proc :action :action ;");
+    const macro_definition = try macro.deferredParam("action").body(body_node);
+    try expectMacro(macro_definition, "do-twice ~action | proc :action :action ;");
 }
 
 test "builder: macro with no params" {
@@ -304,12 +304,12 @@ test "builder: macro with no params" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    var body_eb = builder.expr("say");
-    const body_node = try body_eb.arg(try builder.string("hello")).build();
+    var body_builder = builder.expression("say");
+    const body_node = try body_builder.arg(try builder.string("hello")).build();
 
     var macro = builder.macro("greet");
-    const macro_def = try macro.body(body_node);
-    try expectMacro(macro_def, "greet | say hello ;");
+    const macro_definition = try macro.body(body_node);
+    try expectMacro(macro_definition, "greet | say hello ;");
 }
 
 test "builder: complex macro" {
@@ -317,16 +317,16 @@ test "builder: complex macro" {
     defer arena.deinit();
     const builder = AstBuilder.init(arena.allocator());
 
-    var concat_eb = builder.expr("concat");
-    const concat_node = try concat_eb
+    var concat_builder = builder.expression("concat");
+    const concat_node = try concat_builder
         .arg(try builder.string("hello "))
         .arg(try builder.scope("name"))
         .build();
 
-    var say_eb = builder.expr("say");
-    const say_node = try say_eb.arg(concat_node).build();
+    var say_builder = builder.expression("say");
+    const say_node = try say_builder.arg(concat_node).build();
 
     var macro = builder.macro("greet");
-    const macro_def = try macro.param("name").body(say_node);
-    try expectMacro(macro_def, "greet name | say (concat \"hello \" :name) ;");
+    const macro_definition = try macro.param("name").body(say_node);
+    try expectMacro(macro_definition, "greet name | say (concat \"hello \" :name) ;");
 }

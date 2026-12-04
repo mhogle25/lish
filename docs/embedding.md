@@ -218,11 +218,11 @@ pub fn buildExamples(allocator: std.mem.Allocator, registry: *lish.Registry) !vo
     _ = try b.call("none");    // $none  (zero-argument call)
 
     // Expressions: chain .arg(), finish with .build()
-    var sum_builder = b.expr("+");
+    var sum_builder = b.expression("+");
     const sum = try sum_builder.arg(try b.int(1)).arg(try b.int(2)).build(); // + 1 2
 
     // Nested sub-expressions
-    var outer_builder = b.expr("+");
+    var outer_builder = b.expression("+");
     _ = try outer_builder.arg(sum).arg(try b.int(3)).build(); // + (+ 1 2) 3
 
     // Sugar types: meta type locked at construction
@@ -232,16 +232,16 @@ pub fn buildExamples(allocator: std.mem.Allocator, registry: *lish.Registry) !vo
     _ = try block_builder.arg(sum).arg(sum).build();                  // .block_literal
 
     // Top-level metadata override (rare)
-    var top_builder = b.expr("+");
+    var top_builder = b.expression("+");
     _ = try top_builder.arg(try b.int(1)).asTopLevel().build(); // .top_level
 
     // Macro definitions
-    var concat_builder = b.expr("concat");
+    var concat_builder = b.expression("concat");
     const concat_node = try concat_builder
         .arg(try b.string("hello "))
         .arg(try b.scope("name"))
         .build();
-    var say_builder = b.expr("say");
+    var say_builder = b.expression("say");
     const body = try say_builder.arg(concat_node).build();
 
     var macro_builder = b.macro("greet");

@@ -22,19 +22,19 @@ const Options = struct {
     max_list_length: ?usize = null,
 };
 
-fn evaluate(allocator: std.mem.Allocator, io: ?std.Io, opts: Options, source: []const u8) exec.ExecutionError!?Value {
+fn evaluate(allocator: std.mem.Allocator, io: ?std.Io, options: Options, source: []const u8) exec.ExecutionError!?Value {
     var failure: ?exec.ErrorCategory = null;
-    return evaluateNoting(allocator, io, opts, source, &failure);
+    return evaluateNoting(allocator, io, options, source, &failure);
 }
 
 /// Runs `source`, leaving a runtime error's category in `failure`.
-fn evaluateNoting(allocator: std.mem.Allocator, io: ?std.Io, opts: Options, source: []const u8, failure: *?exec.ErrorCategory) exec.ExecutionError!?Value {
+fn evaluateNoting(allocator: std.mem.Allocator, io: ?std.Io, options: Options, source: []const u8, failure: *?exec.ErrorCategory) exec.ExecutionError!?Value {
     var registry = exec.Registry.init(allocator);
     builtins.registerAll(&registry, allocator) catch return error.OutOfMemory;
-    if (opts.with_random) random.registerAll(&registry, allocator) catch return error.OutOfMemory;
+    if (options.with_random) random.registerAll(&registry, allocator) catch return error.OutOfMemory;
 
     var env = exec.Env{ .registry = &registry, .allocator = allocator, .io = io };
-    env.bounds.max_list_length = opts.max_list_length;
+    env.bounds.max_list_length = options.max_list_length;
     defer failure.* = if (env.runtime_error) |problem| problem.category else null;
 
     const ast_root = try parser.parse(allocator, source);
@@ -51,10 +51,10 @@ fn runUnit(env: *exec.Env, unit: exec.Unit) !?Value {
     return unit.root.run(env, &exec.Scope.EMPTY);
 }
 
-fn sweepNoTrap(allocator: std.mem.Allocator, io: ?std.Io, opts: Options, cases: []const []const u8) !void {
+fn sweepNoTrap(allocator: std.mem.Allocator, io: ?std.Io, options: Options, cases: []const []const u8) !void {
     for (cases) |source| {
         var failure: ?exec.ErrorCategory = null;
-        _ = evaluateNoting(allocator, io, opts, source, &failure) catch |err| switch (err) {
+        _ = evaluateNoting(allocator, io, options, source, &failure) catch |err| switch (err) {
             error.OutOfMemory => return err,
             else => {},
         };

@@ -10,7 +10,7 @@ const INITIAL_CAPACITY = 256;
 /// Every edit is all or nothing.
 pub const EditError = error{ LineFull, OutOfMemory };
 
-fn isWordChar(byte: u8) bool {
+fn isWordCharacter(byte: u8) bool {
     return std.ascii.isAlphanumeric(byte) or byte == '_';
 }
 
@@ -67,7 +67,7 @@ pub const LineBuffer = struct {
         self.cursor = 0;
     }
 
-    pub fn insertChar(self: *LineBuffer, byte: u8) EditError!void {
+    pub fn insertCharacter(self: *LineBuffer, byte: u8) EditError!void {
         return self.insertRepeated(byte, 1);
     }
 
@@ -88,12 +88,12 @@ pub const LineBuffer = struct {
 
     pub fn insertPair(self: *LineBuffer, open: u8, close: u8) EditError!void {
         try self.reserve(2);
-        try self.insertChar(open);
-        try self.insertChar(close);
+        try self.insertCharacter(open);
+        try self.insertCharacter(close);
         self.cursor -= 1;
     }
 
-    pub fn deleteCharBefore(self: *LineBuffer) void {
+    pub fn deleteCharacterBefore(self: *LineBuffer) void {
         if (self.cursor == 0) return;
 
         if (self.cursor < self.length) {
@@ -109,10 +109,10 @@ pub const LineBuffer = struct {
 
     pub fn deleteMatchedPair(self: *LineBuffer) bool {
         if (self.cursor == 0 or self.cursor >= self.length) return false;
-        const prev = self.data[self.cursor - 1];
+        const previous = self.data[self.cursor - 1];
         const next = self.data[self.cursor];
 
-        if (!isMatchedPair(prev, next)) return false;
+        if (!isMatchedPair(previous, next)) return false;
 
         if (self.cursor + 1 < self.length) {
             @memmove(
@@ -127,7 +127,7 @@ pub const LineBuffer = struct {
         return true;
     }
 
-    pub fn deleteCharAt(self: *LineBuffer) void {
+    pub fn deleteCharacterAt(self: *LineBuffer) void {
         if (self.cursor >= self.length) return;
 
         if (self.cursor + 1 < self.length) {
@@ -158,16 +158,16 @@ pub const LineBuffer = struct {
 
     pub fn cursorWordRight(self: *LineBuffer) void {
         var position = self.cursor;
-        while (position < self.length and !isWordChar(self.data[position])) position += 1;
-        while (position < self.length and isWordChar(self.data[position])) position += 1;
+        while (position < self.length and !isWordCharacter(self.data[position])) position += 1;
+        while (position < self.length and isWordCharacter(self.data[position])) position += 1;
 
         self.cursor = position;
     }
 
     pub fn cursorWordLeft(self: *LineBuffer) void {
         var position = self.cursor;
-        while (position > 0 and !isWordChar(self.data[position - 1])) position -= 1;
-        while (position > 0 and isWordChar(self.data[position - 1])) position -= 1;
+        while (position > 0 and !isWordCharacter(self.data[position - 1])) position -= 1;
+        while (position > 0 and isWordCharacter(self.data[position - 1])) position -= 1;
 
         self.cursor = position;
     }
@@ -185,21 +185,21 @@ pub const LineBuffer = struct {
         if (self.cursor == 0) return;
 
         var target = self.cursor;
-        while (target > 0 and !isWordChar(self.data[target - 1])) target -= 1;
-        while (target > 0 and isWordChar(self.data[target - 1])) target -= 1;
+        while (target > 0 and !isWordCharacter(self.data[target - 1])) target -= 1;
+        while (target > 0 and isWordCharacter(self.data[target - 1])) target -= 1;
 
-        const chars_deleted = self.cursor - target;
+        const characters_deleted = self.cursor - target;
 
-        if (chars_deleted == 0) return;
+        if (characters_deleted == 0) return;
 
         if (self.cursor < self.length) {
             @memmove(
-                self.data[target .. self.length - chars_deleted],
+                self.data[target .. self.length - characters_deleted],
                 self.data[self.cursor..self.length],
             );
         }
 
-        self.length -= chars_deleted;
+        self.length -= characters_deleted;
         self.cursor = target;
     }
 
@@ -243,7 +243,7 @@ pub fn rowOf(content: []const u8, offset: usize) usize {
     return row;
 }
 
-pub fn colOf(content: []const u8, offset: usize) usize {
+pub fn columnOf(content: []const u8, offset: usize) usize {
     var last_newline: ?usize = null;
     const limit = @min(offset, content.len);
 
@@ -276,7 +276,7 @@ pub fn offsetAt(content: []const u8, row: usize, column: usize) usize {
 }
 
 fn testInsertString(buffer: *LineBuffer, string: []const u8) EditError!void {
-    for (string) |byte| try buffer.insertChar(byte);
+    for (string) |byte| try buffer.insertCharacter(byte);
 }
 
 test "line buffer: insert characters" {
@@ -293,7 +293,7 @@ test "line buffer: insert in middle" {
     defer buffer.deinit();
     try testInsertString(&buffer, "hllo");
     buffer.cursor = 1;
-    try buffer.insertChar('e');
+    try buffer.insertCharacter('e');
     try std.testing.expectEqualStrings("hello", buffer.slice());
     try std.testing.expectEqual(@as(usize, 2), buffer.cursor);
 }
@@ -302,7 +302,7 @@ test "line buffer: delete backward" {
     var buffer = LineBuffer.init(std.testing.allocator);
     defer buffer.deinit();
     try testInsertString(&buffer, "hello");
-    buffer.deleteCharBefore();
+    buffer.deleteCharacterBefore();
     try std.testing.expectEqualStrings("hell", buffer.slice());
     try std.testing.expectEqual(@as(usize, 4), buffer.cursor);
 }
@@ -312,7 +312,7 @@ test "line buffer: delete backward in middle" {
     defer buffer.deinit();
     try testInsertString(&buffer, "hello");
     buffer.cursor = 3;
-    buffer.deleteCharBefore();
+    buffer.deleteCharacterBefore();
     try std.testing.expectEqualStrings("helo", buffer.slice());
     try std.testing.expectEqual(@as(usize, 2), buffer.cursor);
 }
@@ -334,7 +334,7 @@ test "line buffer: delete backward at beginning does nothing" {
     defer buffer.deinit();
     try testInsertString(&buffer, "hello");
     buffer.cursor = 0;
-    buffer.deleteCharBefore();
+    buffer.deleteCharacterBefore();
     try std.testing.expectEqualStrings("hello", buffer.slice());
     try std.testing.expectEqual(@as(usize, 0), buffer.cursor);
 }
@@ -344,7 +344,7 @@ test "line buffer: delete forward" {
     defer buffer.deinit();
     try testInsertString(&buffer, "hello");
     buffer.cursor = 2;
-    buffer.deleteCharAt();
+    buffer.deleteCharacterAt();
     try std.testing.expectEqualStrings("helo", buffer.slice());
     try std.testing.expectEqual(@as(usize, 2), buffer.cursor);
 }
@@ -353,7 +353,7 @@ test "line buffer: delete forward at end does nothing" {
     var buffer = LineBuffer.init(std.testing.allocator);
     defer buffer.deinit();
     try testInsertString(&buffer, "hello");
-    buffer.deleteCharAt();
+    buffer.deleteCharacterAt();
     try std.testing.expectEqualStrings("hello", buffer.slice());
 }
 
@@ -508,20 +508,20 @@ test "rowOf: counts newlines before offset" {
     try std.testing.expectEqual(@as(usize, 2), rowOf("a\nb\nc", 4));
 }
 
-test "colOf: bytes since last newline" {
-    try std.testing.expectEqual(@as(usize, 0), colOf("abc", 0));
-    try std.testing.expectEqual(@as(usize, 2), colOf("abc", 2));
-    try std.testing.expectEqual(@as(usize, 0), colOf("abc\ndef", 4));
-    try std.testing.expectEqual(@as(usize, 2), colOf("abc\ndef", 6));
-    try std.testing.expectEqual(@as(usize, 3), colOf("abc\ndef", 7));
+test "columnOf: bytes since last newline" {
+    try std.testing.expectEqual(@as(usize, 0), columnOf("abc", 0));
+    try std.testing.expectEqual(@as(usize, 2), columnOf("abc", 2));
+    try std.testing.expectEqual(@as(usize, 0), columnOf("abc\ndef", 4));
+    try std.testing.expectEqual(@as(usize, 2), columnOf("abc\ndef", 6));
+    try std.testing.expectEqual(@as(usize, 3), columnOf("abc\ndef", 7));
 }
 
-test "offsetAt: round-trip with rowOf/colOf" {
+test "offsetAt: round-trip with rowOf/columnOf" {
     const content = "abc\ndefg\nhi";
     var offset: usize = 0;
     while (offset <= content.len) : (offset += 1) {
         const row = rowOf(content, offset);
-        const column = colOf(content, offset);
+        const column = columnOf(content, offset);
         try std.testing.expectEqual(offset, offsetAt(content, row, column));
     }
 }
@@ -541,7 +541,7 @@ test "line buffer: grows past 4096 bytes and keeps every byte" {
     var buffer = LineBuffer.init(std.testing.allocator);
     defer buffer.deinit();
 
-    for (0..5000) |_| try buffer.insertChar('x');
+    for (0..5000) |_| try buffer.insertCharacter('x');
     try std.testing.expectEqual(@as(usize, 5000), buffer.length);
     for (buffer.slice()) |byte| try std.testing.expectEqual(@as(u8, 'x'), byte);
 
@@ -559,6 +559,6 @@ test "line buffer: at LINE_MAX_LENGTH an edit is refused whole and the line is u
 
     try buffer.insertPair(tok.EXPRESSION_OPEN, tok.EXPRESSION_CLOSE);
     try std.testing.expectEqual(@as(usize, LINE_MAX_LENGTH), buffer.length);
-    try std.testing.expectError(error.LineFull, buffer.insertChar('y'));
+    try std.testing.expectError(error.LineFull, buffer.insertCharacter('y'));
     try std.testing.expectEqual(@as(usize, LINE_MAX_LENGTH), buffer.length);
 }

@@ -18,7 +18,7 @@ const RawModeError = posix.TermiosSetError || std.Io.Writer.Error;
 
 pub const ReadLineError = Allocator.Error || std.Io.Writer.Error || posix.TermiosSetError || posix.ReadError;
 const rowOf = buffer_mod.rowOf;
-const colOf = buffer_mod.colOf;
+const columnOf = buffer_mod.columnOf;
 const offsetAt = buffer_mod.offsetAt;
 const EscapeParser = escape_mod.Parser;
 const EscapeAction = escape_mod.Action;
@@ -57,7 +57,7 @@ const OpenTracker = struct {
     fn isOpen(self: *OpenTracker, command: []const u8) bool {
         var lexer = Lexer{ .source = command[self.resume_at..] };
         while (true) {
-            const before = lexer.idx;
+            const before = lexer.index;
             const piece = lexer.nextToken();
             switch (piece.type) {
                 .eof => {
@@ -276,7 +276,7 @@ pub const LineEditor = struct {
                         self.renderer.reset();
                         return .eof;
                     }
-                    self.buffer.deleteCharAt();
+                    self.buffer.deleteCharacterAt();
                     try self.renderer.render(self.buffer.slice(), self.buffer.cursor);
                 },
             }
@@ -386,7 +386,7 @@ pub const LineEditor = struct {
         switch (self.paste) {
             .not_pasting => {},
             .pasting => {
-                try self.buffer.insertChar(byte);
+                try self.buffer.insertCharacter(byte);
                 return .continue_reading;
             },
             .pasting_but_full => return .continue_reading,
@@ -418,7 +418,7 @@ pub const LineEditor = struct {
 
             else => {
                 if (byte >= 0x20 and byte < 0x7f) {
-                    try self.buffer.insertChar(byte);
+                    try self.buffer.insertCharacter(byte);
                 }
             },
         }
@@ -435,7 +435,7 @@ pub const LineEditor = struct {
             .move_word_left => self.buffer.cursorWordLeft(),
             .home => self.buffer.cursorToBeginning(),
             .end => self.buffer.cursorToEnd(),
-            .delete_forward => self.buffer.deleteCharAt(),
+            .delete_forward => self.buffer.deleteCharacterAt(),
             .insert_newline => try self.insertNewlineWithIndent(),
             .dedent => self.dedentCurrentLine(),
             .paste_start => self.paste = .pasting,
@@ -447,7 +447,7 @@ pub const LineEditor = struct {
 
     fn handleOpenBracket(self: *LineEditor, open: u8, close: u8) EditError!void {
         if (self.autopair_insert) return self.buffer.insertPair(open, close);
-        try self.buffer.insertChar(open);
+        try self.buffer.insertCharacter(open);
     }
 
     fn handleCloseBracket(self: *LineEditor, close: u8) EditError!void {
@@ -459,11 +459,11 @@ pub const LineEditor = struct {
                 }
             }
         }
-        try self.buffer.insertChar(close);
+        try self.buffer.insertCharacter(close);
     }
 
     fn handleQuote(self: *LineEditor, quote: u8) EditError!void {
-        if (!self.autopair_insert) return self.buffer.insertChar(quote);
+        if (!self.autopair_insert) return self.buffer.insertCharacter(quote);
         if (self.buffer.peek(self.buffer.cursor)) |character| {
             if (character == quote) {
                 self.buffer.cursorRight();
@@ -477,7 +477,7 @@ pub const LineEditor = struct {
         if (self.buffer.cursor == 0) return;
         if (self.bracket_expand and self.collapseExpandedPairIfApplicable()) return;
         if (self.autopair_delete and self.buffer.deleteMatchedPair()) return;
-        self.buffer.deleteCharBefore();
+        self.buffer.deleteCharacterBefore();
     }
 
     fn collapseExpandedPairIfApplicable(self: *LineEditor) bool {
@@ -498,13 +498,13 @@ pub const LineEditor = struct {
 
         const open = self.buffer.data[line_start - 2];
 
-        var close_pos = line_end + 1;
-        while (close_pos < self.buffer.length and
-            (self.buffer.data[close_pos] == ' ' or self.buffer.data[close_pos] == '\t')) : (close_pos += 1)
+        var close_position = line_end + 1;
+        while (close_position < self.buffer.length and
+            (self.buffer.data[close_position] == ' ' or self.buffer.data[close_position] == '\t')) : (close_position += 1)
         {}
-        if (close_pos >= self.buffer.length) return false;
+        if (close_position >= self.buffer.length) return false;
 
-        const close = self.buffer.data[close_pos];
+        const close = self.buffer.data[close_position];
         const matches = switch (open) {
             tok.EXPRESSION_OPEN => close == tok.EXPRESSION_CLOSE,
             tok.LIST_OPEN => close == tok.LIST_CLOSE,
@@ -514,14 +514,14 @@ pub const LineEditor = struct {
         if (!matches) return false;
 
         const delete_from = line_start - 1;
-        const delete_to = close_pos;
-        const delete_len = delete_to - delete_from;
+        const delete_to = close_position;
+        const delete_length = delete_to - delete_from;
 
         var j = delete_to;
         while (j < self.buffer.length) : (j += 1) {
-            self.buffer.data[j - delete_len] = self.buffer.data[j];
+            self.buffer.data[j - delete_length] = self.buffer.data[j];
         }
-        self.buffer.length -= delete_len;
+        self.buffer.length -= delete_length;
         self.buffer.cursor = delete_from;
         return true;
     }
@@ -534,19 +534,19 @@ pub const LineEditor = struct {
 
     fn handleUpKey(self: *LineEditor) EditError!void {
         const content = self.buffer.slice();
-        const cur_row = rowOf(content, self.buffer.cursor);
-        if (cur_row == 0) return self.history.up(&self.buffer);
-        const cur_col = colOf(content, self.buffer.cursor);
-        self.buffer.cursor = offsetAt(content, cur_row - 1, cur_col);
+        const current_row = rowOf(content, self.buffer.cursor);
+        if (current_row == 0) return self.history.up(&self.buffer);
+        const current_column = columnOf(content, self.buffer.cursor);
+        self.buffer.cursor = offsetAt(content, current_row - 1, current_column);
     }
 
     fn handleDownKey(self: *LineEditor) EditError!void {
         const content = self.buffer.slice();
-        const cur_row = rowOf(content, self.buffer.cursor);
+        const current_row = rowOf(content, self.buffer.cursor);
         const last_row = rowOf(content, content.len);
-        if (cur_row >= last_row) return self.history.down(&self.buffer);
-        const cur_col = colOf(content, self.buffer.cursor);
-        self.buffer.cursor = offsetAt(content, cur_row + 1, cur_col);
+        if (current_row >= last_row) return self.history.down(&self.buffer);
+        const current_column = columnOf(content, self.buffer.cursor);
+        self.buffer.cursor = offsetAt(content, current_row + 1, current_column);
     }
 
     fn insertTab(self: *LineEditor) EditError!void {
@@ -570,7 +570,7 @@ pub const LineEditor = struct {
         if (self.bracket_expand and self.cursorInsideMatchedPair()) return self.expandPairAcrossLines(level);
 
         try self.buffer.reserve(1 + self.indentLength(level));
-        try self.buffer.insertChar('\n');
+        try self.buffer.insertCharacter('\n');
         try self.insertIndent(level);
     }
 
@@ -598,12 +598,12 @@ pub const LineEditor = struct {
     fn expandPairAcrossLines(self: *LineEditor, level: usize) EditError!void {
         try self.buffer.reserve(2 + self.indentLength(level) + self.indentLength(level -| 1));
 
-        try self.buffer.insertChar('\n');
+        try self.buffer.insertCharacter('\n');
         try self.insertIndent(level);
 
         const cursor_after_middle = self.buffer.cursor;
 
-        try self.buffer.insertChar('\n');
+        try self.buffer.insertCharacter('\n');
         try self.insertIndent(level -| 1);
 
         self.buffer.cursor = cursor_after_middle;
@@ -611,8 +611,8 @@ pub const LineEditor = struct {
 
     // Helpers for testing: expose internal state without needing a terminal
 
-    var test_discard_buf: [256]u8 = undefined;
-    var test_discarding: std.Io.Writer.Discarding = .init(&test_discard_buf);
+    var test_discard_buffer: [256]u8 = undefined;
+    var test_discarding: std.Io.Writer.Discarding = .init(&test_discard_buffer);
 
     fn testInit() LineEditor {
         return .{
@@ -625,7 +625,7 @@ pub const LineEditor = struct {
     }
 
     fn testInsertString(self: *LineEditor, string: []const u8) EditError!void {
-        for (string) |byte| try self.buffer.insertChar(byte);
+        for (string) |byte| try self.buffer.insertCharacter(byte);
     }
 
     fn getLineSlice(self: *const LineEditor) []const u8 {
@@ -789,15 +789,15 @@ test "Tab inserts INDENT_WIDTH spaces at cursor" {
 
     try editor.testInsertString("foo");
     try editor.insertTab();
-    var expected_buf: [16]u8 = undefined;
+    var expected_buffer: [16]u8 = undefined;
     var length: usize = 3;
-    @memcpy(expected_buf[0..3], "foo");
+    @memcpy(expected_buffer[0..3], "foo");
     var i: usize = 0;
     while (i < INDENT_WIDTH) : (i += 1) {
-        expected_buf[length] = ' ';
+        expected_buffer[length] = ' ';
         length += 1;
     }
-    try std.testing.expectEqualStrings(expected_buf[0..length], editor.buffer.slice());
+    try std.testing.expectEqualStrings(expected_buffer[0..length], editor.buffer.slice());
     try std.testing.expectEqual(@as(usize, 3 + INDENT_WIDTH), editor.buffer.cursor);
 }
 
@@ -805,22 +805,22 @@ test "Shift+Tab removes leading spaces from current line" {
     var editor = LineEditor.testInit();
     defer editor.deinit();
 
-    var leading_buf: [32]u8 = undefined;
+    var leading_buffer: [32]u8 = undefined;
     var total: usize = 0;
     while (total < INDENT_WIDTH * 2) : (total += 1) {
-        leading_buf[total] = ' ';
+        leading_buffer[total] = ' ';
     }
-    @memcpy(leading_buf[total..][0..3], "foo");
-    try editor.testInsertString(leading_buf[0 .. total + 3]);
+    @memcpy(leading_buffer[total..][0..3], "foo");
+    try editor.testInsertString(leading_buffer[0 .. total + 3]);
     editor.dedentCurrentLine();
 
     var expected: [32]u8 = undefined;
-    var elen: usize = 0;
-    while (elen < INDENT_WIDTH) : (elen += 1) {
-        expected[elen] = ' ';
+    var expected_length: usize = 0;
+    while (expected_length < INDENT_WIDTH) : (expected_length += 1) {
+        expected[expected_length] = ' ';
     }
-    @memcpy(expected[elen..][0..3], "foo");
-    try std.testing.expectEqualStrings(expected[0 .. elen + 3], editor.buffer.slice());
+    @memcpy(expected[expected_length..][0..3], "foo");
+    try std.testing.expectEqualStrings(expected[0 .. expected_length + 3], editor.buffer.slice());
 }
 
 test "Shift+Tab on line with no leading spaces is a no-op" {
@@ -851,14 +851,14 @@ test "Shift+Tab dedents the current line in a multi-line buffer" {
 
     var expected: [64]u8 = undefined;
     @memcpy(expected[0..4], "foo\n");
-    var epos: usize = 4;
+    var expected_position: usize = 4;
     var j: usize = 0;
     while (j < INDENT_WIDTH) : (j += 1) {
-        expected[epos] = ' ';
-        epos += 1;
+        expected[expected_position] = ' ';
+        expected_position += 1;
     }
-    @memcpy(expected[epos..][0..3], "bar");
-    try std.testing.expectEqualStrings(expected[0 .. epos + 3], editor.buffer.slice());
+    @memcpy(expected[expected_position..][0..3], "bar");
+    try std.testing.expectEqualStrings(expected[0 .. expected_position + 3], editor.buffer.slice());
 }
 
 test "Alt+Enter inside `(|)` expands the pair across two lines" {

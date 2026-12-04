@@ -46,7 +46,7 @@ pub const Mode = enum {
 
 pub const Lexer = struct {
     source: []const u8,
-    idx: usize = 0,
+    index: usize = 0,
     line: usize = 1,
     column: usize = 1,
 
@@ -57,108 +57,108 @@ pub const Lexer = struct {
     comment_sink: ?*CommentSink = null,
 
     pub const State = struct {
-        idx: usize,
+        index: usize,
         line: usize,
         column: usize,
     };
 
     pub fn getState(self: Lexer) State {
-        return .{ .idx = self.idx, .line = self.line, .column = self.column };
+        return .{ .index = self.index, .line = self.line, .column = self.column };
     }
 
     pub fn setState(self: *Lexer, state: State) void {
-        self.idx = state.idx;
+        self.index = state.index;
         self.line = state.line;
         self.column = state.column;
     }
 
     pub fn nextToken(self: *Lexer) Token {
-        if (self.idx >= self.source.len) {
+        if (self.index >= self.source.len) {
             return .{
                 .type = .eof,
                 .lexeme = "",
-                .start = @intCast(self.idx),
-                .end = @intCast(self.idx),
+                .start = @intCast(self.index),
+                .end = @intCast(self.index),
                 .line = @intCast(self.line),
                 .column = @intCast(self.column),
             };
         }
 
         while (true) {
-            while (self.idx < self.source.len and isWhitespace(self.source[self.idx])) {
-                switch (self.source[self.idx]) {
+            while (self.index < self.source.len and isWhitespace(self.source[self.index])) {
+                switch (self.source[self.index]) {
                     tok.CARRIAGE_RETURN => self.handleCarriageReturn(),
                     tok.NEWLINE => self.handleNewline(),
                     else => self.column += 1,
                 }
 
-                self.idx += 1;
+                self.index += 1;
             }
 
-            if (self.idx + 1 < self.source.len and
-                self.source[self.idx] == tok.COMMENT and
-                self.source[self.idx + 1] == tok.COMMENT)
+            if (self.index + 1 < self.source.len and
+                self.source[self.index] == tok.COMMENT and
+                self.source[self.index + 1] == tok.COMMENT)
             {
-                const comment_start = self.idx;
-                self.idx += 2;
+                const comment_start = self.index;
+                self.index += 2;
                 self.column += 2;
 
-                while (self.idx < self.source.len) {
-                    if (self.source[self.idx] == tok.NEWLINE) break;
-                    if (self.source[self.idx] == tok.CARRIAGE_RETURN) break;
-                    if (self.idx + 1 < self.source.len and
-                        self.source[self.idx] == tok.COMMENT and
-                        self.source[self.idx + 1] == tok.COMMENT)
+                while (self.index < self.source.len) {
+                    if (self.source[self.index] == tok.NEWLINE) break;
+                    if (self.source[self.index] == tok.CARRIAGE_RETURN) break;
+                    if (self.index + 1 < self.source.len and
+                        self.source[self.index] == tok.COMMENT and
+                        self.source[self.index + 1] == tok.COMMENT)
                     {
-                        self.idx += 2;
+                        self.index += 2;
                         self.column += 2;
                         break;
                     }
-                    self.idx += 1;
+                    self.index += 1;
                     self.column += 1;
                 }
-                if (self.comment_sink) |sink| sink.record(@intCast(comment_start), @intCast(self.idx));
+                if (self.comment_sink) |sink| sink.record(@intCast(comment_start), @intCast(self.index));
                 continue;
             }
 
             break;
         }
 
-        if (self.idx >= self.source.len) {
+        if (self.index >= self.source.len) {
             return .{
                 .type = .eof,
                 .lexeme = "",
-                .start = @intCast(self.idx),
-                .end = @intCast(self.idx),
+                .start = @intCast(self.index),
+                .end = @intCast(self.index),
                 .line = @intCast(self.line),
                 .column = @intCast(self.column),
             };
         }
 
-        const first = self.source[self.idx];
-        const start = self.idx;
+        const first = self.source[self.index];
+        const start = self.index;
 
         return switch (first) {
-            tok.EXPRESSION_SINGLE => self.singleCharToken(.call_expression_symbol, start),
-            tok.SCOPE_THUNK => self.singleCharToken(.call_scope_thunk_symbol, start),
-            tok.MACRO_BREAK => self.singleCharToken(.macro_break, start),
+            tok.EXPRESSION_SINGLE => self.singleCharacterToken(.call_expression_symbol, start),
+            tok.SCOPE_THUNK => self.singleCharacterToken(.call_scope_thunk_symbol, start),
+            tok.MACRO_BREAK => self.singleCharacterToken(.macro_break, start),
 
-            tok.EXPRESSION_OPEN => self.singleCharToken(.expression_opening_bracket, start),
-            tok.EXPRESSION_CLOSE => self.singleCharToken(.expression_closing_bracket, start),
-            tok.LIST_OPEN => self.singleCharToken(.list_opening_bracket, start),
-            tok.LIST_CLOSE => self.singleCharToken(.list_closing_bracket, start),
-            tok.BLOCK_OPEN => self.singleCharToken(.block_opening_bracket, start),
-            tok.BLOCK_CLOSE => self.singleCharToken(.block_closing_bracket, start),
+            tok.EXPRESSION_OPEN => self.singleCharacterToken(.expression_opening_bracket, start),
+            tok.EXPRESSION_CLOSE => self.singleCharacterToken(.expression_closing_bracket, start),
+            tok.LIST_OPEN => self.singleCharacterToken(.list_opening_bracket, start),
+            tok.LIST_CLOSE => self.singleCharacterToken(.list_closing_bracket, start),
+            tok.BLOCK_OPEN => self.singleCharacterToken(.block_opening_bracket, start),
+            tok.BLOCK_CLOSE => self.singleCharacterToken(.block_closing_bracket, start),
 
             tok.QUOTE_DOUBLE => self.makeStringLiteralToken(tok.QUOTE_DOUBLE),
             tok.QUOTE_SINGLE => self.makeStringLiteralToken(tok.QUOTE_SINGLE),
 
             tok.MACRO_SEPARATOR => if (self.mode == .header)
-                self.singleCharToken(.macro_separator, start)
+                self.singleCharacterToken(.macro_separator, start)
             else
                 self.makeTermToken(),
             tok.DEFERRED => if (self.mode == .header)
-                self.singleCharToken(.deferred_macro_param_symbol, start)
+                self.singleCharacterToken(.deferred_macro_param_symbol, start)
             else
                 self.makeTermToken(),
 
@@ -166,65 +166,65 @@ pub const Lexer = struct {
         };
     }
 
-    fn singleCharToken(self: *Lexer, token_type: TokenType, start: usize) Token {
-        self.idx += 1;
+    fn singleCharacterToken(self: *Lexer, token_type: TokenType, start: usize) Token {
+        self.index += 1;
         const column = self.column;
         self.column += 1;
         return .{
             .type = token_type,
-            .lexeme = self.source[start..self.idx],
+            .lexeme = self.source[start..self.index],
             .start = @intCast(start),
-            .end = @intCast(self.idx),
+            .end = @intCast(self.index),
             .line = @intCast(self.line),
             .column = @intCast(column),
         };
     }
 
     fn makeTermToken(self: *Lexer) Token {
-        const start = self.idx;
+        const start = self.index;
         const starting_line = self.line;
         const starting_column = self.column;
         var invalid_escape_count: usize = 0;
 
         var is_number = true;
-        var is_last_char_decimal = false;
-        var is_last_char_negative = false;
+        var is_last_character_decimal = false;
+        var is_last_character_negative = false;
         var decimal_point_count: usize = 0;
 
-        while (self.idx < self.source.len) {
-            const current = self.source[self.idx];
+        while (self.index < self.source.len) {
+            const current = self.source[self.index];
 
             const is_wall = if (self.mode == .header)
                 tok.isHeaderWall(current)
             else
-                tok.isReservedChar(current);
+                tok.isReservedCharacter(current);
             if (isWhitespace(current) or is_wall)
                 break;
 
-            is_last_char_decimal = false;
-            is_last_char_negative = false;
+            is_last_character_decimal = false;
+            is_last_character_negative = false;
 
             if (!std.ascii.isDigit(current)) {
                 const is_valid_decimal = current == tok.DECIMAL_POINT and decimal_point_count == 0;
-                const is_valid_negative = current == tok.NEGATIVE_SIGN and self.idx == start;
+                const is_valid_negative = current == tok.NEGATIVE_SIGN and self.index == start;
 
                 if (is_valid_decimal) {
                     decimal_point_count += 1;
-                    is_last_char_decimal = true;
+                    is_last_character_decimal = true;
                 }
                 if (is_valid_negative)
-                    is_last_char_negative = true;
+                    is_last_character_negative = true;
 
                 if (!is_valid_decimal and !is_valid_negative)
                     is_number = false;
             }
 
             if (current == tok.BACKSLASH) {
-                if (self.idx + 1 < self.source.len) {
-                    if (tok.idenEscSymToChar(self.source[self.idx + 1]) == null) {
+                if (self.index + 1 < self.source.len) {
+                    if (tok.identifierEscapeSymbolToCharacter(self.source[self.index + 1]) == null) {
                         invalid_escape_count += 1;
                     }
-                    self.idx += 1;
+                    self.index += 1;
                     self.column += 1;
                 } else {
                     invalid_escape_count += 1;
@@ -232,10 +232,10 @@ pub const Lexer = struct {
             }
 
             self.column += 1;
-            self.idx += 1;
+            self.index += 1;
         }
 
-        if (is_last_char_decimal or is_last_char_negative)
+        if (is_last_character_decimal or is_last_character_negative)
             is_number = false;
 
         var token_type: TokenType = .identifier;
@@ -247,14 +247,14 @@ pub const Lexer = struct {
                 token_type = .float;
         }
 
-        if (self.idx - start > tok.TERM_MAX_LENGTH)
+        if (self.index - start > tok.TERM_MAX_LENGTH)
             token_type = .too_long_term;
 
         return .{
             .type = token_type,
-            .lexeme = self.source[start..self.idx],
+            .lexeme = self.source[start..self.index],
             .start = @intCast(start),
-            .end = @intCast(self.idx),
+            .end = @intCast(self.index),
             .line = @intCast(starting_line),
             .column = @intCast(starting_column),
             .invalid_escape_count = invalid_escape_count,
@@ -262,18 +262,18 @@ pub const Lexer = struct {
     }
 
     fn makeStringLiteralToken(self: *Lexer, quote: u8) Token {
-        self.idx += 1;
-        const start = self.idx;
+        self.index += 1;
+        const start = self.index;
         const starting_line = self.line;
         const starting_column = self.column;
         var invalid_escape_count: usize = 0;
 
-        while (self.idx < self.source.len) {
-            const current = self.source[self.idx];
+        while (self.index < self.source.len) {
+            const current = self.source[self.index];
 
             if (current == quote) {
-                const end = self.idx;
-                self.idx += 1;
+                const end = self.index;
+                self.index += 1;
 
                 var token_type: TokenType = .string_literal;
                 if (end - start > tok.STRING_LITERAL_MAX_LENGTH)
@@ -295,11 +295,11 @@ pub const Lexer = struct {
                 tok.CARRIAGE_RETURN => self.handleCarriageReturn(),
                 tok.NEWLINE => self.handleNewline(),
                 tok.BACKSLASH => {
-                    if (self.idx + 1 < self.source.len) {
-                        if (tok.escSymToChar(self.source[self.idx + 1]) == null) {
+                    if (self.index + 1 < self.source.len) {
+                        if (tok.escapeSymbolToCharacter(self.source[self.index + 1]) == null) {
                             invalid_escape_count += 1;
                         }
-                        self.idx += 1;
+                        self.index += 1;
                         self.column += 2;
                     } else {
                         invalid_escape_count += 1;
@@ -309,7 +309,7 @@ pub const Lexer = struct {
                 else => self.column += 1,
             }
 
-            self.idx += 1;
+            self.index += 1;
         }
 
         return .{
@@ -325,8 +325,8 @@ pub const Lexer = struct {
     }
 
     fn handleCarriageReturn(self: *Lexer) void {
-        if (self.idx + 1 < self.source.len and self.source[self.idx + 1] == tok.NEWLINE) {
-            self.idx += 1;
+        if (self.index + 1 < self.source.len and self.source[self.index + 1] == tok.NEWLINE) {
+            self.index += 1;
         }
         self.line += 1;
         self.column = 1;
@@ -338,8 +338,8 @@ pub const Lexer = struct {
     }
 };
 
-fn isWhitespace(char: u8) bool {
-    return std.ascii.isWhitespace(char);
+fn isWhitespace(character: u8) bool {
+    return std.ascii.isWhitespace(character);
 }
 
 test "lex simple expression" {

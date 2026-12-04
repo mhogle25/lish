@@ -44,12 +44,12 @@ pub const FailOnceAllocator = struct {
         return self.child.rawAlloc(length, alignment, return_address);
     }
 
-    fn resize(context: *anyopaque, memory: []u8, alignment: Alignment, new_len: usize, return_address: usize) bool {
-        return fromContext(context).child.rawResize(memory, alignment, new_len, return_address);
+    fn resize(context: *anyopaque, memory: []u8, alignment: Alignment, new_length: usize, return_address: usize) bool {
+        return fromContext(context).child.rawResize(memory, alignment, new_length, return_address);
     }
 
-    fn remap(context: *anyopaque, memory: []u8, alignment: Alignment, new_len: usize, return_address: usize) ?[*]u8 {
-        return fromContext(context).child.rawRemap(memory, alignment, new_len, return_address);
+    fn remap(context: *anyopaque, memory: []u8, alignment: Alignment, new_length: usize, return_address: usize) ?[*]u8 {
+        return fromContext(context).child.rawRemap(memory, alignment, new_length, return_address);
     }
 
     fn free(context: *anyopaque, memory: []u8, alignment: Alignment, return_address: usize) void {

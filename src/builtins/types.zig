@@ -54,7 +54,7 @@ fn intOp(args: Args) ExecutionError!?Value {
     const value = maybe_value orelse return null;
     return switch (value) {
         .int => value,
-        .float => |float_val| .{ .int = val.floatToInt(float_val) },
+        .float => |float_value| .{ .int = val.floatToInt(float_value) },
         .string => |text| {
             const parsed = std.fmt.parseInt(i64, text, 10) catch return null;
             return .{ .int = parsed };
@@ -69,7 +69,7 @@ fn floatOp(args: Args) ExecutionError!?Value {
     const value = maybe_value orelse return null;
     return switch (value) {
         .float => value,
-        .int => |int_val| .{ .float = @floatFromInt(int_val) },
+        .int => |int_value| .{ .float = @floatFromInt(int_value) },
         .string => |text| {
             const parsed = std.fmt.parseFloat(f64, text) catch return null;
             return .{ .float = parsed };

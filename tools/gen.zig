@@ -30,8 +30,8 @@ const std = @import("std");
 const lish = @import("lish");
 const token = lish.token;
 
-const CHAR_MIN = 0x20;
-const CHAR_MAX = 0x7E;
+const CHARACTER_MIN = 0x20;
+const CHARACTER_MAX = 0x7E;
 const LIMIT_MIN = 256;
 
 const HEADER =
@@ -48,13 +48,13 @@ const Constant = struct {
 fn collect(comptime low: i128, comptime high: i128) []const Constant {
     comptime {
         var out: []const Constant = &.{};
-        for (@typeInfo(token).@"struct".decl_names) |decl_name| {
-            const value = @field(token, decl_name);
+        for (@typeInfo(token).@"struct".decl_names) |declaration_name| {
+            const value = @field(token, declaration_name);
             switch (@typeInfo(@TypeOf(value))) {
                 .int, .comptime_int => {
                     const wide: i128 = value;
                     if (wide >= low and wide <= high) {
-                        out = out ++ &[_]Constant{.{ .name = decl_name, .value = wide }};
+                        out = out ++ &[_]Constant{.{ .name = declaration_name, .value = wide }};
                     }
                 },
                 else => {},
@@ -64,7 +64,7 @@ fn collect(comptime low: i128, comptime high: i128) []const Constant {
     }
 }
 
-const characters = collect(CHAR_MIN, CHAR_MAX);
+const characters = collect(CHARACTER_MIN, CHARACTER_MAX);
 const limits = collect(LIMIT_MIN, std.math.maxInt(i128));
 
 fn longestName(comptime sets: []const []const Constant) comptime_int {
@@ -83,7 +83,7 @@ fn padding(comptime name: []const u8, comptime width: comptime_int) []const u8 {
 }
 
 fn jsValue(comptime value: i128) []const u8 {
-    if (value > CHAR_MAX) return std.fmt.comptimePrint("{d}", .{value});
+    if (value > CHARACTER_MAX) return std.fmt.comptimePrint("{d}", .{value});
     return switch (@as(u8, @intCast(value))) {
         '\'' => "\"'\"",
         '\\' => "'\\\\'",
@@ -92,7 +92,7 @@ fn jsValue(comptime value: i128) []const u8 {
 }
 
 fn cValue(comptime value: i128) []const u8 {
-    if (value > CHAR_MAX) return std.fmt.comptimePrint("{d}", .{value});
+    if (value > CHARACTER_MAX) return std.fmt.comptimePrint("{d}", .{value});
     return switch (@as(u8, @intCast(value))) {
         '\'' => "'\\''",
         '\\' => "'\\\\'",
@@ -147,13 +147,13 @@ fn collectEscapeSymbols() []const u8 {
         var symbol: u16 = 0;
         while (symbol < 256) : (symbol += 1) {
             const byte: u8 = @intCast(symbol);
-            if (token.escSymToChar(byte) != null) out = out ++ &[_]u8{byte};
+            if (token.escapeSymbolToCharacter(byte) != null) out = out ++ &[_]u8{byte};
         }
         return out;
     }
 }
 
-fn jsonChar(comptime character: u8) []const u8 {
+fn jsonCharacter(comptime character: u8) []const u8 {
     return switch (character) {
         '\\' => "\"\\\\\"",
         '"' => "\"\\\"\"",
@@ -166,13 +166,13 @@ fn buildEscapesJs() []const u8 {
         var items: []const u8 = "";
         for (collectEscapeSymbols(), 0..) |symbol, i| {
             if (i != 0) items = items ++ ", ";
-            items = items ++ jsonChar(symbol);
+            items = items ++ jsonCharacter(symbol);
         }
         return HEADER ++
             \\
             \\module.exports = {
             \\    // Single-char escape symbols recognized after a backslash in a lish
-            \\    // string literal (the `\X` forms). Probed from token.zig's escSymToChar.
+            \\    // string literal (the `\X` forms). Probed from token.zig's escapeSymbolToCharacter.
             \\    SINGLE_CHAR_ESCAPES: [
         ++ items ++ "],\n};\n";
     }

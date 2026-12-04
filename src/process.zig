@@ -401,17 +401,17 @@ test "one lowered unit resolves per-registry, never to whoever ran it first" {
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    var reg_one = Registry.init(allocator);
-    defer reg_one.deinit(allocator);
-    try reg_one.registerOperation(allocator, "ping", intOp(1));
+    var first_registry = Registry.init(allocator);
+    defer first_registry.deinit(allocator);
+    try first_registry.registerOperation(allocator, "ping", intOp(1));
 
-    var reg_two = Registry.init(allocator);
-    defer reg_two.deinit(allocator);
-    try reg_two.registerOperation(allocator, "ping", intOp(2));
+    var second_registry = Registry.init(allocator);
+    defer second_registry.deinit(allocator);
+    try second_registry.registerOperation(allocator, "ping", intOp(2));
 
     const unit = try validateUnit(allocator, "ping");
-    var env_one = Env{ .registry = &reg_one, .allocator = allocator };
-    var env_two = Env{ .registry = &reg_two, .allocator = allocator };
+    var env_one = Env{ .registry = &first_registry, .allocator = allocator };
+    var env_two = Env{ .registry = &second_registry, .allocator = allocator };
 
     try std.testing.expectEqual(@as(i64, 1), (try runUnit(&env_one, unit)).?.int);
     try std.testing.expectEqual(@as(i64, 2), (try runUnit(&env_two, unit)).?.int);
@@ -1043,9 +1043,9 @@ test "loadMacroPath: a macro keeps its text after the file's buffer is freed" {
 }
 
 fn buildGreetMacro(builder: ast_builder.AstBuilder) !AstMacro {
-    var concat_builder = builder.expr("concat");
+    var concat_builder = builder.expression("concat");
     const concat_node = try concat_builder.arg(try builder.string("hello ")).arg(try builder.scope("name")).build();
-    var say_builder = builder.expr("say");
+    var say_builder = builder.expression("say");
     const body = try say_builder.arg(concat_node).build();
     var macro_builder = builder.macro("greet");
     return macro_builder.param("name").body(body);
@@ -1072,7 +1072,7 @@ test "loadBuiltMacros: a built string holding a backslash runs as built" {
     const memory = arena.allocator();
     const builder = ast_builder.AstBuilder.init(memory);
 
-    var concat_builder = builder.expr("concat");
+    var concat_builder = builder.expression("concat");
     const body = try concat_builder.arg(try builder.string("a\\b")).arg(try builder.string("!")).build();
     var macro_builder = builder.macro("slash");
     const slash = try macro_builder.body(body);
@@ -1094,7 +1094,7 @@ test "loadBuiltMacros: a built macro with a repeated parameter is rejected like 
     const allocator = arena.allocator();
 
     const builder = ast_builder.AstBuilder.init(allocator);
-    var body_builder = builder.expr("+");
+    var body_builder = builder.expression("+");
     const body = try body_builder.arg(try builder.scope("a")).arg(try builder.int(0)).build();
     var macro_builder = builder.macro("pick");
     const pick = try macro_builder.param("a").param("a").body(body);

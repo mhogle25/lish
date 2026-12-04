@@ -16,27 +16,27 @@ pub fn main(init: std.process.Init) !void {
     var arguments = init.minimal.args.iterate();
     _ = arguments.next();
     const output_path = arguments.next() orelse return error.MissingOutputDirectory;
-    var output_dir = try std.Io.Dir.cwd().createDirPathOpen(io, output_path, .{});
-    defer output_dir.close(io);
+    var output_directory = try std.Io.Dir.cwd().createDirPathOpen(io, output_path, .{});
+    defer output_directory.close(io);
 
-    var docs_with_blocks: std.ArrayList([]const u8) = .empty;
-    while (arguments.next()) |doc_path| {
-        const markdown = try std.Io.Dir.cwd().readFileAlloc(io, doc_path, allocator, .limited(MARKDOWN_FILE_MAX_SIZE));
+    var documents_with_blocks: std.ArrayList([]const u8) = .empty;
+    while (arguments.next()) |markdown_path| {
+        const markdown = try std.Io.Dir.cwd().readFileAlloc(io, markdown_path, allocator, .limited(MARKDOWN_FILE_MAX_SIZE));
         var zig_source: std.Io.Writer.Allocating = .init(allocator);
-        if (!try writeDocAsZig(&zig_source.writer, doc_path, markdown)) continue;
+        if (!try writeDocumentAsZig(&zig_source.writer, markdown_path, markdown)) continue;
 
-        const zig_path = try std.fmt.allocPrint(allocator, "{s}.zig", .{doc_path});
-        if (std.Io.Dir.path.dirname(zig_path)) |folder| try output_dir.createDirPath(io, folder);
-        try output_dir.writeFile(io, .{ .sub_path = zig_path, .data = zig_source.written() });
-        try docs_with_blocks.append(allocator, zig_path);
+        const zig_path = try std.fmt.allocPrint(allocator, "{s}.zig", .{markdown_path});
+        if (std.Io.Dir.path.dirname(zig_path)) |folder| try output_directory.createDirPath(io, folder);
+        try output_directory.writeFile(io, .{ .sub_path = zig_path, .data = zig_source.written() });
+        try documents_with_blocks.append(allocator, zig_path);
     }
 
     var root: std.Io.Writer.Allocating = .init(allocator);
-    try writeRoot(&root.writer, docs_with_blocks.items);
-    try output_dir.writeFile(io, .{ .sub_path = ROOT_FILE, .data = root.written() });
+    try writeRoot(&root.writer, documents_with_blocks.items);
+    try output_directory.writeFile(io, .{ .sub_path = ROOT_FILE, .data = root.written() });
 }
 
-fn writeDocAsZig(output: *std.Io.Writer, doc_path: []const u8, markdown: []const u8) !bool {
+fn writeDocumentAsZig(output: *std.Io.Writer, markdown_path: []const u8, markdown: []const u8) !bool {
     // Returns whether the doc has any block.
     var lines = std.mem.splitScalar(u8, markdown, '\n');
     var line_number: usize = 0;
@@ -61,13 +61,13 @@ fn writeDocAsZig(output: *std.Io.Writer, doc_path: []const u8, markdown: []const
             try output.writeByte('\n');
             continue;
         }
-        try output.print("pub const @\"{s}:{d}\" = struct {{\n", .{ doc_path, line_number });
+        try output.print("pub const @\"{s}:{d}\" = struct {{\n", .{ markdown_path, line_number });
         open_block_line = line_number;
         found_block = true;
     }
 
     if (open_block_line) |start| {
-        std.debug.print("{s}:{d}: this ```zig block is never closed\n", .{ doc_path, start });
+        std.debug.print("{s}:{d}: this ```zig block is never closed\n", .{ markdown_path, start });
         return error.UnclosedBlock;
     }
     return found_block;

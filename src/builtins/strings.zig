@@ -157,8 +157,8 @@ fn splitOp(args: Args) ExecutionError!?Value {
     if (separator.len == 0) {
         for (0..string.len) |i| {
             try helpers.checkListLength(args.env, parts.items.len + 1);
-            const char = try allocator.dupe(u8, string[i .. i + 1]);
-            try parts.append(allocator, .{ .string = char });
+            const character = try allocator.dupe(u8, string[i .. i + 1]);
+            try parts.append(allocator, .{ .string = character });
         }
     } else {
         var remaining = string;
@@ -253,11 +253,11 @@ fn replaceTexts(pattern: Value, replacement: Value, target: Value) ?ReplaceTexts
 
 fn replaceOp(args: Args) ExecutionError!?Value {
     try args.expectCount(REPLACE_ID, 3);
-    const pattern_val = try args.at(0).resolve(REPLACE_ID);
-    const replacement_val = try args.at(1).resolve(REPLACE_ID);
-    const target_val = try args.at(2).resolve(REPLACE_ID);
-    const texts = replaceTexts(pattern_val, replacement_val, target_val) orelse
-        return args.env.failFmt(.type_mismatch, "'" ++ REPLACE_ID ++ "' expects string arguments (pattern, replacement, target), got {s}, {s}, {s}", .{ pattern_val.typeName(), replacement_val.typeName(), target_val.typeName() });
+    const pattern_value = try args.at(0).resolve(REPLACE_ID);
+    const replacement_value = try args.at(1).resolve(REPLACE_ID);
+    const target_value = try args.at(2).resolve(REPLACE_ID);
+    const texts = replaceTexts(pattern_value, replacement_value, target_value) orelse
+        return args.env.failFmt(.type_mismatch, "'" ++ REPLACE_ID ++ "' expects string arguments (pattern, replacement, target), got {s}, {s}, {s}", .{ pattern_value.typeName(), replacement_value.typeName(), target_value.typeName() });
 
     const pattern = texts.pattern;
     const replacement = texts.replacement;
@@ -314,11 +314,11 @@ fn prefixOp(args: Args) ExecutionError!?Value {
     try args.expectCount(PREFIX_ID, 2);
     var pattern_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
     const pattern = try args.at(0).resolveText(PREFIX_ID, &pattern_text);
-    const pattern_len = pattern.len;
+    const pattern_length = pattern.len;
     var target_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
     const target = try args.at(1).resolveText(PREFIX_ID, &target_text);
     if (!std.mem.startsWith(u8, target, pattern)) return null;
-    const remainder = try args.env.allocator.dupe(u8, target[pattern_len..]);
+    const remainder = try args.env.allocator.dupe(u8, target[pattern_length..]);
     return .{ .string = remainder };
 }
 
@@ -326,11 +326,11 @@ fn suffixOp(args: Args) ExecutionError!?Value {
     try args.expectCount(SUFFIX_ID, 2);
     var pattern_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
     const pattern = try args.at(0).resolveText(SUFFIX_ID, &pattern_text);
-    const pattern_len = pattern.len;
+    const pattern_length = pattern.len;
     var target_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
     const target = try args.at(1).resolveText(SUFFIX_ID, &target_text);
     if (!std.mem.endsWith(u8, target, pattern)) return null;
-    const remainder = try args.env.allocator.dupe(u8, target[0 .. target.len - pattern_len]);
+    const remainder = try args.env.allocator.dupe(u8, target[0 .. target.len - pattern_length]);
     return .{ .string = remainder };
 }
 
@@ -339,11 +339,11 @@ fn inOp(args: Args) ExecutionError!?Value {
     const needle = try args.at(0).resolve(IN_ID);
     const haystack = try args.at(1).resolve(IN_ID);
     return switch (haystack) {
-        .string => |haystack_str| {
+        .string => |haystack_string| {
             var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
-            const needle_str = try exec.textOf(args.env, IN_ID, needle, &number_text);
+            const needle_string = try exec.textOf(args.env, IN_ID, needle, &number_text);
 
-            if (std.mem.find(u8, haystack_str, needle_str) != null) return needle;
+            if (std.mem.find(u8, haystack_string, needle_string) != null) return needle;
             return null;
         },
         .list => |items| {
@@ -361,10 +361,10 @@ fn findOp(args: Args) ExecutionError!?Value {
     const needle = try args.at(0).resolve(FIND_ID);
     const haystack = try args.at(1).resolve(FIND_ID);
     return switch (haystack) {
-        .string => |haystack_str| {
+        .string => |haystack_string| {
             var number_text: [exec.NUMBER_TEXT_BYTES]u8 = undefined;
-            const needle_str = try exec.textOf(args.env, FIND_ID, needle, &number_text);
-            const index = std.mem.find(u8, haystack_str, needle_str) orelse return null;
+            const needle_string = try exec.textOf(args.env, FIND_ID, needle, &number_text);
+            const index = std.mem.find(u8, haystack_string, needle_string) orelse return null;
             return .{ .int = @intCast(index) };
         },
         .list => |items| {

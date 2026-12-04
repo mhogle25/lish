@@ -13,7 +13,7 @@ pub fn LruCache(comptime V: type) type {
         const Node = struct {
             key: []const u8 = "",
             value: V = undefined,
-            prev: ?usize = null,
+            previous: ?usize = null,
             next: ?usize = null,
             active: bool = false,
         };
@@ -22,7 +22,7 @@ pub fn LruCache(comptime V: type) type {
         map: std.StringHashMapUnmanaged(usize),
         head: ?usize = null,
         tail: ?usize = null,
-        len: usize = 0,
+        length: usize = 0,
         capacity: usize,
         allocator: Allocator,
 
@@ -62,7 +62,7 @@ pub fn LruCache(comptime V: type) type {
                 return;
             }
 
-            const index = if (self.len < self.capacity) self.takeFreeSlot() else self.evictOldest();
+            const index = if (self.length < self.capacity) self.takeFreeSlot() else self.evictOldest();
 
             const owned_key = try self.allocator.dupe(u8, key);
             self.nodes[index] = .{
@@ -75,13 +75,13 @@ pub fn LruCache(comptime V: type) type {
         }
 
         fn takeFreeSlot(self: *Self) usize {
-            const index = self.len;
-            self.len += 1;
+            const index = self.length;
+            self.length += 1;
             return index;
         }
 
         fn evictOldest(self: *Self) usize {
-            const oldest = self.tail orelse std.debug.panic("LruCache is full ({d} entries) but its list has no tail", .{self.len});
+            const oldest = self.tail orelse std.debug.panic("LruCache is full ({d} entries) but its list has no tail", .{self.length});
             _ = self.map.remove(self.nodes[oldest].key);
             self.allocator.free(self.nodes[oldest].key);
             self.removeFromList(oldest);
@@ -90,7 +90,7 @@ pub fn LruCache(comptime V: type) type {
         }
 
         pub fn clear(self: *Self) void {
-            for (self.nodes[0..self.len]) |*node| {
+            for (self.nodes[0..self.length]) |*node| {
                 if (node.active) {
                     self.allocator.free(node.key);
                     node.* = .{};
@@ -99,7 +99,7 @@ pub fn LruCache(comptime V: type) type {
             self.map.clearRetainingCapacity();
             self.head = null;
             self.tail = null;
-            self.len = 0;
+            self.length = 0;
         }
 
         pub fn count(self: *const Self) usize {
@@ -113,10 +113,10 @@ pub fn LruCache(comptime V: type) type {
         }
 
         fn addToFront(self: *Self, index: usize) void {
-            self.nodes[index].prev = null;
+            self.nodes[index].previous = null;
             self.nodes[index].next = self.head;
             if (self.head) |old_head| {
-                self.nodes[old_head].prev = index;
+                self.nodes[old_head].previous = index;
             }
             self.head = index;
             if (self.tail == null) {
@@ -126,15 +126,15 @@ pub fn LruCache(comptime V: type) type {
 
         fn removeFromList(self: *Self, index: usize) void {
             const node = self.nodes[index];
-            if (node.prev) |prev| {
-                self.nodes[prev].next = node.next;
+            if (node.previous) |previous| {
+                self.nodes[previous].next = node.next;
             } else {
                 self.head = node.next;
             }
             if (node.next) |next| {
-                self.nodes[next].prev = node.prev;
+                self.nodes[next].previous = node.previous;
             } else {
-                self.tail = node.prev;
+                self.tail = node.previous;
             }
         }
     };
@@ -149,7 +149,7 @@ pub const ResolutionCache = struct {
         unit_id: u64 = 0,
         slots: []?Resolution = &.{},
         pins: u32 = 0,
-        prev: ?usize = null,
+        previous: ?usize = null,
         next: ?usize = null,
         active: bool = false,
     };
@@ -158,7 +158,7 @@ pub const ResolutionCache = struct {
     map: std.AutoHashMapUnmanaged(u64, usize) = .empty,
     head: ?usize = null,
     tail: ?usize = null,
-    len: usize = 0,
+    length: usize = 0,
     capacity: usize,
     allocator: Allocator,
 
@@ -167,7 +167,7 @@ pub const ResolutionCache = struct {
     }
 
     pub fn deinit(self: *ResolutionCache) void {
-        for (self.nodes[0..self.len]) |node| {
+        for (self.nodes[0..self.length]) |node| {
             if (node.active) self.allocator.free(node.slots);
         }
         if (self.nodes.len > 0) self.allocator.free(self.nodes);
@@ -184,7 +184,7 @@ pub const ResolutionCache = struct {
         }
 
         try self.map.ensureUnusedCapacity(self.allocator, 1);
-        const index = if (self.len < self.capacity) self.takeFreeSlot() else (self.evictVictim() orelse return null);
+        const index = if (self.length < self.capacity) self.takeFreeSlot() else (self.evictVictim() orelse return null);
 
         const slots = try self.allocator.alloc(?Resolution, site_count);
         @memset(slots, null);
@@ -199,7 +199,7 @@ pub const ResolutionCache = struct {
     }
 
     pub fn clear(self: *ResolutionCache) void {
-        for (self.nodes[0..self.len]) |*node| {
+        for (self.nodes[0..self.length]) |*node| {
             if (node.active) {
                 self.allocator.free(node.slots);
                 node.* = .{};
@@ -208,7 +208,7 @@ pub const ResolutionCache = struct {
         self.map.clearRetainingCapacity();
         self.head = null;
         self.tail = null;
-        self.len = 0;
+        self.length = 0;
     }
 
     pub fn count(self: *const ResolutionCache) usize {
@@ -223,14 +223,14 @@ pub const ResolutionCache = struct {
     }
 
     fn takeFreeSlot(self: *ResolutionCache) usize {
-        const index = self.len;
-        self.len += 1;
+        const index = self.length;
+        self.length += 1;
         return index;
     }
 
     fn evictVictim(self: *ResolutionCache) ?usize {
         var maybe = self.tail;
-        while (maybe) |index| : (maybe = self.nodes[index].prev) {
+        while (maybe) |index| : (maybe = self.nodes[index].previous) {
             if (self.nodes[index].pins == 0) {
                 _ = self.map.remove(self.nodes[index].unit_id);
                 self.allocator.free(self.nodes[index].slots);
@@ -249,17 +249,17 @@ pub const ResolutionCache = struct {
     }
 
     fn addToFront(self: *ResolutionCache, index: usize) void {
-        self.nodes[index].prev = null;
+        self.nodes[index].previous = null;
         self.nodes[index].next = self.head;
-        if (self.head) |old_head| self.nodes[old_head].prev = index;
+        if (self.head) |old_head| self.nodes[old_head].previous = index;
         self.head = index;
         if (self.tail == null) self.tail = index;
     }
 
     fn removeFromList(self: *ResolutionCache, index: usize) void {
         const node = self.nodes[index];
-        if (node.prev) |prev| self.nodes[prev].next = node.next else self.head = node.next;
-        if (node.next) |next| self.nodes[next].prev = node.prev else self.tail = node.prev;
+        if (node.previous) |previous| self.nodes[previous].next = node.next else self.head = node.next;
+        if (node.next) |next| self.nodes[next].previous = node.previous else self.tail = node.previous;
     }
 };
 
@@ -306,11 +306,11 @@ test "cache: update existing key" {
     var cache = try ExpressionCache.init(std.testing.allocator, 4);
     defer cache.deinit();
 
-    const expr1 = try parseAndValidate(allocator, "+ 1 2");
-    const expr2 = try parseAndValidate(allocator, "* 3 4");
+    const first_expression = try parseAndValidate(allocator, "+ 1 2");
+    const second_expression = try parseAndValidate(allocator, "* 3 4");
 
-    try cache.put("key", expr1);
-    try cache.put("key", expr2);
+    try cache.put("key", first_expression);
+    try cache.put("key", second_expression);
 
     try std.testing.expectEqual(@as(usize, 1), cache.count());
 

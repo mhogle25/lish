@@ -83,8 +83,8 @@ pub const Thunk = struct {
                 const id_value = try id_thunk.run(env, scope) orelse
                     return env.fail(.invalid_argument, "Scope thunk ID resolved to none");
 
-                var id_buf: [256]u8 = undefined;
-                const id_string = id_value.getS(&id_buf) catch return env.failFmt(.out_of_space, "Scope id: a {s} does not fit in the {d}-byte buffer", .{ id_value.typeName(), id_buf.len });
+                var id_buffer: [256]u8 = undefined;
+                const id_string = id_value.getS(&id_buffer) catch return env.failFmt(.out_of_space, "Scope id: a {s} does not fit in the {d}-byte buffer", .{ id_value.typeName(), id_buffer.len });
 
                 const entry = scope.get(id_string) orelse
                     return env.failFmt(.unknown_op, "Scope entry not found: '{s}'", .{id_string});
@@ -179,7 +179,7 @@ pub const ScopeEntry = union(enum) {
     }
 };
 
-const INLINE_CAP = 8;
+const INLINE_CAPACITY = 8;
 
 const InlineEntry = struct {
     key: []const u8,
@@ -188,7 +188,7 @@ const InlineEntry = struct {
 
 pub const Scope = struct {
     parent: ?*const Scope = null,
-    inline_entries: [INLINE_CAP]InlineEntry = undefined,
+    inline_entries: [INLINE_CAPACITY]InlineEntry = undefined,
     inline_count: usize = 0,
     hashed_entries: std.StringHashMapUnmanaged(ScopeEntry) = .empty,
 
@@ -239,7 +239,7 @@ pub const Scope = struct {
     }
 
     fn addNewName(self: *Scope, allocator: Allocator, key: []const u8) Allocator.Error!*ScopeEntry {
-        if (!self.isHashed() and self.inline_count < INLINE_CAP) {
+        if (!self.isHashed() and self.inline_count < INLINE_CAPACITY) {
             const slot = &self.inline_entries[self.inline_count];
             slot.* = .{ .key = key, .entry = .{ .value = null } };
             self.inline_count += 1;
@@ -475,9 +475,9 @@ pub const Operation = struct {
         };
     }
 
-    pub fn fromFn(comptime func: fn (Args) ExecutionError!?Value, meta: Meta) Operation {
+    pub fn fromFn(comptime function: fn (Args) ExecutionError!?Value, meta: Meta) Operation {
         return .{
-            .function = .{ .plain = func },
+            .function = .{ .plain = function },
             .signature = meta.signature,
             .description = meta.description,
         };
@@ -485,7 +485,7 @@ pub const Operation = struct {
 
     pub fn fromBoundFn(
         comptime Context: type,
-        comptime func: fn (*Context, Args) ExecutionError!?Value,
+        comptime function: fn (*Context, Args) ExecutionError!?Value,
         context: *Context,
         meta: Meta,
     ) Operation {
@@ -495,7 +495,7 @@ pub const Operation = struct {
                 .call = struct {
                     fn call(untyped: *anyopaque, args: Args) ExecutionError!?Value {
                         const typed: *Context = @ptrCast(@alignCast(untyped));
-                        return func(typed, args);
+                        return function(typed, args);
                     }
                 }.call,
             } },
@@ -872,38 +872,38 @@ pub const EvaluationQuota = struct {
         return true;
     }
 
-    fn alloc(context: *anyopaque, length: usize, alignment: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
+    fn alloc(context: *anyopaque, length: usize, alignment: std.mem.Alignment, return_address: usize) ?[*]u8 {
         const self: *EvaluationQuota = @ptrCast(@alignCast(context));
         if (self.denies(length)) return null;
 
-        const result = self.backing.rawAlloc(length, alignment, ret_addr);
+        const result = self.backing.rawAlloc(length, alignment, return_address);
         if (result != null) self.env.evaluation_bytes_used += length;
         return result;
     }
 
-    fn resize(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) bool {
+    fn resize(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_length: usize, return_address: usize) bool {
         const self: *EvaluationQuota = @ptrCast(@alignCast(context));
-        const growth = new_len -| memory.len;
+        const growth = new_length -| memory.len;
         if (growth > 0 and self.denies(growth)) return false;
 
-        const resized = self.backing.rawResize(memory, alignment, new_len, ret_addr);
+        const resized = self.backing.rawResize(memory, alignment, new_length, return_address);
         if (resized) self.env.evaluation_bytes_used += growth;
         return resized;
     }
 
-    fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_len: usize, ret_addr: usize) ?[*]u8 {
+    fn remap(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, new_length: usize, return_address: usize) ?[*]u8 {
         const self: *EvaluationQuota = @ptrCast(@alignCast(context));
-        const growth = new_len -| memory.len;
+        const growth = new_length -| memory.len;
         if (growth > 0 and self.denies(growth)) return null;
 
-        const result = self.backing.rawRemap(memory, alignment, new_len, ret_addr);
+        const result = self.backing.rawRemap(memory, alignment, new_length, return_address);
         if (result != null) self.env.evaluation_bytes_used += growth;
         return result;
     }
 
-    fn free(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, ret_addr: usize) void {
+    fn free(context: *anyopaque, memory: []u8, alignment: std.mem.Alignment, return_address: usize) void {
         const self: *EvaluationQuota = @ptrCast(@alignCast(context));
-        self.backing.rawFree(memory, alignment, ret_addr);
+        self.backing.rawFree(memory, alignment, return_address);
     }
 };
 
@@ -1185,11 +1185,11 @@ test "scope: stays inline up to the inline capacity" {
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    const names = test_scope_names[0..INLINE_CAP];
+    const names = test_scope_names[0..INLINE_CAPACITY];
     var scope = Scope{};
     for (names, 0..) |name, i| try scope.setValue(allocator, name, .{ .int = @intCast(i) });
 
-    try std.testing.expectEqual(@as(usize, INLINE_CAP), scope.inline_count);
+    try std.testing.expectEqual(@as(usize, INLINE_CAPACITY), scope.inline_count);
     try std.testing.expect(!scope.isHashed());
     for (names, 0..) |name, i| try std.testing.expectEqual(@as(i64, @intCast(i)), scope.get(name).?.value.?.int);
 }
@@ -1199,12 +1199,12 @@ test "scope: rebinding a name at the inline capacity does not switch to hashing"
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    const names = test_scope_names[0..INLINE_CAP];
+    const names = test_scope_names[0..INLINE_CAPACITY];
     var scope = Scope{};
     for (names, 0..) |name, i| try scope.setValue(allocator, name, .{ .int = @intCast(i) });
     try scope.setValue(allocator, names[0], .{ .int = 100 });
 
-    try std.testing.expectEqual(@as(usize, INLINE_CAP), scope.inline_count);
+    try std.testing.expectEqual(@as(usize, INLINE_CAPACITY), scope.inline_count);
     try std.testing.expect(!scope.isHashed());
     try std.testing.expectEqual(@as(i64, 100), scope.get(names[0]).?.value.?.int);
 }
@@ -1214,14 +1214,14 @@ test "scope: one name past the inline capacity moves every name to the hash map"
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    const names = test_scope_names[0 .. INLINE_CAP + 1];
+    const names = test_scope_names[0 .. INLINE_CAPACITY + 1];
     const value_thunk = try makeValueLiteral(allocator, Position.synthetic, .{ .int = 1 });
     var scope = Scope{};
     (try scope.getOrPut(allocator, names[0])).* = .{ .closure = .{ .thunk = value_thunk, .scope = &Scope.EMPTY, .caller = &Caller.top_level } };
     for (names[1..], 1..) |name, i| try scope.setValue(allocator, name, .{ .int = @intCast(i) });
 
     try std.testing.expectEqual(@as(usize, 0), scope.inline_count);
-    try std.testing.expectEqual(@as(u32, INLINE_CAP + 1), scope.hashed_entries.count());
+    try std.testing.expectEqual(@as(u32, INLINE_CAPACITY + 1), scope.hashed_entries.count());
     try std.testing.expect(scope.get(names[0]).? == .closure);
     for (names[1..], 1..) |name, i| try std.testing.expectEqual(@as(i64, @intCast(i)), scope.get(name).?.value.?.int);
 }
@@ -1253,13 +1253,13 @@ test "scope: putNoClobber adds names inline and switches to hashing past the cap
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    const names = test_scope_names[0 .. INLINE_CAP + 1];
+    const names = test_scope_names[0 .. INLINE_CAPACITY + 1];
     var scope = Scope{};
-    for (names[0..INLINE_CAP], 0..) |name, i| try scope.putNoClobber(allocator, name, .{ .value = .{ .int = @intCast(i) } });
-    try std.testing.expectEqual(@as(usize, INLINE_CAP), scope.inline_count);
+    for (names[0..INLINE_CAPACITY], 0..) |name, i| try scope.putNoClobber(allocator, name, .{ .value = .{ .int = @intCast(i) } });
+    try std.testing.expectEqual(@as(usize, INLINE_CAPACITY), scope.inline_count);
     try std.testing.expect(!scope.isHashed());
 
-    try scope.putNoClobber(allocator, names[INLINE_CAP], .{ .value = .{ .int = INLINE_CAP } });
+    try scope.putNoClobber(allocator, names[INLINE_CAPACITY], .{ .value = .{ .int = INLINE_CAPACITY } });
     try std.testing.expect(scope.isHashed());
     for (names, 0..) |name, i| try std.testing.expectEqual(@as(i64, @intCast(i)), scope.get(name).?.value.?.int);
 }
@@ -1326,15 +1326,15 @@ test "scope: getOrPut on a full inline scope switches to hashing and keeps every
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    const names = test_scope_names[0 .. INLINE_CAP + 1];
+    const names = test_scope_names[0 .. INLINE_CAPACITY + 1];
     var scope = Scope{};
-    for (names[0..INLINE_CAP], 0..) |name, i| try scope.setValue(allocator, name, .{ .int = @intCast(i) });
+    for (names[0..INLINE_CAPACITY], 0..) |name, i| try scope.setValue(allocator, name, .{ .int = @intCast(i) });
 
-    const entry = try scope.getOrPut(allocator, names[INLINE_CAP]);
+    const entry = try scope.getOrPut(allocator, names[INLINE_CAPACITY]);
     try std.testing.expect(scope.isHashed());
     try std.testing.expect(entry.value == null);
 
-    entry.* = .{ .value = .{ .int = INLINE_CAP } };
+    entry.* = .{ .value = .{ .int = INLINE_CAPACITY } };
     for (names, 0..) |name, i| try std.testing.expectEqual(@as(i64, @intCast(i)), scope.get(name).?.value.?.int);
 }
 
@@ -1439,9 +1439,9 @@ test "expression evaluates operation" {
 
     const id = try makeValueLiteral(allocator, Position.synthetic, .{ .string = "double" });
     const arg = try makeValueLiteral(allocator, Position.synthetic, .{ .int = 21 });
-    const expr_thunk = try makeExpression(allocator, Position.synthetic, id, &.{arg});
+    const expression_thunk = try makeExpression(allocator, Position.synthetic, id, &.{arg});
 
-    const result = try expr_thunk.run(&env, &scope);
+    const result = try expression_thunk.run(&env, &scope);
     try std.testing.expectEqual(@as(i64, 42), result.?.int);
 }
 
@@ -1460,9 +1460,9 @@ test "expression fails when op id is int" {
     const scope = Scope.EMPTY;
 
     const id = try makeValueLiteral(allocator, Position.synthetic, .{ .int = 42 });
-    const expr_thunk = try makeExpression(allocator, Position.synthetic, id, &.{});
+    const expression_thunk = try makeExpression(allocator, Position.synthetic, id, &.{});
 
-    const result = expr_thunk.run(&env, &scope);
+    const result = expression_thunk.run(&env, &scope);
     try std.testing.expectError(error.RuntimeError, result);
     try std.testing.expectEqualStrings("Expected operation name, got int: 42", env.runtime_error.?.message);
 }
@@ -1477,9 +1477,9 @@ test "expression fails when op id is float" {
     const scope = Scope.EMPTY;
 
     const id = try makeValueLiteral(allocator, Position.synthetic, .{ .float = 3.14 });
-    const expr_thunk = try makeExpression(allocator, Position.synthetic, id, &.{});
+    const expression_thunk = try makeExpression(allocator, Position.synthetic, id, &.{});
 
-    const result = expr_thunk.run(&env, &scope);
+    const result = expression_thunk.run(&env, &scope);
     try std.testing.expectError(error.RuntimeError, result);
     try std.testing.expectEqualStrings("Expected operation name, got float: 3.14", env.runtime_error.?.message);
 }
@@ -1495,9 +1495,9 @@ test "expression fails when op id is list" {
 
     const items = [_]?Value{.{ .int = 1 }};
     const id = try makeValueLiteral(allocator, Position.synthetic, .{ .list = &items });
-    const expr_thunk = try makeExpression(allocator, Position.synthetic, id, &.{});
+    const expression_thunk = try makeExpression(allocator, Position.synthetic, id, &.{});
 
-    const result = expr_thunk.run(&env, &scope);
+    const result = expression_thunk.run(&env, &scope);
     try std.testing.expectError(error.RuntimeError, result);
     try std.testing.expectEqualStrings("Expected operation name, got list", env.runtime_error.?.message);
 }
@@ -1512,9 +1512,9 @@ test "expression fails for unknown operation" {
     const scope = Scope.EMPTY;
 
     const id = try makeValueLiteral(allocator, Position.synthetic, .{ .string = "nonexistent" });
-    const expr_thunk = try makeExpression(allocator, Position.synthetic, id, &.{});
+    const expression_thunk = try makeExpression(allocator, Position.synthetic, id, &.{});
 
-    const result = expr_thunk.run(&env, &scope);
+    const result = expression_thunk.run(&env, &scope);
     try std.testing.expectError(error.RuntimeError, result);
 }
 
@@ -1535,13 +1535,13 @@ test "nested expression evaluation" {
     const add_id_inner = try makeValueLiteral(allocator, Position.synthetic, .{ .string = "add" });
     const one = try makeValueLiteral(allocator, Position.synthetic, .{ .int = 1 });
     const two = try makeValueLiteral(allocator, Position.synthetic, .{ .int = 2 });
-    const inner_expr = try makeExpression(allocator, Position.synthetic, add_id_inner, &.{ one, two });
+    const inner_expression = try makeExpression(allocator, Position.synthetic, add_id_inner, &.{ one, two });
 
     const add_id_outer = try makeValueLiteral(allocator, Position.synthetic, .{ .string = "add" });
     const three = try makeValueLiteral(allocator, Position.synthetic, .{ .int = 3 });
-    const outer_expr = try makeExpression(allocator, Position.synthetic, add_id_outer, &.{ inner_expr, three });
+    const outer_expression = try makeExpression(allocator, Position.synthetic, add_id_outer, &.{ inner_expression, three });
 
-    const result = try outer_expr.run(&env, &scope);
+    const result = try outer_expression.run(&env, &scope);
     try std.testing.expectEqual(@as(i64, 6), result.?.int);
 }
 
@@ -1906,7 +1906,7 @@ test "macro with value parameters" {
 
     const add_id = try makeValueLiteral(allocator, Position.synthetic, .{ .string = "add" });
     const x_id = try makeValueLiteral(allocator, Position.synthetic, .{ .string = "x" });
-    const x_ref = try makeScopeThunk(allocator, Position.synthetic, x_id);
+    const x_reference = try makeScopeThunk(allocator, Position.synthetic, x_id);
     const one = try makeValueLiteral(allocator, Position.synthetic, .{ .int = 1 });
 
     const macro = try allocator.create(Macro);
@@ -1914,7 +1914,7 @@ test "macro with value parameters" {
         .id = "add-one",
         .text = "add-one x | add :x 1 ;",
         .parameters = &params,
-        .body = .{ .name = add_id, .args = try allocator.dupe(*const Thunk, &.{ x_ref, one }) },
+        .body = .{ .name = add_id, .args = try allocator.dupe(*const Thunk, &.{ x_reference, one }) },
         .body_position = Position.synthetic,
         .id_position = Position.synthetic,
     };
@@ -1948,14 +1948,14 @@ test "macro with deferred parameter" {
 
     const identity_id = try makeValueLiteral(allocator, Position.synthetic, .{ .string = "passthrough" });
     const thunk_id = try makeValueLiteral(allocator, Position.synthetic, .{ .string = "thunk" });
-    const thunk_ref = try makeScopeThunk(allocator, Position.synthetic, thunk_id);
+    const thunk_reference = try makeScopeThunk(allocator, Position.synthetic, thunk_id);
 
     const macro = try allocator.create(Macro);
     macro.* = .{
         .id = "run-deferred",
         .text = "run-deferred ~thunk | passthrough :thunk ;",
         .parameters = &params,
-        .body = .{ .name = identity_id, .args = try allocator.dupe(*const Thunk, &.{thunk_ref}) },
+        .body = .{ .name = identity_id, .args = try allocator.dupe(*const Thunk, &.{thunk_reference}) },
         .body_position = Position.synthetic,
         .id_position = Position.synthetic,
     };
@@ -2055,10 +2055,10 @@ test "scope entry closure captures scope" {
     (try inner_scope.getOrPut(allocator, "y")).* = .{ .closure = .{ .thunk = y_value, .scope = empty_scope, .caller = &Caller.top_level } };
 
     const y_id = try makeValueLiteral(allocator, Position.synthetic, .{ .string = "y" });
-    const y_ref = try makeScopeThunk(allocator, Position.synthetic, y_id);
+    const y_reference = try makeScopeThunk(allocator, Position.synthetic, y_id);
 
     var outer_scope = Scope{};
-    (try outer_scope.getOrPut(allocator, "my-val")).* = .{ .closure = .{ .thunk = y_ref, .scope = inner_scope, .caller = &Caller.top_level } };
+    (try outer_scope.getOrPut(allocator, "my-val")).* = .{ .closure = .{ .thunk = y_reference, .scope = inner_scope, .caller = &Caller.top_level } };
 
     const entry = outer_scope.get("my-val").?;
     const result = try entry.run(&env);

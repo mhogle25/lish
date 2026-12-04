@@ -69,7 +69,7 @@ pub const ReplConfig = struct {
     history_size: usize = 256,
     /// Input prompt, or null to use the editor's default. Owned.
     prompt: ?[]const u8 = null,
-    macro_dirs: std.ArrayList([]const u8) = .empty,
+    macro_directories: std.ArrayList([]const u8) = .empty,
     bounds: exec_mod.Bounds = .{},
     allocator: Allocator,
 
@@ -78,8 +78,8 @@ pub const ReplConfig = struct {
     }
 
     pub fn deinit(self: *ReplConfig) void {
-        for (self.macro_dirs.items) |path| self.allocator.free(path);
-        self.macro_dirs.deinit(self.allocator);
+        for (self.macro_directories.items) |path| self.allocator.free(path);
+        self.macro_directories.deinit(self.allocator);
         if (self.prompt) |prompt| self.allocator.free(prompt);
     }
 };
@@ -151,11 +151,11 @@ fn maxEvaluationBytesOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.Execu
 }
 
 fn macrosOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecutionError!?value_mod.Value {
-    var path_buf: [std.Io.Dir.max_path_bytes]u8 = undefined;
-    const path = try (try args.single(MACROS_ID)).resolveString(MACROS_ID, &path_buf);
+    var path_buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try (try args.single(MACROS_ID)).resolveString(MACROS_ID, &path_buffer);
     const owned = try config.allocator.dupe(u8, path);
 
-    config.macro_dirs.append(config.allocator, owned) catch {
+    config.macro_directories.append(config.allocator, owned) catch {
         config.allocator.free(owned);
         return error.OutOfMemory;
     };
@@ -498,8 +498,8 @@ test "writeResult renders source style" {
     try std.testing.expectEqualStrings("=> \"hi\"", writer.buffered());
 
     const items = [_]?value_mod.Value{ .{ .int = 1 }, .{ .string = "a" }, null };
-    var list_buf: [64]u8 = undefined;
-    var list_writer = std.Io.Writer.fixed(&list_buf);
+    var list_buffer: [64]u8 = undefined;
+    var list_writer = std.Io.Writer.fixed(&list_buffer);
     try writeResult(&list_writer, .{ .list = &items });
     try std.testing.expectEqualStrings("=> [1 \"a\" $none]", list_writer.buffered());
 }
@@ -648,7 +648,7 @@ test "applyConfig applies the docs/repl.md example" {
 
     try testing.expect(!config.autopair_insert);
     try testing.expect(!config.autopair_delete);
-    try testing.expectEqual(@as(usize, 1), config.macro_dirs.items.len);
+    try testing.expectEqual(@as(usize, 1), config.macro_directories.items.len);
     try testing.expectEqual(@as(usize, 512), config.bounds.max_call_depth);
     try testing.expectEqual(@as(?usize, 100000), config.bounds.fuel);
     try testing.expectEqual(@as(?usize, 100000), config.bounds.max_list_length);

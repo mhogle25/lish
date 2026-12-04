@@ -60,21 +60,21 @@ fn serializeNode(node: *const AstNode, writer: *std.Io.Writer, nested: bool) Err
                 else => try serializeNode(id_node, writer, true),
             }
         },
-        .expression => |expr| try serializeExprNode(expr, writer, nested),
+        .expression => |expression| try serializeExpressionNode(expression, writer, nested),
         .err => return SerializeError.InvalidNode,
     }
 }
 
-fn serializeExprNode(expr: AstExpression, writer: *std.Io.Writer, nested: bool) Error!void {
-    if (expr.meta.meta_type == .single_term) {
+fn serializeExpressionNode(expression: AstExpression, writer: *std.Io.Writer, nested: bool) Error!void {
+    if (expression.meta.meta_type == .single_term) {
         try writer.writeByte(tok.EXPRESSION_SINGLE);
-        try serializeNode(expr.id, writer, false);
+        try serializeNode(expression.id, writer, false);
         return;
     }
 
     if (nested) try writer.writeByte(tok.EXPRESSION_OPEN);
-    try serializeNode(expr.id, writer, true);
-    for (expr.args) |arg| {
+    try serializeNode(expression.id, writer, true);
+    for (expression.args) |arg| {
         try writer.writeByte(' ');
         try serializeNode(arg, writer, true);
     }
@@ -84,8 +84,8 @@ fn serializeExprNode(expr: AstExpression, writer: *std.Io.Writer, nested: bool) 
 fn serializeValue(value: Value, writer: *std.Io.Writer, nested: bool) Error!void {
     switch (value) {
         .string => |text| try serializeString(text, writer),
-        .int => |int_val| try writer.print("{d}", .{int_val}),
-        .float => |float_val| try writer.print("{d}", .{float_val}),
+        .int => |int_value| try writer.print("{d}", .{int_value}),
+        .float => |float_value| try writer.print("{d}", .{float_value}),
         .list => |items| {
             if (nested) try writer.writeByte(tok.EXPRESSION_OPEN);
             try writer.writeAll(ast_mod.LIST_ID);
@@ -110,8 +110,8 @@ pub fn serializeString(text: []const u8, writer: *std.Io.Writer) std.Io.Writer.E
         return;
     }
     try writer.writeByte(tok.QUOTE_DOUBLE);
-    for (text) |char| {
-        switch (char) {
+    for (text) |character| {
+        switch (character) {
             tok.QUOTE_DOUBLE => try writer.writeAll("\\\""),
             tok.BACKSLASH => try writer.writeAll("\\\\"),
             tok.NEWLINE => try writer.writeAll("\\n"),
@@ -122,8 +122,8 @@ pub fn serializeString(text: []const u8, writer: *std.Io.Writer) std.Io.Writer.E
             tok.VERTICAL_TAB => try writer.writeAll("\\v"),
             tok.NULL_CHARACTER => try writer.writeAll("\\0"),
             tok.BELL => try writer.writeAll("\\a"),
-            tok.ESCAPE_CHAR => try writer.writeAll("\\e"),
-            else => try writer.writeByte(char),
+            tok.ESCAPE_CHARACTER => try writer.writeAll("\\e"),
+            else => try writer.writeByte(character),
         }
     }
     try writer.writeByte(tok.QUOTE_DOUBLE);
@@ -131,11 +131,11 @@ pub fn serializeString(text: []const u8, writer: *std.Io.Writer) std.Io.Writer.E
 
 fn needsQuoting(text: []const u8) bool {
     if (text.len == 0) return true;
-    for (text) |char| {
-        if (std.ascii.isWhitespace(char)) return true;
-        if (tok.isReservedChar(char)) return true;
+    for (text) |character| {
+        if (std.ascii.isWhitespace(character)) return true;
+        if (tok.isReservedCharacter(character)) return true;
         // A bare word reads a backslash as the start of an escape.
-        if (char == tok.BACKSLASH) return true;
+        if (character == tok.BACKSLASH) return true;
     }
     return looksLikeNumber(text);
 }
@@ -152,10 +152,10 @@ fn looksLikeNumber(text: []const u8) bool {
     var has_dot = false;
     var digit_count: usize = 0;
     while (index < text.len) : (index += 1) {
-        const char = text[index];
-        if (std.ascii.isDigit(char)) {
+        const character = text[index];
+        if (std.ascii.isDigit(character)) {
             digit_count += 1;
-        } else if (char == tok.DECIMAL_POINT and !has_dot) {
+        } else if (character == tok.DECIMAL_POINT and !has_dot) {
             has_dot = true;
         } else {
             return false;
@@ -437,12 +437,12 @@ test "serialize: macro module" {
     const source = "double x | * :x 2 ;\ntriple x | * :x 3 ;";
     const module = try macro_parser_mod.parseMacroModule(allocator, source);
 
-    var macros_buf: [8]AstMacro = undefined;
+    var macros_buffer: [8]AstMacro = undefined;
     var macro_count: usize = 0;
     for (module.macros) |node| {
         switch (node) {
             .macro => |parsed| {
-                macros_buf[macro_count] = parsed;
+                macros_buffer[macro_count] = parsed;
                 macro_count += 1;
             },
             .err => return error.TestUnexpectedResult,
@@ -451,7 +451,7 @@ test "serialize: macro module" {
 
     var buffer: [256]u8 = undefined;
     var writer = std.Io.Writer.fixed(&buffer);
-    try serializeMacroModule(macros_buf[0..macro_count], &writer);
+    try serializeMacroModule(macros_buffer[0..macro_count], &writer);
     try std.testing.expectEqualStrings(
         "double x | * :x 2 ;\ntriple x | * :x 3 ;",
         writer.buffered(),

@@ -87,7 +87,7 @@ pub fn validateStep(allocator: Allocator, node: *const AstNode, errors: *Validat
             return thunk;
         },
 
-        .expression => |expr| try validateExpression(allocator, node.position, expr, errors, site_counter),
+        .expression => |expression| try validateExpression(allocator, node.position, expression, errors, site_counter),
 
         .err => |ast_error| {
             try errors.add(allocator, .{
@@ -104,30 +104,30 @@ pub fn validateStep(allocator: Allocator, node: *const AstNode, errors: *Validat
 fn validateExpression(
     allocator: Allocator,
     position: exec_mod.Position,
-    expr: AstExpression,
+    expression: AstExpression,
     errors: *ValidationErrors,
     site_counter: *u32,
 ) Allocator.Error!?*const Thunk {
     const init_error_count = errors.count();
 
-    if (expr.open_err) |open_err| {
+    if (expression.open_err) |open_err| {
         try addBracketError(allocator, errors, open_err);
     }
 
-    const pre_id_error_count = errors.count();
-    const id_thunk = try validateStep(allocator, expr.id, errors, site_counter);
-    if (id_thunk == null and errors.count() == pre_id_error_count) {
+    const error_count_before_id = errors.count();
+    const id_thunk = try validateStep(allocator, expression.id, errors, site_counter);
+    if (id_thunk == null and errors.count() == error_count_before_id) {
         try errors.add(allocator, .{ .message = "An expression must have an ID" });
     }
 
     var valid_args = std.ArrayList(*const Thunk).empty;
-    for (expr.args) |arg_node| {
+    for (expression.args) |arg_node| {
         if (try validateStep(allocator, arg_node, errors, site_counter)) |arg_thunk| {
             try valid_args.append(allocator, arg_thunk);
         }
     }
 
-    if (expr.close_err) |close_err| {
+    if (expression.close_err) |close_err| {
         try addBracketError(allocator, errors, close_err);
     }
 
@@ -246,7 +246,7 @@ test "validate accumulates multiple errors" {
     const err_node_1 = try ast.makeSyntaxErr(allocator, .{ .start = 0, .end = 5 }, "first error");
     const err_node_2 = try ast.makeSyntaxErr(allocator, .{ .start = 5, .end = 10 }, "second error");
 
-    const expr_node = try ast.makeExpression(
+    const expression_node = try ast.makeExpression(
         allocator,
         ast.Position.synthetic,
         err_node_1,
@@ -256,7 +256,7 @@ test "validate accumulates multiple errors" {
         .{ .meta_type = .top_level },
     );
 
-    const result = try validate(allocator, expr_node);
+    const result = try validate(allocator, expression_node);
 
     switch (result) {
         .ok => return error.TestUnexpectedResult,
@@ -273,7 +273,7 @@ test "validate with bracket errors" {
 
     const id_node = try ast.makeValueLiteral(allocator, ast.Position.synthetic, .{ .string = "say" });
 
-    const expr_node = try ast.makeExpression(
+    const expression_node = try ast.makeExpression(
         allocator,
         ast.Position.synthetic,
         id_node,
@@ -286,7 +286,7 @@ test "validate with bracket errors" {
         .{ .meta_type = .standard },
     );
 
-    const result = try validate(allocator, expr_node);
+    const result = try validate(allocator, expression_node);
 
     switch (result) {
         .ok => return error.TestUnexpectedResult,
@@ -395,9 +395,9 @@ test "validate list literal" {
             try std.testing.expectEqualStrings("say", expression.name.body.value_literal.?.string);
             try std.testing.expectEqual(@as(usize, 1), expression.args.len);
 
-            const list_expr = expression.args[0].body.expression;
-            try std.testing.expectEqualStrings("list", list_expr.name.body.value_literal.?.string);
-            try std.testing.expectEqual(@as(usize, 3), list_expr.args.len);
+            const list_expression = expression.args[0].body.expression;
+            try std.testing.expectEqualStrings("list", list_expression.name.body.value_literal.?.string);
+            try std.testing.expectEqual(@as(usize, 3), list_expression.args.len);
         },
         .err => return error.TestUnexpectedResult,
     }

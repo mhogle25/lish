@@ -90,7 +90,7 @@ pub const Parser = struct {
     closure_stack: [tok.MAX_EXPRESSION_NESTING]ClosureEntry = undefined,
     closure_stack_count: usize = 0,
     pending_closure_depth: i32 = NO_PENDING_CLOSURE,
-    string_buf: std.ArrayList(u8) = .empty,
+    string_buffer: std.ArrayList(u8) = .empty,
 
     pub fn init(allocator: Allocator, eof_at: []const TokenType) Parser {
         return .{
@@ -100,7 +100,7 @@ pub const Parser = struct {
     }
 
     pub fn deinit(self: *Parser) void {
-        self.string_buf.deinit(self.allocator);
+        self.string_buffer.deinit(self.allocator);
     }
 
     pub fn get(self: *Parser, source: []const u8) Allocator.Error!*AstNode {
@@ -194,7 +194,7 @@ pub const Parser = struct {
             return self.singleTermNestingErr();
 
         const term = try self.makeSingleTermNode(nested_count);
-        const expr = try ast.makeExpression(
+        const term_expression = try ast.makeExpression(
             self.allocator,
             .{ .start = symbol_token.start, .end = term.node.position.end },
             term.node,
@@ -205,7 +205,7 @@ pub const Parser = struct {
         );
 
         return .{
-            .node = expr,
+            .node = term_expression,
             .saw_closing_bracket = term.saw_closing_bracket,
             .closing_match_depth = term.closing_match_depth,
         };
@@ -229,11 +229,11 @@ pub const Parser = struct {
     }
 
     fn identifierLiteral(self: *Parser) Allocator.Error!*AstNode {
-        return self.textLiteral(tok.idenEscSymToChar);
+        return self.textLiteral(tok.identifierEscapeSymbolToCharacter);
     }
 
     fn stringLiteral(self: *Parser) Allocator.Error!*AstNode {
-        return self.textLiteral(tok.escSymToChar);
+        return self.textLiteral(tok.escapeSymbolToCharacter);
     }
 
     fn literalPosition(self: *const Parser) ast.Position {
@@ -255,23 +255,23 @@ pub const Parser = struct {
             );
         }
 
-        self.string_buf.clearRetainingCapacity();
+        self.string_buffer.clearRetainingCapacity();
         const lexeme = self.token.lexeme;
         var i: usize = 0;
         while (i < lexeme.len) {
-            var current_char = lexeme[i];
-            if (current_char == tok.BACKSLASH and i + 1 < lexeme.len) {
+            var current_character = lexeme[i];
+            if (current_character == tok.BACKSLASH and i + 1 < lexeme.len) {
                 if (converter(lexeme[i + 1])) |escaped| {
-                    current_char = escaped;
+                    current_character = escaped;
                     i += 1;
                 }
             }
 
-            try self.string_buf.append(self.allocator, current_char);
+            try self.string_buffer.append(self.allocator, current_character);
             i += 1;
         }
 
-        const owned = try self.allocator.dupe(u8, self.string_buf.items);
+        const owned = try self.allocator.dupe(u8, self.string_buffer.items);
 
         const node = try ast.makeValueLiteral(self.allocator, self.literalPosition(), .{ .string = owned });
         node.quote = self.token.quote;
@@ -332,7 +332,7 @@ pub const Parser = struct {
 
         fn markMissingClose(self: *ClosureBuilder, parser: *Parser) Allocator.Error!void {
             self.open_err = .{
-                .message = try parser.bracketMsg("Missing {s}", self.closing),
+                .message = try parser.bracketMessage("Missing {s}", self.closing),
                 .position = .{ .start = self.opening.start, .end = self.opening.end },
             };
         }
@@ -426,7 +426,7 @@ pub const Parser = struct {
 
                     try builder.markMissingClose(self);
                     builder.close_err = .{
-                        .message = try self.bracketMsg("Unexpected {s}", self.token.type),
+                        .message = try self.bracketMessage("Unexpected {s}", self.token.type),
                         .position = .{ .start = self.token.start, .end = self.token.end },
                     };
                     return self.finishClosure(&builder);
@@ -475,7 +475,7 @@ pub const Parser = struct {
             try builder.markMissingClose(self);
 
             builder.close_err = .{
-                .message = try self.bracketMsg("Unexpected {s}", self.token.type),
+                .message = try self.bracketMessage("Unexpected {s}", self.token.type),
                 .position = .{ .start = self.token.start, .end = self.token.end },
             };
 
@@ -572,7 +572,7 @@ pub const Parser = struct {
         return self.syntaxErr("Expression nesting threshold reached");
     }
 
-    fn bracketMsg(self: *Parser, comptime fmt: []const u8, token_type: TokenType) Allocator.Error![]const u8 {
+    fn bracketMessage(self: *Parser, comptime fmt: []const u8, token_type: TokenType) Allocator.Error![]const u8 {
         return self.allocator.print(fmt, .{token_type.label()});
     }
 };
@@ -623,10 +623,10 @@ test "parse simple identifier" {
     const node = try parse(arena.allocator(), "hello");
 
     try std.testing.expect(node.body == .expression);
-    const expr = node.body.expression;
-    try std.testing.expect(expr.id.body == .value_literal);
-    try std.testing.expectEqualStrings("hello", expr.id.body.value_literal.string);
-    try std.testing.expectEqual(@as(usize, 0), expr.args.len);
+    const expression = node.body.expression;
+    try std.testing.expect(expression.id.body == .value_literal);
+    try std.testing.expectEqualStrings("hello", expression.id.body.value_literal.string);
+    try std.testing.expectEqual(@as(usize, 0), expression.args.len);
 }
 
 test "parse top-level expression with args" {
@@ -636,11 +636,11 @@ test "parse top-level expression with args" {
     const node = try parse(arena.allocator(), "say \"hello\" 42");
 
     try std.testing.expect(node.body == .expression);
-    const expr = node.body.expression;
-    try std.testing.expectEqualStrings("say", expr.id.body.value_literal.string);
-    try std.testing.expectEqual(@as(usize, 2), expr.args.len);
-    try std.testing.expectEqualStrings("hello", expr.args[0].body.value_literal.string);
-    try std.testing.expectEqual(@as(i64, 42), expr.args[1].body.value_literal.int);
+    const expression = node.body.expression;
+    try std.testing.expectEqualStrings("say", expression.id.body.value_literal.string);
+    try std.testing.expectEqual(@as(usize, 2), expression.args.len);
+    try std.testing.expectEqualStrings("hello", expression.args[0].body.value_literal.string);
+    try std.testing.expectEqual(@as(i64, 42), expression.args[1].body.value_literal.int);
 }
 
 test "parse parenthesized sub-expression" {
@@ -687,9 +687,9 @@ test "parse list literal" {
     const top = node.body.expression;
     try std.testing.expectEqualStrings("say", top.id.body.value_literal.string);
 
-    const list_expr = top.args[0].body.expression;
-    try std.testing.expectEqualStrings(ast.LIST_ID, list_expr.id.body.value_literal.string);
-    try std.testing.expectEqual(@as(usize, 3), list_expr.args.len);
+    const list_expression = top.args[0].body.expression;
+    try std.testing.expectEqualStrings(ast.LIST_ID, list_expression.id.body.value_literal.string);
+    try std.testing.expectEqual(@as(usize, 3), list_expression.args.len);
 }
 
 test "parse block literal" {
@@ -701,9 +701,9 @@ test "parse block literal" {
     try std.testing.expect(node.body == .expression);
     const top = node.body.expression;
 
-    const block_expr = top.args[0].body.expression;
-    try std.testing.expectEqualStrings(ast.BLOCK_ID, block_expr.id.body.value_literal.string);
-    try std.testing.expectEqual(@as(usize, 2), block_expr.args.len);
+    const block_expression = top.args[0].body.expression;
+    try std.testing.expectEqualStrings(ast.BLOCK_ID, block_expression.id.body.value_literal.string);
+    try std.testing.expectEqual(@as(usize, 2), block_expression.args.len);
 }
 
 test "parse single-term expression" {
@@ -777,9 +777,9 @@ test "parse with eof_at stops at macro terminator" {
     const result = try parseFromLexer(arena.allocator(), &lexer, &.{.macro_break});
 
     try std.testing.expect(result.node.body == .expression);
-    const expr = result.node.body.expression;
-    try std.testing.expectEqualStrings("+", expr.id.body.value_literal.string);
-    try std.testing.expectEqual(@as(usize, 2), expr.args.len);
+    const expression = result.node.body.expression;
+    try std.testing.expectEqualStrings("+", expression.id.body.value_literal.string);
+    try std.testing.expectEqual(@as(usize, 2), expression.args.len);
     try std.testing.expectEqual(TokenType.macro_break, result.last_token_type);
 }
 
@@ -789,9 +789,9 @@ test "body mode parses | and ~ as operator terms" {
 
     const node = try parse(arena.allocator(), "| :a :b");
     try std.testing.expect(node.body == .expression);
-    const expr = node.body.expression;
-    try std.testing.expectEqualStrings("|", expr.id.body.value_literal.string);
-    try std.testing.expectEqual(@as(usize, 2), expr.args.len);
+    const expression = node.body.expression;
+    try std.testing.expectEqualStrings("|", expression.id.body.value_literal.string);
+    try std.testing.expectEqual(@as(usize, 2), expression.args.len);
 }
 
 test "parseWithComments returns comment spans and a valid root" {
@@ -832,10 +832,10 @@ test "quote field distinguishes a string literal from a bare identifier" {
     try std.testing.expectEqualStrings("foo", id_node.body.value_literal.string);
     try std.testing.expectEqual(@as(?u8, null), id_node.quote);
 
-    const str_root = try parse(memory, "\"foo\"");
-    const str_node = str_root.body.expression.id;
-    try std.testing.expectEqualStrings("foo", str_node.body.value_literal.string);
-    try std.testing.expectEqual(@as(?u8, '"'), str_node.quote);
+    const string_root = try parse(memory, "\"foo\"");
+    const string_node = string_root.body.expression.id;
+    try std.testing.expectEqualStrings("foo", string_node.body.value_literal.string);
+    try std.testing.expectEqual(@as(?u8, '"'), string_node.quote);
 }
 
 test "parseWithComments never drops a comment: it keeps all of them or fails with OutOfMemory" {

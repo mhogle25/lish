@@ -19,17 +19,17 @@ const RANDOM_PICK_ID = "??";
 
 pub fn registerAll(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const group = registry.group(allocator, "random");
-    try group.register(RANDOM_INCLUSIVE_ID, Operation.fromFn(randInclusiveOp, .{
+    try group.register(RANDOM_INCLUSIVE_ID, Operation.fromFn(randomInclusiveOp, .{
         .signature = .{ .params = &x_y, .returns = .number },
         .description = "Random number in the inclusive range [x, y].",
     }));
 
-    try group.register(RANDOM_EXCLUSIVE_ID, Operation.fromFn(randExclusiveOp, .{
+    try group.register(RANDOM_EXCLUSIVE_ID, Operation.fromFn(randomExclusiveOp, .{
         .signature = .{ .params = &x_y, .returns = .number },
         .description = "Random number in the upper-exclusive range [x, y).",
     }));
 
-    try group.register(RANDOM_PICK_ID, Operation.fromFn(randPickOp, .{
+    try group.register(RANDOM_PICK_ID, Operation.fromFn(randomPickOp, .{
         .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b", .arity = .variadic } }, .returns = .any },
         .description = "Pick one argument at random; only the chosen argument is evaluated.",
     }));
@@ -65,7 +65,7 @@ fn requireIo(args: Args) ExecutionError!std.Io {
     return args.env.io orelse args.env.fail(.internal, "random ops require an Io context");
 }
 
-fn randInclusiveOp(args: Args) ExecutionError!?Value {
+fn randomInclusiveOp(args: Args) ExecutionError!?Value {
     try args.expectCount(RANDOM_INCLUSIVE_ID, 2);
     const x_value = try args.at(0).resolve(RANDOM_INCLUSIVE_ID);
     const y_value = try args.at(1).resolve(RANDOM_INCLUSIVE_ID);
@@ -86,7 +86,7 @@ fn randInclusiveOp(args: Args) ExecutionError!?Value {
     }
 }
 
-fn randExclusiveOp(args: Args) ExecutionError!?Value {
+fn randomExclusiveOp(args: Args) ExecutionError!?Value {
     try args.expectCount(RANDOM_EXCLUSIVE_ID, 2);
     const x_value = try args.at(0).resolve(RANDOM_EXCLUSIVE_ID);
     const y_value = try args.at(1).resolve(RANDOM_EXCLUSIVE_ID);
@@ -107,7 +107,7 @@ fn randExclusiveOp(args: Args) ExecutionError!?Value {
     }
 }
 
-fn randPickOp(args: Args) ExecutionError!?Value {
+fn randomPickOp(args: Args) ExecutionError!?Value {
     try args.expectMinCount(RANDOM_PICK_ID, 1);
     const io = try requireIo(args);
     const index = randomIntRangeLessThan(io, usize, 0, args.count());

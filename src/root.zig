@@ -77,7 +77,7 @@ pub const SessionConfig = session.SessionConfig;
 pub const fdWriter = session.fdWriter;
 
 pub const AstBuilder = ast_builder.AstBuilder;
-pub const ExprBuilder = ast_builder.ExprBuilder;
+pub const ExpressionBuilder = ast_builder.ExpressionBuilder;
 pub const MacroBuilder = ast_builder.MacroBuilder;
 
 pub const SerializeError = serializer.SerializeError;

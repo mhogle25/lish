@@ -42,9 +42,9 @@ pub fn findExpressionBoundary(source: []const u8, open: ?u8, terminator: u8) ?us
     return null;
 }
 
-fn skipString(source: []const u8, quote_idx: usize) usize {
-    const quote = source[quote_idx];
-    var index = quote_idx + 1;
+fn skipString(source: []const u8, quote_index: usize) usize {
+    const quote = source[quote_index];
+    var index = quote_index + 1;
     while (index < source.len) {
         const character = source[index];
         if (character == tok.BACKSLASH) {
@@ -57,8 +57,8 @@ fn skipString(source: []const u8, quote_idx: usize) usize {
     return index;
 }
 
-fn skipComment(source: []const u8, open_idx: usize) usize {
-    var index = open_idx + 2;
+fn skipComment(source: []const u8, open_index: usize) usize {
+    var index = open_index + 2;
     while (index < source.len) {
         const character = source[index];
         if (character == tok.NEWLINE or character == tok.CARRIAGE_RETURN) return index;
