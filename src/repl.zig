@@ -42,7 +42,7 @@ const op_max_call_depth = "max-call-depth";
 const op_fuel = "fuel";
 const op_max_list_length = "max-list-length";
 const op_max_string_length = "max-string-length";
-const op_max_eval_bytes = "max-eval-bytes";
+const op_max_evaluation_bytes = "max-evaluation-bytes";
 const op_indent_width = "indent-width";
 const op_history_size = "history-size";
 const op_prompt = "prompt";
@@ -146,8 +146,8 @@ fn maxStringLengthOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecErro
     return setLimit(&config.bounds.max_string_length, args, op_max_string_length);
 }
 
-fn maxEvalBytesOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
-    return setLimit(&config.bounds.max_eval_bytes, args, op_max_eval_bytes);
+fn maxEvaluationBytesOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
+    return setLimit(&config.bounds.max_evaluation_bytes, args, op_max_evaluation_bytes);
 }
 
 fn macrosOp(config: *ReplConfig, args: exec_mod.Args) exec_mod.ExecError!?value_mod.Value {
@@ -274,7 +274,7 @@ pub fn registerConfigOps(registry: *exec_mod.Registry, config: *ReplConfig, allo
         .description = "REPL config: maximum string length, or $off to disable.",
     }));
 
-    try group.register(op_max_eval_bytes, exec_mod.Operation.fromBoundFn(ReplConfig, maxEvalBytesOp, config, .{
+    try group.register(op_max_evaluation_bytes, exec_mod.Operation.fromBoundFn(ReplConfig, maxEvaluationBytesOp, config, .{
         .signature = .{ .params = &n_off, .returns = .none },
         .description = "REPL config: maximum bytes one evaluation may allocate, or $off to disable.",
     }));
@@ -612,6 +612,20 @@ test "applyConfig rejects a zero limit" {
 
     switch (try applyConfig(try sharedForTest(arena.allocator()), &config, "proc (fuel 0)", arena.allocator())) {
         .runtime_err => |problem| try testing.expectEqualStrings("'fuel' expects a positive integer, got 0", problem.message),
+        .ok, .validation_err => return error.TestUnexpectedResult,
+    }
+}
+
+test "applyConfig sets max-evaluation-bytes, and max-eval-bytes is no setting" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    var config = ReplConfig.init(arena.allocator());
+
+    try expectApplied(try applyConfig(try sharedForTest(arena.allocator()), &config, "max-evaluation-bytes 65536", arena.allocator()));
+    try testing.expectEqual(@as(?usize, 65536), config.bounds.max_evaluation_bytes);
+
+    switch (try applyConfig(try sharedForTest(arena.allocator()), &config, "max-eval-bytes 65536", arena.allocator())) {
+        .runtime_err => |problem| try testing.expectEqualStrings("Unknown operation or macro: 'max-eval-bytes'", problem.message),
         .ok, .validation_err => return error.TestUnexpectedResult,
     }
 }

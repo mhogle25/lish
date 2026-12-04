@@ -534,11 +534,11 @@ test "session: null retain limit keeps the high-water mark" {
     try std.testing.expectEqual(peak, session.eval_arena.queryCapacity());
 }
 
-test "session: max_eval_bytes turns gradual runaway allocation into a runtime error" {
+test "session: max_evaluation_bytes turns gradual runaway allocation into a runtime error" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
         .registry = .{ .build = &.{&builtins.registerAll} },
-        .bounds = .{ .max_eval_bytes = 64 * 1024 },
+        .bounds = .{ .max_evaluation_bytes = 64 * 1024 },
     });
     defer session.deinit();
 
@@ -552,11 +552,11 @@ test "session: max_eval_bytes turns gradual runaway allocation into a runtime er
     try std.testing.expectEqual(@as(i64, 3), ok.ok.?.int);
 }
 
-test "session: max_eval_bytes denies one oversized allocation cleanly" {
+test "session: max_evaluation_bytes denies one oversized allocation cleanly" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
         .registry = .{ .build = &.{&builtins.registerAll} },
-        .bounds = .{ .max_eval_bytes = 64 * 1024 },
+        .bounds = .{ .max_evaluation_bytes = 64 * 1024 },
     });
     defer session.deinit();
 
@@ -567,7 +567,7 @@ test "session: max_eval_bytes denies one oversized allocation cleanly" {
     }
 }
 
-test "session: null max_eval_bytes leaves big evaluations alone" {
+test "session: null max_evaluation_bytes leaves big evaluations alone" {
     var session = try Session.init(std.testing.allocator, .{
         .io = std.Io.failing,
         .registry = .{ .build = &.{&builtins.registerAll} },

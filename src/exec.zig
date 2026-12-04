@@ -27,7 +27,7 @@ pub const Position = struct {
 /// What kind of panic happened, so a host needn't read the message. A panic is for a broken contract, such as a wrong type; absence is `$none`, and a failure the caller can handle is an `[err msg]` result.
 pub const ErrorCategory = enum {
     fuel_exhausted, // bounds: fuel
-    memory_exhausted, // bounds: max_eval_bytes
+    memory_exhausted, // bounds: max_evaluation_bytes
     recursion_depth_exceeded, // bounds: call depth
     list_too_large, // bounds: max_list_length
     string_too_large, // bounds: max_string_length
@@ -836,7 +836,7 @@ pub const Bounds = struct {
     fuel: ?usize = null,
 
     /// Per top-level evaluation, enforced by `EvalQuota`.
-    max_eval_bytes: ?usize = null,
+    max_evaluation_bytes: ?usize = null,
 
     /// For any list built at runtime.
     max_list_length: ?usize = null,
@@ -845,10 +845,10 @@ pub const Bounds = struct {
     max_string_length: ?usize = null,
 };
 
-/// Headroom past max_eval_bytes so the budget-exhausted error can still format.
+/// Headroom past max_evaluation_bytes so the budget-exhausted error can still format.
 const EVAL_BUDGET_GRACE: usize = 4 * 1024;
 
-/// Counting allocator for `Bounds.max_eval_bytes`: a runaway evaluation fails cleanly instead of growing until the OS kills the process.
+/// Counting allocator for `Bounds.max_evaluation_bytes`: a runaway evaluation fails cleanly instead of growing until the OS kills the process.
 pub const EvalQuota = struct {
     backing: Allocator,
     env: *Env,
@@ -865,7 +865,7 @@ pub const EvalQuota = struct {
     };
 
     fn denies(self: *EvalQuota, additional: usize) bool {
-        const limit = self.env.bounds.max_eval_bytes orelse return false;
+        const limit = self.env.bounds.max_evaluation_bytes orelse return false;
         if (self.env.eval_bytes_used + additional <= limit + EVAL_BUDGET_GRACE) return false;
 
         self.env.memory_budget_tripped = true;
@@ -928,7 +928,7 @@ pub const Env = struct {
     /// Bytes handed out by the eval allocator this evaluation (see EvalQuota).
     eval_bytes_used: usize = 0,
 
-    /// Set when EvalQuota denies an allocation over bounds.max_eval_bytes.
+    /// Set when EvalQuota denies an allocation over bounds.max_evaluation_bytes.
     memory_budget_tripped: bool = false,
 
     /// The innermost position, which `env.fail` attaches to a runtime error.
@@ -975,7 +975,7 @@ pub const Env = struct {
 
         try self.spendFuel();
 
-        if (self.bounds.max_eval_bytes) |limit| {
+        if (self.bounds.max_evaluation_bytes) |limit| {
             if (self.eval_bytes_used > limit) {
                 return self.failFmt(.memory_exhausted, "Memory budget exhausted ({d} bytes allocated, max {d})", .{ self.eval_bytes_used, limit });
             }

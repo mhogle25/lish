@@ -60,21 +60,21 @@ File extensions used by lish:
 | `.lish` | A single expression (config files, one-off scripts) | `parser.parse` -> `processRaw` |
 | `.lishmacro` | One or more macro declarations | `macro_parser` -> `loadMacroModule` |
 
-| Setting             | Default | Description |
-|---------------------|---------|-------------|
-| `autopair-insert`   | `$on`   | Typing `(`, `[`, `{`, `"`, or `'` inserts the matching closing delimiter with the cursor positioned between the pair. |
-| `autopair-delete`   | `$on`   | Pressing backspace between a matched pair deletes both brackets. |
-| `bracket-expand`    | `$on`   | Pressing Alt+Enter with the cursor between `()`, `[]`, or `{}` expands the pair across two lines with the cursor on an indented middle line. Backspace on that indented middle line collapses the expansion back to a single-line `()`. |
-| `highlight`         | `$on`   | Syntax highlighting in the REPL renderer (comments, strings, numbers, scope refs, sigils). |
-| `indent-width`      | `4`     | Number of spaces inserted per indent level (Tab / auto-indent). |
-| `prompt`            | `> `    | The REPL prompt string. |
-| `history-size`      | `1024`  | Maximum number of entries retained in REPL history. |
-| `macros`            | n/a     | Load `.lishmacro` macros from the given path. Accepts a single `.lishmacro` file or a directory (all `.lishmacro` files in the directory are loaded). A leading `~/` means your home folder. May be called multiple times. |
-| `max-call-depth`    | `1024`  | Maximum recursion depth (`processExpression` nesting). Prevents Zig stack overflow from runaway macros. Positive integer required. |
-| `fuel`              | `$off`  | Maximum expression evaluations plus loop turns per top-level execute. Halts long-running scripts with a fuel-exhausted error. Positive integer to enable, `$off` for unlimited. |
-| `max-list-length`   | `$off`  | Maximum element count for any list constructed at runtime (`range`, `fill`, `map`, `filter`, etc.). Positive integer to enable, `$off` for unlimited. |
-| `max-string-length` | `$off`  | Maximum byte length for any string constructed at runtime (`concat`, `join`, `format`, `replace`). Positive integer to enable, `$off` for unlimited. |
-| `max-eval-bytes`    | `$off`  | Maximum total bytes one evaluation may allocate. Halts runaway allocation with a memory-exhausted error instead of growing until the OS kills the process. Positive integer to enable, `$off` for unlimited. |
+| Setting                | Default | Description |
+|------------------------|---------|-------------|
+| `autopair-insert`      | `$on`   | Typing `(`, `[`, `{`, `"`, or `'` inserts the matching closing delimiter with the cursor positioned between the pair. |
+| `autopair-delete`      | `$on`   | Pressing backspace between a matched pair deletes both brackets. |
+| `bracket-expand`       | `$on`   | Pressing Alt+Enter with the cursor between `()`, `[]`, or `{}` expands the pair across two lines with the cursor on an indented middle line. Backspace on that indented middle line collapses the expansion back to a single-line `()`. |
+| `highlight`            | `$on`   | Syntax highlighting in the REPL renderer (comments, strings, numbers, scope refs, sigils). |
+| `indent-width`         | `4`     | Number of spaces inserted per indent level (Tab / auto-indent). |
+| `prompt`               | `> `    | The REPL prompt string. |
+| `history-size`         | `1024`  | Maximum number of entries retained in REPL history. |
+| `macros`               | n/a     | Load `.lishmacro` macros from the given path. Accepts a single `.lishmacro` file or a directory (all `.lishmacro` files in the directory are loaded). A leading `~/` means your home folder. May be called multiple times. |
+| `max-call-depth`       | `1024`  | Maximum recursion depth (`processExpression` nesting). Prevents Zig stack overflow from runaway macros. Positive integer required. |
+| `fuel`                 | `$off`  | Maximum expression evaluations plus loop turns per top-level execute. Halts long-running scripts with a fuel-exhausted error. Positive integer to enable, `$off` for unlimited. |
+| `max-list-length`      | `$off`  | Maximum element count for any list constructed at runtime (`range`, `fill`, `map`, `filter`, etc.). Positive integer to enable, `$off` for unlimited. |
+| `max-string-length`    | `$off`  | Maximum byte length for any string constructed at runtime (`concat`, `join`, `format`, `replace`). Positive integer to enable, `$off` for unlimited. |
+| `max-evaluation-bytes` | `$off`  | Maximum total bytes one evaluation may allocate. Halts runaway allocation with a memory-exhausted error instead of growing until the OS kills the process. Positive integer to enable, `$off` for unlimited. |
 
 The config file is evaluated as a single lish expression. Use `proc` to sequence multiple settings:
 
