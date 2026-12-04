@@ -38,7 +38,7 @@ const SHIFT_RIGHT_ID = ">>";
 
 const number_fold = [_]Param{ .{ .name = "a", .type = .number }, .{ .name = "b", .type = .number, .arity = .variadic } };
 const int_fold = [_]Param{ .{ .name = "a", .type = .int }, .{ .name = "b", .type = .int, .arity = .variadic } };
-const shift = [_]Param{ .{ .name = "base", .type = .int }, .{ .name = "dist", .type = .int, .arity = .variadic } };
+const shift = [_]Param{ .{ .name = "base", .type = .int }, .{ .name = "distance", .type = .int, .arity = .variadic } };
 
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const group = registry.group(allocator, "arithmetic");
@@ -68,7 +68,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(POWER_ID, Operation.fromFn(powerOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "base", .type = .number }, Param{ .name = "exp", .type = .number, .arity = .variadic } }, .returns = .number },
+        .signature = .{ .params = comptime &.{ Param{ .name = "base", .type = .number }, Param{ .name = "exponent", .type = .number, .arity = .variadic } }, .returns = .number },
         .description = "Raise the first argument to each subsequent power, left to right; integer overflow saturates.",
     }));
 
@@ -621,4 +621,23 @@ test "bitwise: type mismatch on non-integer" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     try std.testing.expectError(error.RuntimeError, testing.evalWithBuiltins(arena.allocator(), "& 12 1.5"));
+}
+
+test "arithmetic: ** and the shifts label their second argument in full" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    var registry = Registry.init(arena.allocator());
+    try register(&registry, arena.allocator());
+
+    try expectSignature(&registry, POWER_ID, "** base:number exponent:number ... -> number");
+    try expectSignature(&registry, SHIFT_LEFT_ID, "<< base:int distance:int ... -> int");
+    try expectSignature(&registry, SHIFT_RIGHT_ID, ">> base:int distance:int ... -> int");
+}
+
+fn expectSignature(registry: *const Registry, name: []const u8, expected: []const u8) !void {
+    const operation = registry.getOperation(name) orelse return error.TestUnexpectedResult;
+    var buffer: [128]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    try operation.signature.render(&writer, name);
+    try std.testing.expectEqualStrings(expected, writer.buffered());
 }
