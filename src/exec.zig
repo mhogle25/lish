@@ -433,7 +433,7 @@ pub const Signature = struct {
             try writer.writeByte(' ');
             if (param.arity == .optional) try writer.writeByte('[');
             try writer.writeAll(param.name);
-            if (param.type != .any) {
+            if (!param.type.sameAs(.any)) {
                 try writer.writeByte(':');
                 try param.type.render(writer);
             }
@@ -1124,6 +1124,23 @@ test "Macro.writeSignature renders params, marking deferred with ~" {
     var writer = std.Io.Writer.fixed(&buffer);
     try macro.writeSignature(&writer);
     try std.testing.expectEqualStrings("guard lo hi ~body", writer.buffered());
+}
+
+test "Signature.render leaves out a param's type when it is any, however the union is written" {
+    const signature = Signature{
+        .params = &.{
+            .{ .name = "plain" },
+            .{ .name = "spelled", .type = .{ .one_of = .{ .members = &.{ .list, .float, .string, .int } } } },
+            .{ .name = "maybe", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } },
+            .{ .name = "count", .type = .int },
+        },
+        .returns = .any,
+    };
+
+    var buffer: [96]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
+    try signature.render(&writer, "demo");
+    try std.testing.expectEqualStrings("demo plain spelled maybe:any|$none count:int -> any", writer.buffered());
 }
 
 test "value literal thunk returns stored value" {

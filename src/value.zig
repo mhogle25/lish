@@ -439,8 +439,6 @@ pub fn floatToInt(float_value: f64) i64 {
 
 /// How a `Signature` describes its types, for people and tooling; nothing enforces it, and `render` is the one place each form is spelled.
 pub const LishType = union(enum) {
-    /// Any present value.
-    any,
     string,
     int,
     float,
@@ -460,12 +458,44 @@ pub const LishType = union(enum) {
         members: []const LishType,
     };
 
+    /// Any value: every kind, but not none.
+    pub const any: LishType = .{ .one_of = .{ .name = "any", .members = &.{ .string, .int, .float, .list } } };
     pub const number: LishType = .{ .one_of = .{ .name = "number", .members = &.{ .int, .float } } };
     /// Anything an op can walk.
     pub const collection: LishType = .{ .one_of = .{ .name = "collection", .members = &.{ .string, .list } } };
 
     pub fn oneOf(comptime types: []const LishType, comptime literals: []const []const u8) LishType {
         return .{ .one_of = .{ .members = comptime oneOfMembers(types, literals) } };
+    }
+
+    /// Whether every value this type accepts, `other` accepts too: `int` fits `number`, `"slow"` fits `string`.
+    /// Unions compare by their members, in any order and at any depth; names are only for display.
+    pub fn fits(self: LishType, other: LishType) bool {
+        return switch (self) {
+            .one_of => |union_type| for (union_type.members) |member| {
+                if (!member.fits(other)) break false;
+            } else true,
+            else => other.includes(self),
+        };
+    }
+
+    /// Whether the two types accept exactly the same values.
+    pub fn sameAs(self: LishType, other: LishType) bool {
+        return self.fits(other) and other.fits(self);
+    }
+
+    fn includes(self: LishType, single: LishType) bool {
+        return switch (self) {
+            .one_of => |union_type| for (union_type.members) |member| {
+                if (member.includes(single)) break true;
+            } else false,
+            .literal => |text| switch (single) {
+                .literal => |single_text| std.mem.eql(u8, text, single_text),
+                else => false,
+            },
+            .string => single == .string or single == .literal,
+            else => std.meta.activeTag(self) == std.meta.activeTag(single),
+        };
     }
 
     pub fn render(self: LishType, writer: *std.Io.Writer) std.Io.Writer.Error!void {
@@ -523,6 +553,56 @@ test "LishType: number and collection are named unions, rendered by name" {
 
     try expectRendered("number", .number);
     try expectRendered("collection", .collection);
+}
+
+fn expectFits(expected: bool, self: LishType, other: LishType) !void {
+    try std.testing.expectEqual(expected, self.fits(other));
+}
+
+fn expectSame(expected: bool, self: LishType, other: LishType) !void {
+    try std.testing.expectEqual(expected, self.sameAs(other));
+    try std.testing.expectEqual(expected, other.sameAs(self));
+}
+
+const int_or_float: LishType = .{ .one_of = .{ .members = &.{ .int, .float } } };
+const float_int_float: LishType = .{ .one_of = .{ .members = &.{ .float, .int, .float } } };
+const every_kind: LishType = .{ .one_of = .{ .members = &.{ .list, .float, .string, .int } } };
+const any_or_none: LishType = .{ .one_of = .{ .members = &.{ .any, .none } } };
+const slow: LishType = .{ .literal = "slow" };
+
+test "LishType.fits: a type fits a union holding it, not the other way round" {
+    try expectFits(true, .int, .number);
+    try expectFits(true, .float, .number);
+    try expectFits(true, .number, .number);
+    try expectFits(false, .number, .int);
+    try expectFits(false, .string, .number);
+    try expectFits(true, .number, .any);
+    try expectFits(false, .any, .number);
+}
+
+test "LishType.fits: a literal fits its kind and itself, a kind doesn't fit a literal" {
+    try expectFits(true, slow, .string);
+    try expectFits(true, slow, slow);
+    try expectFits(false, slow, .{ .literal = "fast" });
+    try expectFits(false, .string, slow);
+    try expectFits(true, slow, LishType.oneOf(&.{.int}, &.{ "fast", "slow" }));
+    try expectFits(false, slow, .number);
+}
+
+test "LishType.sameAs: unions match by members, whatever their order, repeats, nesting or names" {
+    try expectSame(true, .number, int_or_float);
+    try expectSame(true, .number, float_int_float);
+    try expectSame(true, .{ .one_of = .{ .members = &.{ .number, .string } } }, .{ .one_of = .{ .members = &.{ .string, .float, .int } } });
+    try expectSame(true, .any, every_kind);
+    try expectSame(false, .number, .int);
+    try expectSame(false, .collection, .any);
+}
+
+test "LishType: any holds every kind of value but not none" {
+    try expectFits(false, .none, .any);
+    try expectFits(true, .any, any_or_none);
+    try expectSame(false, .any, any_or_none);
+    try expectFits(true, slow, .any);
 }
 
 test "LishType: an unnamed union renders its members, and a named member by its name" {

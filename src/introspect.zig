@@ -384,7 +384,7 @@ test "introspect: a hand-written entry may leave out every field but name" {
 
     const entries = try std.json.parseFromSliceLeaky([]const OperationEntry, arena.allocator(), "[{\"name\":\"each\",\"params\":[{\"name\":\"item\"}]}]", .{});
     try std.testing.expectEqualStrings("each", entries[0].name);
-    try std.testing.expectEqual(LishType.any, entries[0].returns.lish_type);
+    try std.testing.expect(entries[0].returns.lish_type.sameAs(.any));
     try std.testing.expectEqual(Param.Role.value, entries[0].params[0].role);
     try std.testing.expectEqual(Param.Arity.single, entries[0].params[0].arity);
 }
@@ -422,6 +422,7 @@ test "introspect: an unknown type, an unknown or extra type field, and a literal
         .{ .returns = "{\"literal\":\"a\",\"one_of\":[]}", .expected = error.UnexpectedToken },
         .{ .returns = "{\"literal\":\"a\",\"literal\":\"b\"}", .expected = error.UnexpectedToken },
         .{ .returns = "\"number\"", .expected = error.InvalidEnumTag },
+        .{ .returns = "\"any\"", .expected = error.InvalidEnumTag },
         .{ .returns = "{\"name\":\"n\"}", .expected = error.UnexpectedToken },
         .{ .returns = "{\"name\":\"n\",\"literal\":\"a\"}", .expected = error.UnexpectedToken },
         .{ .returns = "{\"name\":\"n\",\"name\":\"m\",\"one_of\":[]}", .expected = error.UnexpectedToken },
