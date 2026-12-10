@@ -19,17 +19,17 @@ const NOT_ID = "not";
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const group = registry.group(allocator, "logic");
     try group.register(AND_ID, Operation.fromFn(andOp, .{
-        .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = &.{ .any, .none } } },
+        .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Returns the last argument when all are truthy, else $none.",
     }));
 
     try group.register(OR_ID, Operation.fromFn(orOp, .{
-        .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = &.{ .any, .none } } },
+        .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Returns the first truthy argument, else $none.",
     }));
 
     try group.register(NOT_ID, Operation.fromFn(notOp, .{
-        .signature = .{ .params = comptime &.{Param{ .name = "x" }}, .returns = .{ .one_of = &.{ .some, .none } } },
+        .signature = .{ .params = comptime &.{Param{ .name = "x" }}, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
         .description = "Returns $some when the argument is $none, else $none.",
     }));
 }

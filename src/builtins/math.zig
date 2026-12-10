@@ -65,12 +65,12 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(EVEN_ID, Operation.fromFn(evenOp, .{
-        .signature = .{ .params = &n_param, .returns = .{ .one_of = &.{ .some, .none } } },
+        .signature = .{ .params = &n_param, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
         .description = "Returns $some when the integer is even, else $none.",
     }));
 
     try group.register(ODD_ID, Operation.fromFn(oddOp, .{
-        .signature = .{ .params = &n_param, .returns = .{ .one_of = &.{ .some, .none } } },
+        .signature = .{ .params = &n_param, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
         .description = "Returns $some when the integer is odd, else $none.",
     }));
 

@@ -445,10 +445,6 @@ pub const LishType = union(enum) {
     int,
     float,
     list,
-    /// int or float.
-    number,
-    /// string or list: anything an op can walk.
-    collection,
     some,
     none,
     // TODO: numeric literals (int/float, rendered bare) when a "must be 0|1|2"-style op appears
@@ -456,10 +452,20 @@ pub const LishType = union(enum) {
     literal: []const u8,
     // TODO: element/tuple shapes (`list of int`, `[int, string]`) when an op needs them
     /// Any of these; may mix types and literals (`string|"ortho"`).
-    one_of: []const LishType,
+    one_of: OneOf,
 
-    pub fn oneOf(comptime types: []const LishType, comptime names: []const []const u8) LishType {
-        return .{ .one_of = comptime oneOfMembers(types, names) };
+    /// A named union renders as its name; an unnamed one as its members.
+    pub const OneOf = struct {
+        name: ?[]const u8 = null,
+        members: []const LishType,
+    };
+
+    pub const number: LishType = .{ .one_of = .{ .name = "number", .members = &.{ .int, .float } } };
+    /// Anything an op can walk.
+    pub const collection: LishType = .{ .one_of = .{ .name = "collection", .members = &.{ .string, .list } } };
+
+    pub fn oneOf(comptime types: []const LishType, comptime literals: []const []const u8) LishType {
+        return .{ .one_of = .{ .members = comptime oneOfMembers(types, literals) } };
     }
 
     pub fn render(self: LishType, writer: *std.Io.Writer) std.Io.Writer.Error!void {
@@ -471,37 +477,57 @@ pub const LishType = union(enum) {
                 try writer.writeAll(value_string);
                 try writer.writeByte('"');
             },
-            .one_of => |members| for (members, 0..) |member, i| {
-                if (i > 0) try writer.writeByte('|');
-                try member.render(writer);
-            },
+            .one_of => |union_type| try renderUnion(union_type, writer),
             else => try writer.writeAll(@tagName(self)),
         }
     }
 };
 
-fn oneOfMembers(comptime types: []const LishType, comptime names: []const []const u8) []const LishType {
-    var members: [types.len + names.len]LishType = undefined;
+fn renderUnion(union_type: LishType.OneOf, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+    if (union_type.name) |name| return writer.writeAll(name);
+
+    for (union_type.members, 0..) |member, i| {
+        if (i > 0) try writer.writeByte('|');
+        try member.render(writer);
+    }
+}
+
+fn oneOfMembers(comptime types: []const LishType, comptime literals: []const []const u8) []const LishType {
+    var members: [types.len + literals.len]LishType = undefined;
     for (types, 0..) |member_type, index| members[index] = member_type;
-    for (names, 0..) |name, index| members[types.len + index] = .{ .literal = name };
+    for (literals, 0..) |literal, index| members[types.len + index] = .{ .literal = literal };
     const frozen = members;
     return &frozen;
 }
 
-test "LishType.render spells a union mixing generic types and quoted literals" {
+fn expectRendered(expected: []const u8, lish_type: LishType) !void {
     var buffer: [64]u8 = undefined;
     var writer = std.Io.Writer.fixed(&buffer);
-    const lish_type = LishType{ .one_of = &.{ .number, .{ .literal = "slow" }, .{ .literal = "fast" }, .none } };
     try lish_type.render(&writer);
-    try std.testing.expectEqualStrings("number|\"slow\"|\"fast\"|$none", writer.buffered());
+    try std.testing.expectEqualStrings(expected, writer.buffered());
 }
 
-test "LishType.oneOf derives literal members from a name list" {
-    var buffer: [64]u8 = undefined;
-    var writer = std.Io.Writer.fixed(&buffer);
-    const lish_type = LishType.oneOf(&.{.number}, &.{ "slow", "fast" });
-    try lish_type.render(&writer);
-    try std.testing.expectEqualStrings("number|\"slow\"|\"fast\"", writer.buffered());
+test "LishType.render spells a union mixing generic types and quoted literals" {
+    try expectRendered("number|\"slow\"|\"fast\"|$none", .{ .one_of = .{ .members = &.{ .number, .{ .literal = "slow" }, .{ .literal = "fast" }, .none } } });
+}
+
+test "LishType.oneOf adds a literal member for each string" {
+    try expectRendered("number|\"slow\"|\"fast\"", LishType.oneOf(&.{.number}, &.{ "slow", "fast" }));
+}
+
+test "LishType: number and collection are named unions, rendered by name" {
+    try std.testing.expectEqualStrings("number", LishType.number.one_of.name.?);
+    try std.testing.expectEqualSlices(LishType, &.{ .int, .float }, LishType.number.one_of.members);
+    try std.testing.expectEqualStrings("collection", LishType.collection.one_of.name.?);
+    try std.testing.expectEqualSlices(LishType, &.{ .string, .list }, LishType.collection.one_of.members);
+
+    try expectRendered("number", .number);
+    try expectRendered("collection", .collection);
+}
+
+test "LishType: an unnamed union renders its members, and a named member by its name" {
+    try expectRendered("int|float", .{ .one_of = .{ .members = &.{ .int, .float } } });
+    try expectRendered("number|string", .{ .one_of = .{ .members = &.{ .number, .string } } });
 }
 
 test "value int" {

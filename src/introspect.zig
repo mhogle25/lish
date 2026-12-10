@@ -28,6 +28,7 @@ const LishType = val.LishType;
 const Allocator = std.mem.Allocator;
 
 const JSON_OPTIONS: std.json.Stringify.Options = .{ .whitespace = .indent_2, .emit_null_optional_fields = false };
+const UNION_NAME_FIELD = std.meta.fieldInfo(LishType.OneOf, .name).name;
 
 /// One op of a `serializeOperations` dump; a hand-written vocabulary may leave out every field but `name`.
 pub const OperationEntry = struct {
@@ -53,7 +54,7 @@ const MacroEntry = struct {
     description: []const u8,
 };
 
-/// A plain type is written as its name; `literal` and `one_of` as objects.
+/// A plain type is written as its name; `literal` and `one_of` as objects, a named union with its `name` too.
 pub const TypeEntry = struct {
     lish_type: LishType,
 
@@ -65,11 +66,15 @@ pub const TypeEntry = struct {
                 try writer.write(text);
                 try writer.endObject();
             },
-            .one_of => |members| {
+            .one_of => |union_type| {
                 try writer.beginObject();
+                if (union_type.name) |name| {
+                    try writer.objectField(UNION_NAME_FIELD);
+                    try writer.write(name);
+                }
                 try writer.objectField(@tagName(self.lish_type));
                 try writer.beginArray();
-                for (members) |member| try writer.write(TypeEntry{ .lish_type = member });
+                for (union_type.members) |member| try writer.write(TypeEntry{ .lish_type = member });
                 try writer.endArray();
                 try writer.endObject();
             },
@@ -101,16 +106,36 @@ fn plainType(name: []const u8) ?LishType {
 }
 
 fn compoundType(allocator: Allocator, source: anytype, options: std.json.ParseOptions) std.json.ParseError(@TypeOf(source.*))!LishType {
-    const field = try std.json.innerParse([]const u8, allocator, source, options);
-    const tag = std.meta.stringToEnum(std.meta.Tag(LishType), field) orelse return error.UnknownField;
-    const lish_type: LishType = switch (tag) {
-        .literal => .{ .literal = try std.json.innerParse([]const u8, allocator, source, options) },
-        .one_of => .{ .one_of = try memberTypes(allocator, source, options) },
-        else => return error.UnknownField,
-    };
+    var name: ?[]const u8 = null;
+    var compound: ?LishType = null;
+    while (try source.peekNextTokenType() != .object_end) {
+        const field = try std.json.innerParse([]const u8, allocator, source, options);
+        if (std.mem.eql(u8, field, UNION_NAME_FIELD)) {
+            if (name != null) return error.UnexpectedToken;
+            name = try std.json.innerParse([]const u8, allocator, source, options);
+            continue;
+        }
 
-    if (try source.next() != .object_end) return error.UnexpectedToken;
-    return lish_type;
+        if (compound != null) return error.UnexpectedToken;
+        compound = try compoundKind(allocator, source, options, field);
+    }
+    _ = try source.next();
+
+    const lish_type = compound orelse return error.UnexpectedToken;
+    const union_name = name orelse return lish_type;
+    return switch (lish_type) {
+        .one_of => |union_type| .{ .one_of = .{ .name = union_name, .members = union_type.members } },
+        else => error.UnexpectedToken,
+    };
+}
+
+fn compoundKind(allocator: Allocator, source: anytype, options: std.json.ParseOptions, field: []const u8) std.json.ParseError(@TypeOf(source.*))!LishType {
+    const tag = std.meta.stringToEnum(std.meta.Tag(LishType), field) orelse return error.UnknownField;
+    return switch (tag) {
+        .literal => .{ .literal = try std.json.innerParse([]const u8, allocator, source, options) },
+        .one_of => .{ .one_of = .{ .members = try memberTypes(allocator, source, options) } },
+        else => error.UnknownField,
+    };
 }
 
 fn memberTypes(allocator: Allocator, source: anytype, options: std.json.ParseOptions) std.json.ParseError(@TypeOf(source.*))![]const LishType {
@@ -231,7 +256,12 @@ test "introspect: serializeOperations writes every op as JSON, sorted by name, w
     try std.testing.expect(std.mem.startsWith(u8, zip.get("signature").?.string, "zip-it"));
     const items = zip.get("params").?.array.items[1].object;
     try std.testing.expectEqualStrings("items", items.get("name").?.string);
-    try std.testing.expectEqualStrings("number", items.get("type").?.string);
+    const items_type = items.get("type").?.object;
+    try std.testing.expectEqualStrings("number", items_type.get("name").?.string);
+    const items_members = items_type.get("one_of").?.array.items;
+    try std.testing.expectEqual(@as(usize, 2), items_members.len);
+    try std.testing.expectEqualStrings("int", items_members[0].string);
+    try std.testing.expectEqualStrings("float", items_members[1].string);
     try std.testing.expectEqualStrings("value", items.get("role").?.string);
     try std.testing.expectEqualStrings("variadic", items.get("arity").?.string);
 }
@@ -359,6 +389,24 @@ test "introspect: a hand-written entry may leave out every field but name" {
     try std.testing.expectEqual(Param.Arity.single, entries[0].params[0].arity);
 }
 
+test "introspect: a union's name is read wherever it stands among its fields" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const orders = [_][]const u8{
+        "{\"name\":\"amount\",\"one_of\":[\"int\",\"float\"]}",
+        "{\"one_of\":[\"int\",\"float\"],\"name\":\"amount\"}",
+    };
+    for (orders) |returns| {
+        const json = try std.fmt.allocPrint(allocator, "[{{\"name\":\"op\",\"returns\":{s}}}]", .{returns});
+        const entries = try std.json.parseFromSliceLeaky([]const OperationEntry, allocator, json, .{});
+        const union_type = entries[0].returns.lish_type.one_of;
+        try std.testing.expectEqualStrings("amount", union_type.name.?);
+        try std.testing.expectEqualSlices(LishType, &.{ .int, .float }, union_type.members);
+    }
+}
+
 test "introspect: an unknown type, an unknown or extra type field, and a literal that isn't text are refused" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
@@ -373,6 +421,11 @@ test "introspect: an unknown type, an unknown or extra type field, and a literal
         .{ .returns = "{\"literal\":5}", .expected = error.UnexpectedToken },
         .{ .returns = "{\"literal\":\"a\",\"one_of\":[]}", .expected = error.UnexpectedToken },
         .{ .returns = "{\"literal\":\"a\",\"literal\":\"b\"}", .expected = error.UnexpectedToken },
+        .{ .returns = "\"number\"", .expected = error.InvalidEnumTag },
+        .{ .returns = "{\"name\":\"n\"}", .expected = error.UnexpectedToken },
+        .{ .returns = "{\"name\":\"n\",\"literal\":\"a\"}", .expected = error.UnexpectedToken },
+        .{ .returns = "{\"name\":\"n\",\"name\":\"m\",\"one_of\":[]}", .expected = error.UnexpectedToken },
+        .{ .returns = "{\"name\":5,\"one_of\":[]}", .expected = error.UnexpectedToken },
         .{ .returns = "{}", .expected = error.UnexpectedToken },
         .{ .returns = "5", .expected = error.UnexpectedToken },
     };

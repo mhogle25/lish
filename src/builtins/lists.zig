@@ -94,12 +94,12 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(FIRST_ID, Operation.fromFn(firstOp, .{
-        .signature = .{ .params = &collection_param, .returns = .{ .one_of = &.{ .any, .none } } },
+        .signature = .{ .params = &collection_param, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "First element of a list, or first character of a string; else $none.",
     }));
 
     try group.register(LAST_ID, Operation.fromFn(lastOp, .{
-        .signature = .{ .params = &collection_param, .returns = .{ .one_of = &.{ .any, .none } } },
+        .signature = .{ .params = &collection_param, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Last element of a list, or last character of a string; else $none.",
     }));
 
@@ -109,7 +109,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(AT_ID, Operation.fromFn(atOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "index", .type = .int }, Param{ .name = "collection", .type = .collection } }, .returns = .{ .one_of = &.{ .any, .none } } },
+        .signature = .{ .params = comptime &.{ Param{ .name = "index", .type = .int }, Param{ .name = "collection", .type = .collection } }, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Element at the index in a list or string, else $none.",
     }));
 

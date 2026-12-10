@@ -24,7 +24,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(KNOWN_ID, Operation.fromFn(knownOp, .{
-        .signature = .{ .params = comptime &.{Param{ .name = "name", .type = .string }}, .returns = .{ .one_of = &.{ .string, .none } } },
+        .signature = .{ .params = comptime &.{Param{ .name = "name", .type = .string }}, .returns = .{ .one_of = .{ .members = &.{ .string, .none } } } },
         .description = "Returns the name when it is a registered operation or macro, else $none.",
     }));
 

@@ -86,22 +86,22 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 
     // Predicates
     try group.register(PREFIX_ID, Operation.fromFn(prefixOp, .{
-        .signature = .{ .params = &pattern_target, .returns = .{ .one_of = &.{ .string, .none } } },
+        .signature = .{ .params = &pattern_target, .returns = .{ .one_of = .{ .members = &.{ .string, .none } } } },
         .description = "When the target starts with the pattern, returns the remainder, else $none.",
     }));
 
     try group.register(SUFFIX_ID, Operation.fromFn(suffixOp, .{
-        .signature = .{ .params = &pattern_target, .returns = .{ .one_of = &.{ .string, .none } } },
+        .signature = .{ .params = &pattern_target, .returns = .{ .one_of = .{ .members = &.{ .string, .none } } } },
         .description = "When the target ends with the pattern, returns the remainder, else $none.",
     }));
 
     try group.register(IN_ID, Operation.fromFn(inOp, .{
-        .signature = .{ .params = &needle_haystack, .returns = .{ .one_of = &.{ .any, .none } } },
+        .signature = .{ .params = &needle_haystack, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Membership test; returns the needle when found in the string or list, else $none.",
     }));
 
     try group.register(FIND_ID, Operation.fromFn(findOp, .{
-        .signature = .{ .params = &needle_haystack, .returns = .{ .one_of = &.{ .int, .none } } },
+        .signature = .{ .params = &needle_haystack, .returns = .{ .one_of = .{ .members = &.{ .int, .none } } } },
         .description = "Index of the needle within the string or list, else $none.",
     }));
 }

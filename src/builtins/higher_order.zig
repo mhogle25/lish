@@ -51,12 +51,12 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(ANY_ID, Operation.fromFn(anyOp, .{
-        .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .some, .none } } },
+        .signature = .{ .params = &name_list_body, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
         .description = "Returns $some when the body bound to name is truthy for at least one element, else $none.",
     }));
 
     try group.register(ALL_ID, Operation.fromFn(allOp, .{
-        .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .some, .none } } },
+        .signature = .{ .params = &name_list_body, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
         .description = "Returns $some when the body bound to name is truthy for every element, else $none.",
     }));
 
@@ -66,7 +66,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(FINDBY_ID, Operation.fromFn(findbyOp, .{
-        .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .any, .none } } },
+        .signature = .{ .params = &name_list_body, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "First element for which the body bound to name is truthy, else $none.",
     }));
 }

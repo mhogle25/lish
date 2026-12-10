@@ -27,37 +27,37 @@ const COMPARE_ID = "compare";
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const group = registry.group(allocator, "comparison");
     try group.register(LESS_ID, Operation.fromFn(lessThanOp, .{
-        .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
+        .signature = .{ .params = &number_variadic, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
         .description = "Returns $some when the arguments are strictly increasing, else $none.",
     }));
 
     try group.register(LESS_OR_EQUAL_ID, Operation.fromFn(lessThanOrEqualOp, .{
-        .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
+        .signature = .{ .params = &number_variadic, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
         .description = "Returns $some when the arguments are non-decreasing, else $none.",
     }));
 
     try group.register(GREATER_ID, Operation.fromFn(greaterThanOp, .{
-        .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
+        .signature = .{ .params = &number_variadic, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
         .description = "Returns $some when the arguments are strictly decreasing, else $none.",
     }));
 
     try group.register(GREATER_OR_EQUAL_ID, Operation.fromFn(greaterThanOrEqualOp, .{
-        .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
+        .signature = .{ .params = &number_variadic, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
         .description = "Returns $some when the arguments are non-increasing, else $none.",
     }));
 
     try group.register(IS_ID, Operation.fromFn(isOp, .{
-        .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = &.{ .any, .none } } },
+        .signature = .{ .params = &ab_variadic, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Equality test; returns the first value when all arguments are equal, else $none.",
     }));
 
     try group.register(ISNT_ID, Operation.fromFn(isntOp, .{
-        .signature = .{ .params = &ab, .returns = .{ .one_of = &.{ .any, .none } } },
+        .signature = .{ .params = &ab, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Inequality test; returns the left value when the two differ, else $none.",
     }));
 
     try group.register(COMPARE_ID, Operation.fromFn(compareOp, .{
-        .signature = .{ .params = comptime &.{ .{ .name = "a", .type = .{ .one_of = &.{ .number, .string } } }, .{ .name = "b", .type = .{ .one_of = &.{ .number, .string } } } }, .returns = .int },
+        .signature = .{ .params = comptime &.{ .{ .name = "a", .type = .{ .one_of = .{ .members = &.{ .number, .string } } } }, .{ .name = "b", .type = .{ .one_of = .{ .members = &.{ .number, .string } } } } }, .returns = .int },
         .description = "Three-way compare; returns -1, 0, or 1 ordering two numbers or strings.",
     }));
 }
