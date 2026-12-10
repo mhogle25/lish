@@ -16,7 +16,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     const group = registry.group(allocator, "constants");
     try group.register(SOME_ID, Operation.fromFn(someOp, .{
         .signature = .{ .returns = .some },
-        .description = "The truthy sentinel value $some.",
+        .description = "Returns the string \"some\".",
     }));
 
     try group.register(NONE_ID, Operation.fromFn(noneOp, .{

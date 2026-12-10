@@ -66,12 +66,12 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 
     try group.register(EVEN_ID, Operation.fromFn(evenOp, .{
         .signature = .{ .params = &n_param, .returns = .{ .one_of = &.{ .some, .none } } },
-        .description = "True when the integer is even.",
+        .description = "Returns $some when the integer is even, else $none.",
     }));
 
     try group.register(ODD_ID, Operation.fromFn(oddOp, .{
         .signature = .{ .params = &n_param, .returns = .{ .one_of = &.{ .some, .none } } },
-        .description = "True when the integer is odd.",
+        .description = "Returns $some when the integer is odd, else $none.",
     }));
 
     try group.register(SQRT_ID, Operation.fromFn(sqrtOp, .{

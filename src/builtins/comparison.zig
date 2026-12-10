@@ -28,22 +28,22 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     const group = registry.group(allocator, "comparison");
     try group.register(LESS_ID, Operation.fromFn(lessThanOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
-        .description = "True when the arguments are strictly increasing.",
+        .description = "Returns $some when the arguments are strictly increasing, else $none.",
     }));
 
     try group.register(LESS_OR_EQUAL_ID, Operation.fromFn(lessThanOrEqualOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
-        .description = "True when the arguments are non-decreasing.",
+        .description = "Returns $some when the arguments are non-decreasing, else $none.",
     }));
 
     try group.register(GREATER_ID, Operation.fromFn(greaterThanOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
-        .description = "True when the arguments are strictly decreasing.",
+        .description = "Returns $some when the arguments are strictly decreasing, else $none.",
     }));
 
     try group.register(GREATER_OR_EQUAL_ID, Operation.fromFn(greaterThanOrEqualOp, .{
         .signature = .{ .params = &number_variadic, .returns = .{ .one_of = &.{ .some, .none } } },
-        .description = "True when the arguments are non-increasing.",
+        .description = "Returns $some when the arguments are non-increasing, else $none.",
     }));
 
     try group.register(IS_ID, Operation.fromFn(isOp, .{

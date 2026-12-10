@@ -81,7 +81,7 @@ in "my-op" (ops)                      ## membership check (equivalent to `known`
 
 ## `is` and `isnt` are value-preserving
 
-When the comparison succeeds, both ops return the **left argument's value** rather than a generic truthy sentinel, falling back to the sentinel only when the left value is itself null. This lets you thread the actual value through `or` chains and other null-coalescing pipelines:
+When the comparison succeeds, both ops return the **left argument's value** rather than `$some`, falling back to `$some` only when the left value is itself null. This lets you thread the actual value through `or` chains and other null-coalescing pipelines:
 
 ```
 or (isnt (compare (rank :a) (rank :b)) 0)

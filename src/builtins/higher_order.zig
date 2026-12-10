@@ -52,12 +52,12 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 
     try group.register(ANY_ID, Operation.fromFn(anyOp, .{
         .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .some, .none } } },
-        .description = "True when the body bound to name is truthy for at least one element.",
+        .description = "Returns $some when the body bound to name is truthy for at least one element, else $none.",
     }));
 
     try group.register(ALL_ID, Operation.fromFn(allOp, .{
         .signature = .{ .params = &name_list_body, .returns = .{ .one_of = &.{ .some, .none } } },
-        .description = "True when the body bound to name is truthy for every element.",
+        .description = "Returns $some when the body bound to name is truthy for every element, else $none.",
     }));
 
     try group.register(COUNT_ID, Operation.fromFn(countOp, .{
