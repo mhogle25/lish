@@ -55,15 +55,16 @@ const MacroEntry = struct {
 };
 
 /// A plain type is written as its name; `literal` and `one_of` as objects, a named union with its `name` too.
+/// A literal's value is std.json's form of `Value`, `{"int": 2}`, so a float stays a float.
 pub const TypeEntry = struct {
     lish_type: LishType,
 
     pub fn jsonStringify(self: TypeEntry, writer: *std.json.Stringify) std.json.Stringify.Error!void {
         switch (self.lish_type) {
-            .literal => |text| {
+            .literal => |value| {
                 try writer.beginObject();
                 try writer.objectField(@tagName(self.lish_type));
-                try writer.write(text);
+                try writer.write(value);
                 try writer.endObject();
             },
             .one_of => |union_type| {
@@ -132,7 +133,7 @@ fn compoundType(allocator: Allocator, source: anytype, options: std.json.ParseOp
 fn compoundKind(allocator: Allocator, source: anytype, options: std.json.ParseOptions, field: []const u8) std.json.ParseError(@TypeOf(source.*))!LishType {
     const tag = std.meta.stringToEnum(std.meta.Tag(LishType), field) orelse return error.UnknownField;
     return switch (tag) {
-        .literal => .{ .literal = try std.json.innerParse([]const u8, allocator, source, options) },
+        .literal => .{ .literal = try std.json.innerParse(val.Value, allocator, source, options) },
         .one_of => .{ .one_of = .{ .members = try memberTypes(allocator, source, options) } },
         else => error.UnknownField,
     };
@@ -179,7 +180,7 @@ pub fn serializeMacros(writer: *std.Io.Writer, registry: *const Registry, alloca
 
 fn operationEntry(memory: Allocator, name: []const u8, operation: Operation) !OperationEntry {
     var signature: std.Io.Writer.Allocating = .init(memory);
-    try operation.signature.render(&signature.writer, name);
+    try operation.signature.render(&signature.writer, name, memory);
 
     const params = try memory.alloc(ParamEntry, operation.signature.params.len);
     for (operation.signature.params, params) |param, *entry| {
@@ -244,7 +245,7 @@ test "introspect: serializeOperations writes every op as JSON, sorted by name, w
     try std.testing.expectEqualStrings("First by name.", alpha.get("description").?.string);
     const returns = alpha.get("returns").?.object.get("one_of").?.array.items;
     try std.testing.expectEqualStrings("int", returns[0].string);
-    try std.testing.expectEqualStrings("auto", returns[1].object.get("literal").?.string);
+    try std.testing.expectEqualStrings("auto", returns[1].object.get("literal").?.object.get("string").?.string);
     try std.testing.expectEqual(@as(usize, 0), alpha.get("params").?.array.items.len);
 
     const zip = ops[1].object;
@@ -368,10 +369,23 @@ test "introspect: a dump reads back into the entry types and writes out the same
         .description = "First by name.",
     }));
 
+    try registry.registerOperation(allocator, "beta", Operation.fromFn(noopOp, .{
+        .signature = .{ .returns = .{ .one_of = .{ .members = &.{ .{ .literal = .{ .int = 2 } }, .{ .literal = .{ .float = 2.0 } }, .{ .literal = .{ .list = &.{ .{ .int = 1 }, null } } } } } } },
+        .description = "Number and list literals.",
+    }));
+
     var dump: std.Io.Writer.Allocating = .init(allocator);
     try serializeOperations(&dump.writer, &registry, allocator);
     const entries = try std.json.parseFromSliceLeaky([]const OperationEntry, allocator, dump.written(), .{});
     try std.testing.expectEqual(registry.operationCount(), entries.len);
+
+    for (entries) |entry| {
+        if (!std.mem.eql(u8, entry.name, "beta")) continue;
+        const literals = entry.returns.lish_type.one_of.members;
+        try std.testing.expectEqual(@as(i64, 2), literals[0].literal.int);
+        try std.testing.expectEqual(@as(f64, 2.0), literals[1].literal.float);
+        try std.testing.expect(literals[2].literal.list[1] == null);
+    }
 
     var rewritten: std.Io.Writer.Allocating = .init(allocator);
     try writeJson(&rewritten.writer, entries);
@@ -384,7 +398,7 @@ test "introspect: a hand-written entry may leave out every field but name" {
 
     const entries = try std.json.parseFromSliceLeaky([]const OperationEntry, arena.allocator(), "[{\"name\":\"each\",\"params\":[{\"name\":\"item\"}]}]", .{});
     try std.testing.expectEqualStrings("each", entries[0].name);
-    try std.testing.expect(entries[0].returns.lish_type.sameAs(.any));
+    try std.testing.expect(try entries[0].returns.lish_type.sameAs(.any, std.testing.allocator));
     try std.testing.expectEqual(Param.Role.value, entries[0].params[0].role);
     try std.testing.expectEqual(Param.Arity.single, entries[0].params[0].arity);
 }
@@ -407,7 +421,7 @@ test "introspect: a union's name is read wherever it stands among its fields" {
     }
 }
 
-test "introspect: an unknown type, an unknown or extra type field, and a literal that isn't text are refused" {
+test "introspect: an unknown type, an unknown or extra type field, and a literal that isn't a tagged value are refused" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
@@ -419,12 +433,14 @@ test "introspect: an unknown type, an unknown or extra type field, and a literal
         .{ .returns = "{\"lteral\":\"a\"}", .expected = error.UnknownField },
         .{ .returns = "{\"int\":\"a\"}", .expected = error.UnknownField },
         .{ .returns = "{\"literal\":5}", .expected = error.UnexpectedToken },
-        .{ .returns = "{\"literal\":\"a\",\"one_of\":[]}", .expected = error.UnexpectedToken },
-        .{ .returns = "{\"literal\":\"a\",\"literal\":\"b\"}", .expected = error.UnexpectedToken },
+        .{ .returns = "{\"literal\":\"a\"}", .expected = error.UnexpectedToken },
+        .{ .returns = "{\"literal\":{\"text\":\"a\"}}", .expected = error.UnknownField },
+        .{ .returns = "{\"literal\":{\"string\":\"a\"},\"one_of\":[]}", .expected = error.UnexpectedToken },
+        .{ .returns = "{\"literal\":{\"string\":\"a\"},\"literal\":{\"string\":\"b\"}}", .expected = error.UnexpectedToken },
         .{ .returns = "\"number\"", .expected = error.InvalidEnumTag },
         .{ .returns = "\"any\"", .expected = error.InvalidEnumTag },
         .{ .returns = "{\"name\":\"n\"}", .expected = error.UnexpectedToken },
-        .{ .returns = "{\"name\":\"n\",\"literal\":\"a\"}", .expected = error.UnexpectedToken },
+        .{ .returns = "{\"name\":\"n\",\"literal\":{\"string\":\"a\"}}", .expected = error.UnexpectedToken },
         .{ .returns = "{\"name\":\"n\",\"name\":\"m\",\"one_of\":[]}", .expected = error.UnexpectedToken },
         .{ .returns = "{\"name\":5,\"one_of\":[]}", .expected = error.UnexpectedToken },
         .{ .returns = "{}", .expected = error.UnexpectedToken },

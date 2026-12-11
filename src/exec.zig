@@ -427,13 +427,13 @@ pub const Signature = struct {
     /// `let`-style: the params repeat as (binding, value) pairs before the body, which `params` can't express.
     binding_pairs: bool = false,
 
-    pub fn render(self: Signature, writer: *std.Io.Writer, name: []const u8) std.Io.Writer.Error!void {
+    pub fn render(self: Signature, writer: *std.Io.Writer, name: []const u8, allocator: Allocator) (std.Io.Writer.Error || Allocator.Error)!void {
         try writer.writeAll(name);
         for (self.params) |param| {
             try writer.writeByte(' ');
             if (param.arity == .optional) try writer.writeByte('[');
             try writer.writeAll(param.name);
-            if (!param.type.sameAs(.any)) {
+            if (!try param.type.sameAs(.any, allocator)) {
                 try writer.writeByte(':');
                 try param.type.render(writer);
             }
@@ -1139,7 +1139,7 @@ test "Signature.render leaves out a param's type when it is any, however the uni
 
     var buffer: [96]u8 = undefined;
     var writer = std.Io.Writer.fixed(&buffer);
-    try signature.render(&writer, "demo");
+    try signature.render(&writer, "demo", std.testing.allocator);
     try std.testing.expectEqualStrings("demo plain spelled maybe:any|$none count:int -> any", writer.buffered());
 }
 

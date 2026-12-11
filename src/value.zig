@@ -455,9 +455,8 @@ pub const LishType = union(enum) {
     list,
     some,
     none,
-    // TODO: numeric literals (int/float, rendered bare) when a "must be 0|1|2"-style op appears
-    /// One exact string, such as `"ortho"`.
-    literal: []const u8,
+    /// One exact value, such as `"ortho"`, `2` or `[0 0]`.
+    literal: Value,
     // TODO: element/tuple shapes (`list of int`, `[int, string]`) when an op needs them
     /// Any of these; may mix types and literals (`string|"ortho"`).
     one_of: OneOf,
@@ -478,50 +477,67 @@ pub const LishType = union(enum) {
         return .{ .one_of = .{ .members = comptime oneOfMembers(types, literals) } };
     }
 
-    /// Whether every value this type accepts, `other` accepts too: `int` fits `number`, `"slow"` fits `string`.
+    /// Whether every value this type accepts, `other` accepts too: `int` fits `number`, `2` fits `int`.
     /// Unions compare by their members, in any order and at any depth; names are only for display.
-    pub fn fits(self: LishType, other: LishType) bool {
-        return switch (self) {
-            .one_of => |union_type| for (union_type.members) |member| {
-                if (!member.fits(other)) break false;
-            } else true,
-            else => other.includes(self),
-        };
+    /// Literals compare as `is` does (`2` isn't `2.0`), which needs `allocator` for nested lists.
+    pub fn fits(self: LishType, other: LishType, allocator: std.mem.Allocator) std.mem.Allocator.Error!bool {
+        switch (self) {
+            .one_of => |union_type| {
+                for (union_type.members) |member| {
+                    if (!try member.fits(other, allocator)) return false;
+                }
+                return true;
+            },
+            else => return other.includes(self, allocator),
+        }
     }
 
     /// Whether the two types accept exactly the same values.
-    pub fn sameAs(self: LishType, other: LishType) bool {
-        return self.fits(other) and other.fits(self);
+    pub fn sameAs(self: LishType, other: LishType, allocator: std.mem.Allocator) std.mem.Allocator.Error!bool {
+        return try self.fits(other, allocator) and try other.fits(self, allocator);
     }
 
-    fn includes(self: LishType, single: LishType) bool {
-        return switch (self) {
-            .one_of => |union_type| for (union_type.members) |member| {
-                if (member.includes(single)) break true;
-            } else false,
-            .literal => |text| switch (single) {
-                .literal => |single_text| std.mem.eql(u8, text, single_text),
+    fn includes(self: LishType, single: LishType, allocator: std.mem.Allocator) std.mem.Allocator.Error!bool {
+        switch (self) {
+            .one_of => |union_type| {
+                for (union_type.members) |member| {
+                    if (try member.includes(single, allocator)) return true;
+                }
+                return false;
+            },
+            .literal => |value| return switch (single) {
+                .literal => |single_value| value.eql(single_value, allocator),
                 else => false,
             },
-            .string => single == .string or single == .literal,
-            else => std.meta.activeTag(self) == std.meta.activeTag(single),
-        };
+            else => {
+                const single_kind = switch (single) {
+                    .literal => |value| kindOf(value),
+                    else => single,
+                };
+                return std.meta.activeTag(self) == std.meta.activeTag(single_kind);
+            },
+        }
     }
 
     pub fn render(self: LishType, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         switch (self) {
             .some => try writer.writeAll("$some"),
             .none => try writer.writeAll("$none"),
-            .literal => |value_string| {
-                try writer.writeByte('"');
-                try writer.writeAll(value_string);
-                try writer.writeByte('"');
-            },
+            .literal => |value| try value.format(writer),
             .one_of => |union_type| try renderUnion(union_type, writer),
             else => try writer.writeAll(@tagName(self)),
         }
     }
 };
+
+fn kindOf(value: Value) LishType {
+    return switch (value) {
+        .string => .string,
+        .int => .int,
+        .float => .float,
+        .list => .list,
+    };
+}
 
 fn renderUnion(union_type: LishType.OneOf, writer: *std.Io.Writer) std.Io.Writer.Error!void {
     if (union_type.name) |name| return writer.writeAll(name);
@@ -535,7 +551,7 @@ fn renderUnion(union_type: LishType.OneOf, writer: *std.Io.Writer) std.Io.Writer
 fn oneOfMembers(comptime types: []const LishType, comptime literals: []const []const u8) []const LishType {
     var members: [types.len + literals.len]LishType = undefined;
     for (types, 0..) |member_type, index| members[index] = member_type;
-    for (literals, 0..) |literal, index| members[types.len + index] = .{ .literal = literal };
+    for (literals, 0..) |literal, index| members[types.len + index] = .{ .literal = .{ .string = literal } };
     const frozen = members;
     return &frozen;
 }
@@ -548,7 +564,7 @@ fn expectRendered(expected: []const u8, lish_type: LishType) !void {
 }
 
 test "LishType.render spells a union mixing generic types and quoted literals" {
-    try expectRendered("number|\"slow\"|\"fast\"|$none", .{ .one_of = .{ .members = &.{ .number, .{ .literal = "slow" }, .{ .literal = "fast" }, .none } } });
+    try expectRendered("number|\"slow\"|\"fast\"|$none", .{ .one_of = .{ .members = &.{ .number, .{ .literal = .{ .string = "slow" } }, .{ .literal = .{ .string = "fast" } }, .none } } });
 }
 
 test "LishType.oneOf adds a literal member for each string" {
@@ -566,19 +582,22 @@ test "LishType: number and collection are named unions, rendered by name" {
 }
 
 fn expectFits(expected: bool, self: LishType, other: LishType) !void {
-    try std.testing.expectEqual(expected, self.fits(other));
+    try std.testing.expectEqual(expected, try self.fits(other, std.testing.allocator));
 }
 
 fn expectSame(expected: bool, self: LishType, other: LishType) !void {
-    try std.testing.expectEqual(expected, self.sameAs(other));
-    try std.testing.expectEqual(expected, other.sameAs(self));
+    try std.testing.expectEqual(expected, try self.sameAs(other, std.testing.allocator));
+    try std.testing.expectEqual(expected, try other.sameAs(self, std.testing.allocator));
 }
 
 const int_or_float: LishType = .{ .one_of = .{ .members = &.{ .int, .float } } };
 const float_int_float: LishType = .{ .one_of = .{ .members = &.{ .float, .int, .float } } };
 const every_kind: LishType = .{ .one_of = .{ .members = &.{ .list, .float, .string, .int } } };
 const any_or_none: LishType = .{ .one_of = .{ .members = &.{ .any, .none } } };
-const slow: LishType = .{ .literal = "slow" };
+const slow: LishType = .{ .literal = .{ .string = "slow" } };
+const literal_two: LishType = .{ .literal = .{ .int = 2 } };
+const literal_two_point_zero: LishType = .{ .literal = .{ .float = 2.0 } };
+const literal_zero_zero: LishType = .{ .literal = .{ .list = &.{ .{ .int = 0 }, .{ .int = 0 } } } };
 
 test "LishType.fits: a type fits a union holding it, not the other way round" {
     try expectFits(true, .int, .number);
@@ -593,7 +612,7 @@ test "LishType.fits: a type fits a union holding it, not the other way round" {
 test "LishType.fits: a literal fits its kind and itself, a kind doesn't fit a literal" {
     try expectFits(true, slow, .string);
     try expectFits(true, slow, slow);
-    try expectFits(false, slow, .{ .literal = "fast" });
+    try expectFits(false, slow, .{ .literal = .{ .string = "fast" } });
     try expectFits(false, .string, slow);
     try expectFits(true, slow, LishType.oneOf(&.{.int}, &.{ "fast", "slow" }));
     try expectFits(false, slow, .number);
@@ -613,6 +632,51 @@ test "LishType: any holds every kind of value but not none" {
     try expectFits(true, .any, any_or_none);
     try expectSame(false, .any, any_or_none);
     try expectFits(true, slow, .any);
+}
+
+fn literalUnion(comptime values: []const Value) LishType {
+    comptime var members: [values.len]LishType = undefined;
+    inline for (values, 0..) |value, index| members[index] = .{ .literal = value };
+    const frozen = members;
+    return .{ .one_of = .{ .members = &frozen } };
+}
+
+test "LishType: a literal can be any value, and renders as lish source" {
+    try expectRendered("2", literal_two);
+    try expectRendered("2.0", literal_two_point_zero);
+    try expectRendered("[0 0]", literal_zero_zero);
+    try expectRendered("\"slow\"", slow);
+    try expectRendered("0|1|2", comptime literalUnion(&.{ .{ .int = 0 }, .{ .int = 1 }, .{ .int = 2 } }));
+}
+
+test "LishType.fits: a number or list literal fits its kind, and 2 isn't 2.0" {
+    try expectFits(true, literal_two, .int);
+    try expectFits(true, literal_two, .number);
+    try expectFits(false, literal_two, .float);
+    try expectFits(true, literal_two_point_zero, .float);
+    try expectFits(false, literal_two_point_zero, .int);
+    try expectFits(true, literal_zero_zero, .list);
+    try expectFits(true, literal_zero_zero, .any);
+    try expectFits(false, literal_zero_zero, .string);
+    try expectSame(false, literal_two, literal_two_point_zero);
+}
+
+test "LishType.fits: a literal fits only an equal literal" {
+    const zero_one_two = comptime literalUnion(&.{ .{ .int = 0 }, .{ .int = 1 }, .{ .int = 2 } });
+    try expectFits(false, literal_two, .{ .literal = .{ .int = 3 } });
+    try expectFits(true, literal_two, zero_one_two);
+    try expectFits(false, .{ .literal = .{ .int = 3 } }, zero_one_two);
+    try expectFits(false, literal_two_point_zero, zero_one_two);
+}
+
+test "LishType.sameAs: literals compare as is does, lists item by item at any depth" {
+    try expectSame(true, comptime literalUnion(&.{ .{ .int = 0 }, .{ .int = 1 }, .{ .int = 2 } }), comptime literalUnion(&.{ .{ .int = 2 }, .{ .int = 1 }, .{ .int = 0 } }));
+    try expectSame(true, literal_zero_zero, .{ .literal = .{ .list = &.{ .{ .int = 0 }, .{ .int = 0 } } } });
+    try expectSame(false, literal_zero_zero, .{ .literal = .{ .list = &.{ .{ .int = 0 }, .{ .float = 0.0 } } } });
+
+    const nested: LishType = .{ .literal = .{ .list = &.{ .{ .list = &.{ .{ .int = 1 }, null } }, .{ .int = 2 } } } };
+    try expectSame(true, nested, .{ .literal = .{ .list = &.{ .{ .list = &.{ .{ .int = 1 }, null } }, .{ .int = 2 } } } });
+    try expectSame(false, nested, .{ .literal = .{ .list = &.{ .{ .list = &.{ .{ .int = 1 }, .{ .int = 3 } } }, .{ .int = 2 } } } });
 }
 
 test "LishType: an unnamed union renders its members, and a named member by its name" {

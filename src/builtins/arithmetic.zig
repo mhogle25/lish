@@ -638,6 +638,6 @@ fn expectSignature(registry: *const Registry, name: []const u8, expected: []cons
     const operation = registry.getOperation(name) orelse return error.TestUnexpectedResult;
     var buffer: [128]u8 = undefined;
     var writer: std.Io.Writer = .fixed(&buffer);
-    try operation.signature.render(&writer, name);
+    try operation.signature.render(&writer, name, std.testing.allocator);
     try std.testing.expectEqualStrings(expected, writer.buffered());
 }
