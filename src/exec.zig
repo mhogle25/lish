@@ -1140,7 +1140,7 @@ test "Signature.render leaves out a param's type when it is any, however the uni
     var buffer: [96]u8 = undefined;
     var writer = std.Io.Writer.fixed(&buffer);
     try signature.render(&writer, "demo", std.testing.allocator);
-    try std.testing.expectEqualStrings("demo plain spelled maybe:any|$none count:int -> any", writer.buffered());
+    try std.testing.expectEqualStrings("demo plain spelled maybe:any|none count:int -> any", writer.buffered());
 }
 
 test "value literal thunk returns stored value" {

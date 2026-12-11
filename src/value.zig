@@ -522,7 +522,6 @@ pub const LishType = union(enum) {
 
     pub fn render(self: LishType, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         switch (self) {
-            .none => try writer.writeAll("$none"),
             .literal => |value| try value.format(writer),
             .one_of => |union_type| try renderUnion(union_type, writer),
             else => try writer.writeAll(@tagName(self)),
@@ -564,7 +563,7 @@ fn expectRendered(expected: []const u8, lish_type: LishType) !void {
 }
 
 test "LishType.render spells a union mixing generic types and quoted literals" {
-    try expectRendered("number|\"slow\"|\"fast\"|$none", .{ .one_of = .{ .members = &.{ .number, .{ .literal = .{ .string = "slow" } }, .{ .literal = .{ .string = "fast" } }, .none } } });
+    try expectRendered("number|\"slow\"|\"fast\"|none", .{ .one_of = .{ .members = &.{ .number, .{ .literal = .{ .string = "slow" } }, .{ .literal = .{ .string = "fast" } }, .none } } });
 }
 
 test "LishType.oneOf adds a literal member for each string" {
