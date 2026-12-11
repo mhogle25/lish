@@ -37,6 +37,21 @@ fn noneOp(args: Args) ExecutionError!?Value {
 
 const testing = @import("testing.zig");
 
+test "constants: some's signature says it returns the string some" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    var registry = Registry.init(allocator);
+    try register(&registry, allocator);
+    const operation = registry.getOperation(SOME_ID) orelse return error.TestUnexpectedResult;
+
+    var buffer: [64]u8 = undefined;
+    var writer: std.Io.Writer = .fixed(&buffer);
+    try operation.signature.render(&writer, SOME_ID, allocator);
+    try std.testing.expectEqualStrings("some -> \"some\"", writer.buffered());
+}
+
 test "constants: some and none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

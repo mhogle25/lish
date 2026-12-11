@@ -439,6 +439,7 @@ test "introspect: an unknown type, an unknown or extra type field, and a literal
         .{ .returns = "{\"literal\":{\"string\":\"a\"},\"literal\":{\"string\":\"b\"}}", .expected = error.UnexpectedToken },
         .{ .returns = "\"number\"", .expected = error.InvalidEnumTag },
         .{ .returns = "\"any\"", .expected = error.InvalidEnumTag },
+        .{ .returns = "\"some\"", .expected = error.InvalidEnumTag },
         .{ .returns = "{\"name\":\"n\"}", .expected = error.UnexpectedToken },
         .{ .returns = "{\"name\":\"n\",\"literal\":{\"string\":\"a\"}}", .expected = error.UnexpectedToken },
         .{ .returns = "{\"name\":\"n\",\"name\":\"m\",\"one_of\":[]}", .expected = error.UnexpectedToken },

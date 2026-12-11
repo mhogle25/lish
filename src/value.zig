@@ -453,7 +453,6 @@ pub const LishType = union(enum) {
     int,
     float,
     list,
-    some,
     none,
     /// One exact value, such as `"ortho"`, `2` or `[0 0]`.
     literal: Value,
@@ -472,6 +471,8 @@ pub const LishType = union(enum) {
     pub const number: LishType = .{ .one_of = .{ .name = "number", .members = &.{ .int, .float } } };
     /// Anything an op can walk.
     pub const collection: LishType = .{ .one_of = .{ .name = "collection", .members = &.{ .string, .list } } };
+    /// The string "some", which a comparison returns when it holds.
+    pub const some: LishType = .{ .literal = SOME };
 
     pub fn oneOf(comptime types: []const LishType, comptime literals: []const []const u8) LishType {
         return .{ .one_of = .{ .members = comptime oneOfMembers(types, literals) } };
@@ -521,7 +522,6 @@ pub const LishType = union(enum) {
 
     pub fn render(self: LishType, writer: *std.Io.Writer) std.Io.Writer.Error!void {
         switch (self) {
-            .some => try writer.writeAll("$some"),
             .none => try writer.writeAll("$none"),
             .literal => |value| try value.format(writer),
             .one_of => |union_type| try renderUnion(union_type, writer),
@@ -639,6 +639,15 @@ fn literalUnion(comptime values: []const Value) LishType {
     inline for (values, 0..) |value, index| members[index] = .{ .literal = value };
     const frozen = members;
     return .{ .one_of = .{ .members = &frozen } };
+}
+
+test "LishType: some is the literal string some, so it fits string and any" {
+    try std.testing.expectEqualStrings("some", LishType.some.literal.string);
+    try expectRendered("\"some\"", .some);
+    try expectFits(true, .some, .string);
+    try expectFits(true, .some, .any);
+    try expectFits(false, .some, .number);
+    try expectSame(true, .some, .{ .literal = .{ .string = "some" } });
 }
 
 test "LishType: a literal can be any value, and renders as lish source" {
