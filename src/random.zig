@@ -30,7 +30,7 @@ pub fn registerAll(registry: *Registry, allocator: Allocator) exec.RegisterOpera
     }));
 
     try group.register(RANDOM_PICK_ID, Operation.fromFn(randomPickOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b", .arity = .variadic } }, .returns = .any },
+        .signature = .{ .params = comptime &.{ Param{ .name = "a", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "b", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic } }, .returns = .any },
         .description = "Pick one argument at random; only the chosen argument is evaluated.",
     }));
 }

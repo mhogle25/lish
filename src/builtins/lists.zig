@@ -13,7 +13,7 @@ const Operation = exec.Operation;
 const Param = exec.Param;
 const Allocator = std.mem.Allocator;
 
-const x_variadic = [_]Param{.{ .name = "x", .arity = .variadic }};
+const x_variadic = [_]Param{.{ .name = "x", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic }};
 const start_end_step = [_]Param{ .{ .name = "start", .type = .int }, .{ .name = "end", .type = .int }, .{ .name = "step", .type = .int, .arity = .optional } };
 const list_param = [_]Param{.{ .name = "list", .type = .list }};
 const collection_param = [_]Param{.{ .name = "collection", .type = .collection }};

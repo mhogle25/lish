@@ -35,12 +35,12 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
 
     // String
     try group.register(CONCAT_ID, Operation.fromFn(concatOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "a" }, Param{ .name = "b", .arity = .variadic } }, .returns = .string },
+        .signature = .{ .params = comptime &.{ Param{ .name = "a", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "b", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic } }, .returns = .string },
         .description = "Concatenate all arguments into one string.",
     }));
 
     try group.register(JOIN_ID, Operation.fromFn(joinOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "separator", .type = .string }, Param{ .name = "a" }, Param{ .name = "b", .arity = .variadic } }, .returns = .string },
+        .signature = .{ .params = comptime &.{ Param{ .name = "separator", .type = .string }, Param{ .name = "a", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "b", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic } }, .returns = .string },
         .description = "Join the remaining arguments into a string separated by the first.",
     }));
 
@@ -80,7 +80,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(FORMAT_ID, Operation.fromFn(formatOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "template", .type = .string }, Param{ .name = "arg", .arity = .variadic } }, .returns = .string },
+        .signature = .{ .params = comptime &.{ Param{ .name = "template", .type = .string }, Param{ .name = "arg", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic } }, .returns = .string },
         .description = "Fill each <> placeholder in the template with the following arguments in order.",
     }));
 

@@ -11,7 +11,7 @@ const Operation = exec.Operation;
 const Param = exec.Param;
 const Allocator = std.mem.Allocator;
 
-const x_param = [_]Param{.{ .name = "x" }};
+const x_param = [_]Param{.{ .name = "x", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }};
 
 const TYPE_ID = "type";
 const INT_ID = "int";

@@ -10,7 +10,7 @@ const Operation = exec.Operation;
 const Allocator = std.mem.Allocator;
 const Param = exec.Param;
 
-const ab_variadic = [_]Param{ .{ .name = "a" }, .{ .name = "b", .arity = .variadic } };
+const ab_variadic = [_]Param{ .{ .name = "a", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, .{ .name = "b", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic } };
 
 const AND_ID = "and";
 const OR_ID = "or";
@@ -29,7 +29,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(NOT_ID, Operation.fromFn(notOp, .{
-        .signature = .{ .params = comptime &.{Param{ .name = "x" }}, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
+        .signature = .{ .params = comptime &.{Param{ .name = "x", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }}, .returns = .{ .one_of = .{ .members = &.{ .some, .none } } } },
         .description = "Returns $some when the argument is $none, else $none.",
     }));
 }

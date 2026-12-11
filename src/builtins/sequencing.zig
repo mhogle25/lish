@@ -17,7 +17,7 @@ const WHILE_ID = "while";
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const group = registry.group(allocator, "sequencing");
     try group.register(ast.BLOCK_ID, Operation.fromFn(procOp, .{
-        .signature = .{ .params = comptime &.{Param{ .name = "expr", .arity = .variadic }}, .returns = .any },
+        .signature = .{ .params = comptime &.{Param{ .name = "expr", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic }}, .returns = .any },
         .description = "Evaluate each argument in order and return the last result.",
     }));
 
@@ -27,7 +27,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(WHILE_ID, Operation.fromFn(whileOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "cond" }, Param{ .name = "body" } }, .returns = .none },
+        .signature = .{ .params = comptime &.{ Param{ .name = "cond", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "body", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } } }, .returns = .none },
         .description = "Evaluate the body repeatedly while the condition stays truthy.",
     }));
 }

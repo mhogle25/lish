@@ -13,8 +13,8 @@ const Param = exec.Param;
 const Allocator = std.mem.Allocator;
 
 const number_variadic = [_]Param{ .{ .name = "a", .type = .number }, .{ .name = "b", .type = .number, .arity = .variadic } };
-const ab_variadic = [_]Param{ .{ .name = "a" }, .{ .name = "b", .arity = .variadic } };
-const ab = [_]Param{ .{ .name = "a" }, .{ .name = "b" } };
+const ab_variadic = [_]Param{ .{ .name = "a", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, .{ .name = "b", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic } };
+const ab = [_]Param{ .{ .name = "a", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, .{ .name = "b", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } } };
 
 const LESS_ID = "<";
 const LESS_OR_EQUAL_ID = "<=";

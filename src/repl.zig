@@ -48,7 +48,7 @@ const op_history_size = "history-size";
 const op_prompt = "prompt";
 
 const Param = exec_mod.Param;
-const on_off = [_]Param{.{ .name = "on", .arity = .optional }};
+const on_off = [_]Param{.{ .name = "on", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .optional }};
 const n_off = [_]Param{.{ .name = "n", .type = .{ .one_of = .{ .members = &.{ .int, .none } } } }};
 
 pub fn writeResult(writer: *std.Io.Writer, value: value_mod.Value) std.Io.Writer.Error!void {

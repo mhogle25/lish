@@ -113,4 +113,5 @@ test {
     _ = on_off;
     _ = @import("stdlib_test.zig");
     _ = @import("boundary_test.zig");
+    _ = @import("signature_none_test.zig");
 }

@@ -18,17 +18,17 @@ const PANIC_ID = "panic";
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const group = registry.group(allocator, "control");
     try group.register(IF_ID, Operation.fromFn(ifElseOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "cond" }, Param{ .name = "then" }, Param{ .name = "else", .arity = .optional } }, .returns = .any },
+        .signature = .{ .params = comptime &.{ Param{ .name = "cond", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "then", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "else", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .optional } }, .returns = .any },
         .description = "If the condition is truthy yield the then-branch, else the optional else-branch (or $none).",
     }));
 
     try group.register(WHEN_ID, Operation.fromFn(whenOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "cond" }, Param{ .name = "result", .arity = .variadic } }, .returns = .any },
+        .signature = .{ .params = comptime &.{ Param{ .name = "cond", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "result", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic } }, .returns = .any },
         .description = "Returns the result of the first truthy condition in condition/result pairs, else $none.",
     }));
 
     try group.register(MATCH_ID, Operation.fromFn(matchOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "target" }, Param{ .name = "pattern" }, Param{ .name = "result", .arity = .variadic }, Param{ .name = "default", .arity = .optional } }, .returns = .any },
+        .signature = .{ .params = comptime &.{ Param{ .name = "target", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "pattern", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "result", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic }, Param{ .name = "default", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .optional } }, .returns = .any },
         .description = "Returns the result whose pattern equals the target in pattern/result pairs, else the optional trailing default (or $none).",
     }));
 

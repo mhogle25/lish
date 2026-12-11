@@ -19,7 +19,7 @@ const GIVEN_ID = "given";
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const group = registry.group(allocator, "binding");
     try group.register(LET_ID, Operation.fromFn(letOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "value", .arity = .variadic }, Param{ .name = "body", .role = .body } }, .returns = .any, .binding_pairs = true },
+        .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "value", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic }, Param{ .name = "body", .role = .body } }, .returns = .any, .binding_pairs = true },
         .description = "Bind name/value pairs in a new scope, then evaluate the trailing body in it.",
     }));
 
@@ -34,7 +34,7 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(GIVEN_ID, Operation.fromFn(givenOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "source" }, Param{ .name = "ok", .role = .body }, Param{ .name = "else", .role = .body, .arity = .optional } }, .returns = .any },
+        .signature = .{ .params = comptime &.{ Param{ .name = "name", .role = .binding }, Param{ .name = "source", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "ok", .role = .body }, Param{ .name = "else", .role = .body, .arity = .optional } }, .returns = .any },
         .description = "Evaluate source; if non-$none bind it to name and run the ok body, else run the optional else body (or $none).",
     }));
 }
