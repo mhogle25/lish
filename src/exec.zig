@@ -339,8 +339,8 @@ pub const NUMBER_TEXT_BYTES = 64;
 pub fn textOf(env: *Env, op: []const u8, value: Value, buffer: []u8) ExecutionError![]const u8 {
     return switch (value) {
         .string => |text| text,
-        .int => |int| try numberText(env, buffer, int),
-        .float => |float| try numberText(env, buffer, float),
+        .int => |int| try numberText(env, buffer, "{d}", int),
+        .float => |float| try numberText(env, buffer, "{f}", val.FloatText{ .number = float }),
         .list => value.sourceText(env.allocator, env.bounds.max_string_length) catch |err| switch (err) {
             error.OutOfMemory => error.OutOfMemory,
             error.StringTooLarge => env.failFmt(.string_too_large, "'{s}': list text longer than max_string_length ({?d})", .{ op, env.bounds.max_string_length }),
@@ -348,9 +348,9 @@ pub fn textOf(env: *Env, op: []const u8, value: Value, buffer: []u8) ExecutionEr
     };
 }
 
-fn numberText(env: *Env, buffer: []u8, number: anytype) Allocator.Error![]const u8 {
-    return std.fmt.bufPrint(buffer, "{d}", .{number}) catch |err| switch (err) {
-        error.NoSpaceLeft => env.allocator.print("{d}", .{number}),
+fn numberText(env: *Env, buffer: []u8, comptime format: []const u8, number: anytype) Allocator.Error![]const u8 {
+    return std.fmt.bufPrint(buffer, format, .{number}) catch |err| switch (err) {
+        error.NoSpaceLeft => env.allocator.print(format, .{number}),
     };
 }
 

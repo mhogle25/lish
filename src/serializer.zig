@@ -85,7 +85,7 @@ fn serializeValue(value: Value, writer: *std.Io.Writer, nested: bool) Error!void
     switch (value) {
         .string => |text| try serializeString(text, writer),
         .int => |int_value| try writer.print("{d}", .{int_value}),
-        .float => |float_value| try writer.print("{d}", .{float_value}),
+        .float => |float_value| try writer.print("{f}", .{val_mod.FloatText{ .number = float_value }}),
         .list => |items| {
             if (nested) try writer.writeByte(tok.EXPRESSION_OPEN);
             try writer.writeAll(ast_mod.LIST_ID);
@@ -242,6 +242,13 @@ test "serialize: float literal" {
     defer arena.deinit();
     const node = try ast_mod.makeValueLiteral(arena.allocator(), ast_mod.Position.synthetic, .{ .float = 3.14 });
     try expectSerialized(node, "3.14");
+}
+
+test "serialize: a whole float literal keeps its .0" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const node = try ast_mod.makeValueLiteral(arena.allocator(), ast_mod.Position.synthetic, .{ .float = 2.0 });
+    try expectSerialized(node, "2.0");
 }
 
 test "serialize: string bare word" {

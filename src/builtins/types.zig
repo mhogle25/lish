@@ -181,6 +181,30 @@ test "type conversion: string from none" {
     try std.testing.expect(result == null);
 }
 
+test "type conversion: a whole float shown as source reads back as the same float" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const float_value = (try testing.evaluateWithBuiltins(allocator, "float 2")).?;
+    const source = try float_value.sourceText(allocator, null);
+    try std.testing.expectEqualStrings("2.0", source);
+
+    const as_list = try std.fmt.allocPrint(allocator, "list {s}", .{source});
+    const read_back = (try testing.evaluateWithBuiltins(allocator, as_list)).?.list[0].?;
+    try std.testing.expectEqual(@as(f64, 2.0), read_back.float);
+}
+
+test "type conversion: a whole float keeps its .0 as text too" {
+    var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    try std.testing.expectEqualStrings("2.0", (try testing.evaluateWithBuiltins(allocator, "string 2.0")).?.string);
+    try std.testing.expectEqualStrings("hp 2.0", (try testing.evaluateWithBuiltins(allocator, "concat \"hp \" 2.0")).?.string);
+    try std.testing.expectEqualStrings("2", (try testing.evaluateWithBuiltins(allocator, "string 2")).?.string);
+}
+
 test "type conversion: string renders a list as source text" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();

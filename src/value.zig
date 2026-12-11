@@ -78,7 +78,7 @@ pub const Value = union(enum) {
         return switch (self) {
             .string => |text| text,
             .int => |int_value| try std.mem.print(buffer, "{d}", .{int_value}),
-            .float => |float_value| try std.mem.print(buffer, "{d}", .{float_value}),
+            .float => |float_value| try std.mem.print(buffer, "{f}", .{FloatText{ .number = float_value }}),
             .list => {
                 var writer = std.Io.Writer.fixed(buffer);
                 try self.format(&writer);
@@ -277,13 +277,23 @@ fn writeValue(comptime Mode: type, mode: *Mode, value: Value, writer: *std.Io.Wr
     switch (value) {
         .string => |text| try writeQuotedString(writer, text),
         .int => |number| try writer.print("{d}", .{number}),
-        .float => |number| try writer.print("{d}", .{number}),
+        .float => |number| try writer.print("{f}", .{FloatText{ .number = number }}),
         .list => |items| {
             if (!try mode.enter(items)) return writer.writeAll(TRUNCATED_LIST_SOURCE);
             try writer.writeByte(tok.LIST_OPEN);
         },
     }
 }
+
+/// A float as lish shows it, as source and as text (`{f}`): a whole one keeps its `.0`, or it would read as an int.
+pub const FloatText = struct {
+    number: f64,
+
+    pub fn format(self: FloatText, writer: *std.Io.Writer) std.Io.Writer.Error!void {
+        try writer.print("{d}", .{self.number});
+        if (std.math.isFinite(self.number) and @trunc(self.number) == self.number) try writer.print("{c}0", .{tok.DECIMAL_POINT});
+    }
+};
 
 fn writeQuotedString(writer: *std.Io.Writer, text: []const u8) std.Io.Writer.Error!void {
     try writer.writeByte(tok.QUOTE_DOUBLE);
@@ -622,6 +632,13 @@ test "value float" {
     try std.testing.expectEqual(@as(i64, 3), try value.getI());
 }
 
+test "value: getS keeps a whole float's .0" {
+    var buffer: [64]u8 = undefined;
+    try std.testing.expectEqualStrings("2.0", try (Value{ .float = 2.0 }).getS(&buffer));
+    try std.testing.expectEqualStrings("2.5", try (Value{ .float = 2.5 }).getS(&buffer));
+    try std.testing.expectEqualStrings("2", try (Value{ .int = 2 }).getS(&buffer));
+}
+
 test "value string" {
     const value: Value = .{ .string = "hello" };
     var buffer: [64]u8 = undefined;
@@ -916,12 +933,29 @@ test "value: sourceText enforces the length limit partway through a nested list"
     try std.testing.expectEqualStrings(expected, writer.buffered());
 }
 
+test "value: format keeps a whole float's .0, so an int and a float never print alike" {
+    const cases = [_]struct { value: Value, source: []const u8 }{
+        .{ .value = .{ .float = 2.0 }, .source = "2.0" },
+        .{ .value = .{ .float = -3.0 }, .source = "-3.0" },
+        .{ .value = .{ .float = 0.0 }, .source = "0.0" },
+        .{ .value = .{ .float = 2.5 }, .source = "2.5" },
+        .{ .value = .{ .int = 2 }, .source = "2" },
+        .{ .value = .{ .list = &.{ .{ .float = 2.0 }, .{ .int = 1 } } }, .source = "[2.0 1]" },
+    };
+    for (cases) |case| {
+        var buffer: [64]u8 = undefined;
+        var writer = std.Io.Writer.fixed(&buffer);
+        try case.value.format(&writer);
+        try std.testing.expectEqualStrings(case.source, writer.buffered());
+    }
+}
+
 test "value: format and sourceText write a lone scalar the same way" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
 
-    const values = [_]Value{ .{ .int = 5 }, .{ .float = 2.5 }, .{ .string = "a \"b\"" } };
+    const values = [_]Value{ .{ .int = 5 }, .{ .float = 2.5 }, .{ .float = 2.0 }, .{ .string = "a \"b\"" } };
     for (values) |value| {
         var buffer: [64]u8 = undefined;
         var writer = std.Io.Writer.fixed(&buffer);
