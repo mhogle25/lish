@@ -17,7 +17,7 @@ const WHILE_ID = "while";
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const group = registry.group(allocator, "sequencing");
     try group.register(ast.BLOCK_ID, Operation.fromFn(procOp, .{
-        .signature = .{ .params = comptime &.{Param{ .name = "expr", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic }}, .returns = .any },
+        .signature = .{ .params = comptime &.{Param{ .name = "expr", .type = .{ .one_of = .{ .members = &.{ .any, .none } } }, .arity = .variadic }}, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Evaluate each argument in order and return the last result.",
     }));
 

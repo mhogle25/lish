@@ -1,6 +1,7 @@
 //! Every op's signature says whether each value param takes none: calling the op with none
 //! there changes the outcome into a failure exactly when the param's type leaves none out.
 //! A param counts only where a sample call really evaluates it: `(panic reached)` in its place must fire.
+//! And an op seen returning none, in any of these calls, must have a return type that includes none.
 
 const std = @import("std");
 const exec = @import("exec.zig");
@@ -81,7 +82,7 @@ const SAMPLES = [_]Sample{
     .{ .op = "flatten", .arguments = &.{ "[1 [2]]", "3" } },
     .{ .op = "float", .arguments = &.{"2"} },
     .{ .op = "floor", .arguments = &.{"1.5"} },
-    .{ .op = "fold", .arguments = &.{ "sum", "0", "i", "3", "(+ :sum :i)" } },
+    .{ .op = "fold", .arguments = &.{ "sum", "0", "i", "3", ":i" } },
     .{ .op = "for", .arguments = &.{ "x", "[1 2]", ":x" } },
     .{ .op = "format", .arguments = &.{ "\"<> and <>\"", "a", "b" } },
     .{ .op = "given", .arguments = &.{ "v", "1", ":v", "no" } },
@@ -113,11 +114,11 @@ const SAMPLES = [_]Sample{
     .{ .op = "ops" },
     .{ .op = "or", .arguments = &.{ "$none", "2" } },
     .{ .op = "panic", .arguments = &.{"stop"}, .fails = .user },
-    .{ .op = "pipe", .arguments = &.{ "x", "1", "(+ :x 1)" } },
+    .{ .op = "pipe", .arguments = &.{ "x", "1", "2" } },
     .{ .op = "prefix", .arguments = &.{ "ab", "abc" } },
     .{ .op = "proc", .arguments = &.{ "1", "2" } },
     .{ .op = "range", .arguments = &.{ "0", "3", "1" } },
-    .{ .op = "reduce", .arguments = &.{ "sum", "0", "i", "[1 2]", "(+ :sum :i)" } },
+    .{ .op = "reduce", .arguments = &.{ "sum", "0", "i", "[1 2]", ":i" } },
     .{ .op = "replace", .arguments = &.{ "a", "b", "abc" } },
     .{ .op = "rest", .arguments = &.{"[1 2]"} },
     .{ .op = "reverse", .arguments = &.{"[1 2]"} },
@@ -157,6 +158,31 @@ const SAMPLES = [_]Sample{
     .{ .op = "indent-width", .arguments = &.{"4"} },
     .{ .op = "history-size", .arguments = &.{"100"} },
     .{ .op = "prompt", .arguments = &.{"lish"} },
+
+    // Edge cases where an op may return none.
+    .{ .op = "+?", .arguments = &.{ "9223372036854775807", "1" } },
+    .{ .op = "-?", .arguments = &.{ "-9223372036854775808", "1" } },
+    .{ .op = "*?", .arguments = &.{ "9223372036854775807", "2" } },
+    .{ .op = "**?", .arguments = &.{ "2", "64" } },
+    .{ .op = "/", .arguments = &.{ "1", "0" } },
+    .{ .op = "%", .arguments = &.{ "1", "0" } },
+    .{ .op = "apply", .arguments = &.{ "not", "[1]" } },
+    .{ .op = "rest", .arguments = &.{"[]"} },
+    .{ .op = "reverse", .arguments = &.{"[]"} },
+    .{ .op = "inspect", .arguments = &.{"$none"} },
+    .{ .op = "concat", .arguments = &.{ "$none", "$none" } },
+    .{ .op = "unpack", .arguments = &.{ "a", "[]", ":a" } },
+
+    // A body that produces none.
+    .{ .op = "fold", .arguments = &.{ "sum", "0", "i", "3", "$none" } },
+    .{ .op = "given", .arguments = &.{ "v", "1", "$none" } },
+    .{ .op = "pipe", .arguments = &.{ "x", "1", "$none" } },
+    .{ .op = "proc", .arguments = &.{ "1", "$none" } },
+    .{ .op = "reduce", .arguments = &.{ "sum", "0", "i", "[1 2]", "$none" } },
+    .{ .op = "map", .arguments = &.{ "x", "[1 2]", "$none" } },
+    .{ .op = "findby", .arguments = &.{ "x", "[1 2]", "$none" } },
+    .{ .op = "sortby", .arguments = &.{ "x", "[2 1]", "$none" } },
+    .{ .op = "fillby", .arguments = &.{ "i", "2", "$none" } },
 };
 
 const Outcome = union(enum) {
@@ -164,25 +190,85 @@ const Outcome = union(enum) {
     failed: exec.ErrorCategory,
 };
 
-fn run(allocator: Allocator, registry: *Registry, source: []const u8) !Outcome {
-    var discarded: std.Io.Writer.Discarding = .init(&.{});
-    var env = exec.Env{ .registry = registry, .allocator = allocator, .io = std.testing.io, .stdout = &discarded.writer, .stderr = &discarded.writer };
-    env.fuel_remaining = PROBE_FUEL;
+/// Runs the samples, noting for each op a call that returned none.
+const Prober = struct {
+    allocator: Allocator,
+    registry: *Registry,
+    none_returns: std.StringHashMapUnmanaged([]const u8),
 
-    const ast_root = try parser.parse(allocator, source);
-    const unit = switch (try validation.validate(allocator, ast_root)) {
-        .ok => |unit| unit,
-        .err => return error.SampleDoesNotParse,
-    };
-    const frame = try env.enterUnit(unit.unit_id, unit.site_count);
-    defer env.exitUnit(frame);
+    fn init(allocator: Allocator, registry: *Registry) Prober {
+        return .{ .allocator = allocator, .registry = registry, .none_returns = .empty };
+    }
 
-    _ = unit.root.run(&env, &exec.Scope.EMPTY) catch |err| switch (err) {
-        error.RuntimeError => return .{ .failed = (env.runtime_error orelse return error.RuntimeErrorWithoutReport).category },
-        else => return err,
-    };
-    return .ran;
-}
+    fn run(self: *Prober, op: []const u8, source: []const u8) !Outcome {
+        var discarded: std.Io.Writer.Discarding = .init(&.{});
+        var env = exec.Env{ .registry = self.registry, .allocator = self.allocator, .io = std.testing.io, .stdout = &discarded.writer, .stderr = &discarded.writer };
+        env.fuel_remaining = PROBE_FUEL;
+
+        const ast_root = try parser.parse(self.allocator, source);
+        const unit = switch (try validation.validate(self.allocator, ast_root)) {
+            .ok => |unit| unit,
+            .err => return error.SampleDoesNotParse,
+        };
+        const frame = try env.enterUnit(unit.unit_id, unit.site_count);
+        defer env.exitUnit(frame);
+
+        const result = unit.root.run(&env, &exec.Scope.EMPTY) catch |err| switch (err) {
+            error.RuntimeError => return .{ .failed = (env.runtime_error orelse return error.RuntimeErrorWithoutReport).category },
+            else => return err,
+        };
+        if (result == null) _ = try self.none_returns.getOrPutValue(self.allocator, op, source);
+        return .ran;
+    }
+
+    /// Whether any of the sample's runs, with `replacement` at `index`, ends in `wanted`.
+    fn anyRunEndsIn(self: *Prober, sample: Sample, index: usize, replacement: []const u8, wanted: Outcome) !bool {
+        const source = try callSource(self.allocator, sample, index, replacement);
+        for (0..sample.runs) |_| {
+            if (std.meta.eql(try self.run(sample.op, source), wanted)) return true;
+        }
+        return false;
+    }
+
+    /// Whether the sample evaluates the param at `index`.
+    fn reaches(self: *Prober, sample: Sample, index: usize) !bool {
+        return self.anyRunEndsIn(sample, index, REACHED_SOURCE, .{ .failed = .user });
+    }
+
+    /// Whether none at `index` leaves the outcome as it was: running, or failing the sample's own way.
+    fn takesNone(self: *Prober, sample: Sample, index: usize) !bool {
+        const source = try callSource(self.allocator, sample, index, val.NONE_SOURCE);
+        for (0..sample.runs) |_| {
+            const outcome = try self.run(sample.op, source);
+            if (outcome != .ran and !std.meta.eql(outcome, expectedOutcome(sample))) return false;
+        }
+        return true;
+    }
+
+    /// What the op's samples that evaluate this param say about none there.
+    fn probe(self: *Prober, op: []const u8, params: []const Param, param_index: usize) !Verdict {
+        var verdict: Verdict = .unreached;
+        for (SAMPLES) |sample| {
+            if (!std.mem.eql(u8, sample.op, op)) continue;
+            const index = argumentIndex(params, param_index, sample.arguments.len) orelse continue;
+            if (!try self.reaches(sample, index)) continue;
+
+            const takes = try self.takesNone(sample, index);
+            verdict = switch (verdict) {
+                .unreached => .{ .takes_none = takes },
+                .takes_none => |earlier| if (earlier == takes) verdict else .samples_disagree,
+                .samples_disagree => verdict,
+            };
+        }
+        return verdict;
+    }
+};
+
+const Verdict = union(enum) {
+    unreached,
+    takes_none: bool,
+    samples_disagree,
+};
 
 /// The call's source, with the argument at `index` (when given) replaced by `replacement`.
 fn callSource(allocator: Allocator, sample: Sample, index: ?usize, replacement: []const u8) ![]const u8 {
@@ -211,62 +297,11 @@ fn expectedOutcome(sample: Sample) Outcome {
     return .{ .failed = category };
 }
 
-/// Whether any of the sample's runs, with `replacement` at `index`, ends in one of `outcomes`.
-fn anyRunEndsIn(allocator: Allocator, registry: *Registry, sample: Sample, index: usize, replacement: []const u8, outcomes: []const Outcome) !bool {
-    const source = try callSource(allocator, sample, index, replacement);
-    for (0..sample.runs) |_| {
-        const outcome = try run(allocator, registry, source);
-        for (outcomes) |wanted| {
-            if (std.meta.eql(outcome, wanted)) return true;
-        }
-    }
-    return false;
-}
-
-/// Whether the sample evaluates the param at `index`.
-fn reaches(allocator: Allocator, registry: *Registry, sample: Sample, index: usize) !bool {
-    return anyRunEndsIn(allocator, registry, sample, index, REACHED_SOURCE, &.{.{ .failed = .user }});
-}
-
-/// Whether none at `index` leaves the outcome as it was: running, or failing the sample's own way.
-fn takesNone(allocator: Allocator, registry: *Registry, sample: Sample, index: usize) !bool {
-    const source = try callSource(allocator, sample, index, val.NONE_SOURCE);
-    for (0..sample.runs) |_| {
-        const outcome = try run(allocator, registry, source);
-        if (outcome != .ran and !std.meta.eql(outcome, expectedOutcome(sample))) return false;
-    }
-    return true;
-}
-
-const Verdict = union(enum) {
-    unreached,
-    takes_none: bool,
-    samples_disagree,
-};
-
-/// What the op's samples that evaluate this param say about none there.
-fn probe(allocator: Allocator, registry: *Registry, op: []const u8, params: []const Param, param_index: usize) !Verdict {
-    var verdict: Verdict = .unreached;
-    for (SAMPLES) |sample| {
-        if (!std.mem.eql(u8, sample.op, op)) continue;
-        const index = argumentIndex(params, param_index, sample.arguments.len) orelse continue;
-        if (!try reaches(allocator, registry, sample, index)) continue;
-
-        const takes = try takesNone(allocator, registry, sample, index);
-        verdict = switch (verdict) {
-            .unreached => .{ .takes_none = takes },
-            .takes_none => |earlier| if (earlier == takes) verdict else .samples_disagree,
-            .samples_disagree => verdict,
-        };
-    }
-    return verdict;
-}
-
 fn lessThan(_: void, left: []const u8, right: []const u8) bool {
     return std.mem.lessThan(u8, left, right);
 }
 
-test "signatures: a value param's type includes none exactly when the op takes none there" {
+test "signatures: a type includes none exactly where the op takes none, and wherever it returned none" {
     var arena = std.heap.ArenaAllocator.init(std.testing.allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
@@ -276,6 +311,8 @@ test "signatures: a value param's type includes none exactly when the op takes n
     try random.registerAll(&registry, allocator);
     var config = repl.ReplConfig.init(allocator);
     try repl.registerConfigOps(&registry, &config, allocator);
+    var prober = Prober.init(allocator, &registry);
+    const none: LishType = .none;
 
     var problems: std.Io.Writer.Allocating = .init(allocator);
     for (SAMPLES) |sample| {
@@ -283,7 +320,7 @@ test "signatures: a value param's type includes none exactly when the op takes n
             try problems.writer.print("{s}: a sample for an op that doesn't exist\n", .{sample.op});
             continue;
         }
-        const outcome = try run(allocator, &registry, try callSource(allocator, sample, null, ""));
+        const outcome = try prober.run(sample.op, try callSource(allocator, sample, null, ""));
         if (!std.meta.eql(outcome, expectedOutcome(sample))) try problems.writer.print("{s}: the sample call ends {any}\n", .{ sample.op, outcome });
     }
 
@@ -293,13 +330,12 @@ test "signatures: a value param's type includes none exactly when the op takes n
     std.mem.sort([]const u8, names.items, {}, lessThan);
 
     for (names.items) |op| {
-        const params = (registry.getOperation(op) orelse unreachable).signature.params;
-        for (params, 0..) |param, param_index| {
+        const signature = (registry.getOperation(op) orelse unreachable).signature;
+        for (signature.params, 0..) |param, param_index| {
             if (param.role != .value) continue;
 
-            const none: LishType = .none;
             const says_none = try none.fits(param.type, allocator);
-            switch (try probe(allocator, &registry, op, params, param_index)) {
+            switch (try prober.probe(op, signature.params, param_index)) {
                 .unreached => try problems.writer.print("{s} {s}: no sample call evaluates it\n", .{ op, param.name }),
                 .samples_disagree => try problems.writer.print("{s} {s}: its samples disagree on none\n", .{ op, param.name }),
                 .takes_none => |takes| if (takes != says_none) {
@@ -307,6 +343,12 @@ test "signatures: a value param's type includes none exactly when the op takes n
                 },
             }
         }
+    }
+
+    for (names.items) |op| {
+        const source = prober.none_returns.get(op) orelse continue;
+        const returns = (registry.getOperation(op) orelse unreachable).signature.returns;
+        if (!try none.fits(returns, allocator)) try problems.writer.print("{s}: `{s}` returned none, but the return type leaves none out\n", .{ op, source });
     }
 
     if (problems.written().len > 0) {

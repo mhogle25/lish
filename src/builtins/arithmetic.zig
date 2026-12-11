@@ -94,22 +94,22 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(ADD_CHECKED_ID, Operation.fromFn(addCheckedOp, .{
-        .signature = .{ .params = &int_fold, .returns = .int },
+        .signature = .{ .params = &int_fold, .returns = .{ .one_of = .{ .members = &.{ .int, .none } } } },
         .description = "Add integers, yielding $none on overflow instead of a wrong result.",
     }));
 
     try group.register(SUBTRACT_CHECKED_ID, Operation.fromFn(subtractCheckedOp, .{
-        .signature = .{ .params = &int_fold, .returns = .int },
+        .signature = .{ .params = &int_fold, .returns = .{ .one_of = .{ .members = &.{ .int, .none } } } },
         .description = "Subtract integers, yielding $none on overflow instead of a wrong result.",
     }));
 
     try group.register(MULTIPLY_CHECKED_ID, Operation.fromFn(multiplyCheckedOp, .{
-        .signature = .{ .params = &int_fold, .returns = .int },
+        .signature = .{ .params = &int_fold, .returns = .{ .one_of = .{ .members = &.{ .int, .none } } } },
         .description = "Multiply integers, yielding $none on overflow instead of a wrong result.",
     }));
 
     try group.register(POWER_CHECKED_ID, Operation.fromFn(powerCheckedOp, .{
-        .signature = .{ .params = &int_fold, .returns = .int },
+        .signature = .{ .params = &int_fold, .returns = .{ .one_of = .{ .members = &.{ .int, .none } } } },
         .description = "Raise integers to each power, yielding $none on overflow instead of a wrong result.",
     }));
 

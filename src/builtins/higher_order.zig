@@ -41,12 +41,12 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     }));
 
     try group.register(REDUCE_ID, Operation.fromFn(reduceOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "acc", .role = .binding }, Param{ .name = "init" }, Param{ .name = "item", .role = .binding }, Param{ .name = "list", .type = .list }, Param{ .name = "body", .role = .body } }, .returns = .any },
+        .signature = .{ .params = comptime &.{ Param{ .name = "acc", .role = .binding }, Param{ .name = "init", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "item", .role = .binding }, Param{ .name = "list", .type = .list }, Param{ .name = "body", .role = .body } }, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Fold the list into a single value, binding the accumulator and each item by name.",
     }));
 
     try group.register(FOLD_ID, Operation.fromFn(foldOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "acc", .role = .binding }, Param{ .name = "init" }, Param{ .name = "item", .role = .binding }, Param{ .name = "n", .type = .int }, Param{ .name = "body", .role = .body } }, .returns = .any },
+        .signature = .{ .params = comptime &.{ Param{ .name = "acc", .role = .binding }, Param{ .name = "init", .type = .{ .one_of = .{ .members = &.{ .any, .none } } } }, Param{ .name = "item", .role = .binding }, Param{ .name = "n", .type = .int }, Param{ .name = "body", .role = .body } }, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Fold over the counter 0..n-1 into a single value, binding the accumulator and each item by name. Like reduce, but counts instead of materializing a list.",
     }));
 

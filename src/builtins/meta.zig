@@ -19,7 +19,7 @@ const OPS_ID = "ops";
 pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperationError!void {
     const group = registry.group(allocator, "meta");
     try group.register(APPLY_ID, Operation.fromFn(applyOp, .{
-        .signature = .{ .params = comptime &.{ Param{ .name = "name", .type = .string }, Param{ .name = "list", .type = .list } }, .returns = .any },
+        .signature = .{ .params = comptime &.{ Param{ .name = "name", .type = .string }, Param{ .name = "list", .type = .list } }, .returns = .{ .one_of = .{ .members = &.{ .any, .none } } } },
         .description = "Call the operation named by the first argument with the elements of the list as its arguments.",
     }));
 

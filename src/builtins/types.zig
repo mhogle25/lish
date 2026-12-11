@@ -23,22 +23,22 @@ pub fn register(registry: *Registry, allocator: Allocator) exec.RegisterOperatio
     const group = registry.group(allocator, "types");
 
     try group.register(TYPE_ID, Operation.fromFn(typeOp, .{
-        .signature = .{ .params = &x_param, .returns = .string },
+        .signature = .{ .params = &x_param, .returns = .{ .one_of = .{ .members = &.{ .string, .none } } } },
         .description = "Name of a value's type: int, float, string, list, or none.",
     }));
 
     try group.register(INT_ID, Operation.fromFn(intOp, .{
-        .signature = .{ .params = &x_param, .returns = .int },
+        .signature = .{ .params = &x_param, .returns = .{ .one_of = .{ .members = &.{ .int, .none } } } },
         .description = "Convert a number or string to an integer.",
     }));
 
     try group.register(FLOAT_ID, Operation.fromFn(floatOp, .{
-        .signature = .{ .params = &x_param, .returns = .float },
+        .signature = .{ .params = &x_param, .returns = .{ .one_of = .{ .members = &.{ .float, .none } } } },
         .description = "Convert a number or string to a float.",
     }));
 
     try group.register(STRING_ID, Operation.fromFn(stringOp, .{
-        .signature = .{ .params = &x_param, .returns = .string },
+        .signature = .{ .params = &x_param, .returns = .{ .one_of = .{ .members = &.{ .string, .none } } } },
         .description = "Render a value as its plain text form.",
     }));
 
