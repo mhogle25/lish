@@ -59,10 +59,13 @@ fn sweepNoTrap(allocator: std.mem.Allocator, io: ?std.Io, options: Options, case
             else => {},
         };
 
-        if (failure == .unknown_op) {
-            std.debug.print("this sweep line runs no op, so it tests nothing: {s}\n", .{source});
-            return error.TestUnexpectedResult;
-        }
+        const reason = switch (failure orelse continue) {
+            .unknown_op => "runs no op",
+            .type_mismatch => "gives an op a value of the wrong type",
+            else => continue,
+        };
+        std.debug.print("this sweep line {s}, so it tests nothing: {s}\n", .{ reason, source });
+        return error.TestUnexpectedResult;
     }
 }
 
@@ -105,7 +108,7 @@ test "boundary sweep: math and comparison ops never trap at the extremes" {
         "compare " ++ MIN ++ " " ++ MAX,
         "sqrt -1",
         "log 0",
-        "e** 1e300",
+        "e** 1000.0",
         "int " ++ MAX,
         "float " ++ MIN,
     });
@@ -138,8 +141,8 @@ test "boundary sweep: float-to-int coercion never traps on inf/nan/huge" {
         "floor (/ 1.0 0.0)",
         "ceil (/ -1.0 0.0)",
         "round (/ 0.0 0.0)",
-        "int 1e300",
-        "int -1e300",
+        "int (** 10.0 300)",
+        "int (- 0.0 (** 10.0 300))",
         "** 2.0 100000",
     });
 }
